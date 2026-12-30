@@ -1,4 +1,4 @@
 {
   "compilerOptions": { "target": "es2024", "lib": ["es2024", "dom", "dom.iterable"], "module": "nodenext", "strict": true, "noEmit": true, "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true, "resolveJsonModule": true, "skipLibCheck": true, "types": ["node"] },
-  "include": ["lib", "server", "web"]
+  "include": ["lib", "server", "web", "scripts"]
 }

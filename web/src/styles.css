@@ -95,15 +95,37 @@ dialog h2 { margin: 0 0 8px; }
 pre { background: var(--page); border: 1px solid var(--outline); border-radius: 6px; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 .toast { position: fixed; inset: 24px 0 auto; margin: 0 auto; width: fit-content; max-width: calc(100vw - 32px); padding: 11px 16px; background: var(--text); color: var(--page); border: 0; border-radius: 8px; }
 .signin { max-width: 340px; margin: 18vh auto 0; padding: 28px; }
-.signin button { width: 100%; margin-top: 18px; }
+.signin button { width: 100%; margin-top: 10px; }
+.signin [type='submit'] { margin-top: 18px; }
+.signin .or { text-align: center; margin-top: 14px; }
+.human { margin-top: 18px; min-height: 65px; }
+.enrol { max-width: 640px; margin: 8vh auto 0; }
+.foot { display: grid; gap: 10px; overflow-wrap: anywhere; }
+.foot a { padding: 0 10px; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: -8px 0 24px; border-bottom: 1px solid var(--outline); }
+.tabs a { padding: 9px 12px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs a:hover { color: var(--text); }
+.tabs a[aria-current] { color: var(--text); border-color: var(--accent-line); }
+.rows { margin-top: 12px; }
+.rows > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--outline); overflow-wrap: anywhere; }
+.rows > div:last-child { border-bottom: 0; }
+.rows .row { margin: 0; }
+.form { padding: 18px; max-width: 640px; }
+.form + .form { margin-top: 12px; }
+.setting { margin-top: 14px; }
+.setting .field { margin: 0; }
+.tick { display: flex; align-items: center; gap: 10px; }
+.qr { display: block; width: 220px; margin: 16px auto; background: #fff; border-radius: 6px; } /* white in both themes, so every camera reads it */
+.qr path { fill: #000; }
 
 @media (max-width: 760px) {
   .app { display: block; padding-bottom: calc(58px + env(safe-area-inset-bottom)); }
   .side { display: contents; }
   .brand { padding: 0; }
-  .side .brand, .side > label { position: absolute; top: 14px; }
+  .side .brand { position: absolute; top: 14px; }
   .side .brand { left: 16px; line-height: 32px; }
-  .side > label { right: 16px; }
+  .side .foot { position: absolute; top: 14px; right: 16px; }
+  .side .foot a { display: none; }
   nav { position: fixed; z-index: 2; inset: auto 0 0; flex-direction: row; justify-content: space-between; gap: 0; background: var(--surface); border-top: 1px solid var(--outline); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
   nav a { flex: 1 1 auto; font-size: 12px; padding: 13px 3px; text-align: center; white-space: nowrap; }
   input, select { font-size: 16px; } /* smaller text makes iPhones zoom in */
@@ -113,6 +135,8 @@ pre { background: var(--page); border: 1px solid var(--outline); border-radius: 
   .bar { flex-wrap: wrap; }
   .bar > input { flex-basis: 100%; }
   .bar > button, .bar > select { flex: 1; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; }
+  .tabs a { white-space: nowrap; margin: 0; }
   .notice { flex-direction: column; align-items: stretch; }
   thead { display: none; }
   table, tbody, tr, td { display: block; }

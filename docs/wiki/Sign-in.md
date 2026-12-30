@@ -1,0 +1,47 @@
+# Signing in
+
+Everyone with an account can see and change everything, so only add people you trust with that.
+
+## Start
+
+1. Sign in with `APP_PASSWORD` from `.env`.
+2. Under *Settings → People*, add yourself. You get a link: open it and choose a password.
+3. Under *Settings → Your account*, add an authenticator app or a passkey.
+4. Then you can empty `APP_PASSWORD` and restart. While it is set, it lets anyone who knows it in.
+
+## Ways to sign in
+
+- **Email and password.** 12 characters or more.
+- **Passkey.** A fingerprint, face or PIN on your device. It counts as both steps. Browsers only allow this over https, or on the same machine, and a passkey only works at the address you made it at.
+- **A provider:** Google, GitHub, Microsoft Entra, or any OpenID Connect server such as Authentik, Authelia or Keycloak. Add it under *Settings → Signing in*, which shows the redirect address to register. People are matched by email. Someone without an account is refused, unless their address or domain is under *Who may join without being added first*. For Microsoft, use the issuer address of your own directory: with the shared `common` address, anyone could claim to have your email.
+
+## Second step
+
+Each person can add an authenticator app and passkeys under *Your account*. The app comes with eight recovery codes, which each work once.
+
+*Second step when signing in → Required for everyone* asks everyone to add one before they can go on. `APP_PASSWORD` stops working then, because one shared password can't have a second step. You can only turn it on once you use a second step yourself.
+
+If someone loses their phone, *Reset second step* under *People* takes it away, once you are sure it is them.
+
+## Cloudflare Turnstile
+
+Turnstile keeps password-guessing programs off the sign-in page. Make a widget in the Cloudflare dashboard for the address you open NotTonight at, then put its two keys under *Settings → Signing in*.
+
+It starts five minutes after NotTonight does. If the keys are wrong, restart and sign in within that time. If Cloudflare can't be reached, people are let in without the check.
+
+## Locked out
+
+Put one of these in `.env`, restart, fix it, then take it out again:
+
+- `EMERGENCY_LOGIN=true` prints a one-time code in the container's log (`docker compose logs app`). Leave the email empty and enter the code as the password within 15 minutes.
+- `TURNSTILE_DISABLE=true` switches Turnstile off.
+- `AUTH_DISABLE=true` switches signing in off altogether. Anyone who can reach NotTonight can then use it.
+
+## Good to know
+
+- After 10 wrong tries, an address waits 15 minutes. Each failed sign-in is on the History page, and in the container's log as `Failed sign-in from <address>`.
+- Adding people, changing settings and changing your second step need a sign-in from the last 15 minutes.
+- *Your account* lists where you are signed in, and lets you sign those out.
+- Passwords are stored as slow hashes. Client secrets and authenticator keys are encrypted with `APP_SECRET_KEY` and never shown again.
+
+Tested with made-up providers and a software passkey. Turnstile is tested against Cloudflare's own test keys on every change. Google, GitHub and Microsoft themselves are untested.

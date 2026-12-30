@@ -1,14 +1,18 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
 import type { DatabaseSync } from 'node:sqlite';
 import { inLang, langContext, localeFor, resolveLang, tl, tlog, tx } from '../lib/i18n.ts';
 import { formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
-import { auth, newKey, sha256, visitor } from './auth.ts';
-import { activeBans, block, BY_HAND, listFor, log, type Server, unblock, UserError } from './bans.ts';
+import { type Accounts, createAccounts, type Session } from './accounts.ts';
+import { newKey, sha256, visitor } from './auth.ts';
+import { activeBans, actor, block, BY_HAND, listFor, log, type Server, unblock, UserError } from './bans.ts';
 import { openAlerts, pace } from './alerts.ts';
 import { type Engine, poll } from './engines.ts';
+import { createOidc } from './oidc.ts';
+import { envBool, type Settings } from './settings.ts';
+import { createTurnstile } from './turnstile.ts';
 import { allLists, preview, PRESETS, refreshLists, saveList, sourceOf } from './lists.ts';
 
 export const version = process.env.APP_VERSION || 'dev';
@@ -30,7 +34,7 @@ const FILES: Record<string, { type: string; body: string }> = {
   '/': file('web/index.html', 'text/html'),
   '/web/src/styles.css': file('web/src/styles.css', 'text/css'),
   '/web/src/theme.js': file('web/src/theme.js', 'text/javascript'),
-  '/web/src/main.ts': file('web/src/main.ts', 'text/javascript'),
+  ...Object.fromEntries(readdirSync(new URL('web/src/', root)).filter((f) => /^\w+\.ts$/.test(f)).map((f) => [`/web/src/${f}`, file(`web/src/${f}`, 'text/javascript')])),
   '/lib/i18n.ts': file('lib/i18n.ts', 'text/javascript'),
 };
 
@@ -56,8 +60,9 @@ const count = (v: unknown, max: number): number => {
 };
 const today = () => new Date().toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
 
-export function createHandler({ db, engines, password, secret, trustProxy = false, blockingOff = false }: { db: DatabaseSync; engines: Engine[]; password: string; secret: string; trustProxy?: boolean; blockingOff?: boolean }) {
-  const session = auth(password, secret);
+export function createHandler({ db, engines, settings, doFetch = fetch, started }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number }) {
+  const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
+  const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
   const servers = () => db.prepare('SELECT * FROM servers ORDER BY name').all() as Server[];
   const mode = (s: Server) => (blockingOff ? 'test' : s.mode); // BLOCKING_DISABLE, the way back in
   const server = (id: unknown): Server => {
@@ -74,7 +79,8 @@ export function createHandler({ db, engines, password, secret, trustProxy = fals
     }
   };
 
-  const state = (me: Net | null) => ({
+  const state = (me: Net | null, s: Session) => (s.mustEnrol ? { version, now: Date.now(), account: accounts.account(s) } : {
+    account: accounts.account(s), people: accounts.people(), settings: settings.view(),
     version, now: Date.now(), blockingOff,
     me: me && formatNet(me), meHome: !!me && isPrivate(me),
     engines: engines.map(({ id, name, error, answered, reading }) => ({ id, name, error, answered, reading })),
@@ -89,13 +95,13 @@ export function createHandler({ db, engines, password, secret, trustProxy = fals
     links: db.prepare('SELECT source, server FROM links').all(),
     never: db.prepare('SELECT target, note FROM never ORDER BY target').all(),
     keys: db.prepare('SELECT id, name, scope FROM keys ORDER BY name').all(),
-    history: db.prepare('SELECT at, target, text FROM history ORDER BY id DESC LIMIT 200').all(),
+    history: db.prepare('SELECT at, target, text, who FROM history ORDER BY id DESC LIMIT 200').all(),
   });
 
-  type Handler = (body: Record<string, unknown>, me: Net | null) => unknown;
+  type Handler = (body: Record<string, unknown>, me: Net | null, s: Session, site: { host: string; id: string }) => unknown;
   // The pages' own calls, all behind sign-in.
-  const pages: Record<string, Handler> = {
-    'GET /api/state': (_, me) => state(me),
+  const pages = Object.entries<Handler>({
+    'GET /api/state': (_, me, s) => state(me, s),
     'POST /api/block': (b, me) => ({ value: block(db, b.target, b.hours, b.reason, me) }),
     'POST /api/unblock': (b) => { const lifted = unblock(db, b.target); void tellEngines(); return { lifted }; },
     'POST /api/unblock-me': (_, me) => { const lifted = me ? unblock(db, formatNet(me)) : []; void tellEngines(); return { lifted }; },
@@ -151,8 +157,26 @@ export function createHandler({ db, engines, password, secret, trustProxy = fals
       log(db, n, tx('Key added'));
       return { key };
     },
+    'POST /api/people/add': (b, _, s) => accounts.add(s, b),
+    'POST /api/people/change': (b, _, s) => accounts.rename(accounts.person(s, b.id), b),
+    'POST /api/people/invite': (b, _, s) => accounts.invite(accounts.person(s, b.id)),
+    'POST /api/people/reset': (b, _, s) => accounts.reset(accounts.person(s, b.id)),
+    'POST /api/people/remove': (b, _, s) => accounts.remove(s, accounts.person(s, b.id)),
+    'POST /api/me/password': (b, _, s) => accounts.password(s, b),
+    'POST /api/me/totp/start': (_b, _, s) => accounts.totpStart(s),
+    'POST /api/me/totp/confirm': (b, _, s) => accounts.totpConfirm(s, b),
+    'POST /api/me/totp/off': (_b, _, s) => accounts.totpOff(s),
+    'POST /api/me/passkeys/start': (_b, _, s, site) => accounts.passkeyNew(s, site),
+    'POST /api/me/passkeys/add': (b, _, s, site) => accounts.passkeyAdd(s, b, site),
+    'POST /api/me/passkeys/remove': (b, _, s) => accounts.passkeyRemove(s, b),
+    'POST /api/me/sessions/end': (b, _, s) => accounts.endSession(s, b),
+    'POST /api/settings': (b, _, s) => {
+      accounts.fresh(s);
+      if (b.AUTH_2FA === 'required' && settings.get('AUTH_2FA') !== 'required') accounts.mayRequire(s);
+      for (const name of settings.save(b)) log(db, name, tx('Setting changed'));
+    },
     'POST /api/keys/remove': (b) => { db.prepare('DELETE FROM keys WHERE id = ?').run(count(b.id, Number.MAX_SAFE_INTEGER)); log(db, '', tx('Key removed')); },
-  };
+  });
 
   // For modules and other apps, each with its own key (wiki: API).
   async function v1(req: IncomingMessage, res: ServerResponse, route: string, me: Net | null): Promise<unknown> {
@@ -182,33 +206,61 @@ export function createHandler({ db, engines, password, secret, trustProxy = fals
     throw new UserError(tx('Not found'), 404);
   }
 
+  // What someone who still has to add a second step may use.
+  const ENROL = /^(GET \/api\/state|POST \/api\/me\/(totp\/(start|confirm)|passkeys\/(start|add)))$/;
+
   async function answer(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const path = (req.url ?? '/').split('?')[0], route = `${req.method === 'HEAD' ? 'GET' : req.method} ${path}`;
+    const url = req.url ?? '/', path = url.split('?')[0], route = `${req.method === 'HEAD' ? 'GET' : req.method} ${path}`;
     if (path === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }).end('ok'); return; }
+    const cf = turnstile.siteKey() ? ' https://challenges.cloudflare.com' : '';
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader('cache-control', 'no-cache');
-    res.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    res.setHeader('content-security-policy', `default-src 'none'; script-src 'self'${cf}; frame-src${cf || " 'none'"}; style-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`);
     const f = Object.hasOwn(FILES, path) && route.startsWith('GET ') ? FILES[path] : undefined;
     if (f) { res.writeHead(200, { 'content-type': f.type }).end(f.body); return; }
     const send = (status: number, body: unknown) => { if (!res.headersSent) res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? {})); };
     try {
-      const me = visitor(req, trustProxy), secure = trustProxy && req.headers['x-forwarded-proto'] === 'https';
+      const me = visitor(req, trustProxy), secure = trustProxy && String(req.headers['x-forwarded-proto']).split(',')[0] === 'https';
       if (path.startsWith('/api/v1/')) { send(200, await v1(req, res, route, me)); return; }
-      if (route === 'POST /api/login') {
-        if (!session.configured) throw new UserError(tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 503);
-        const got = session.login((await readBody(req)).password, me ? formatNet(me) : '');
-        if (got === 'wait') throw new UserError(tx('Too many tries. Wait 15 minutes.'), 429);
-        if (got === 'wrong') { console.log(`Failed sign-in from ${me ? formatNet(me) : 'an unknown address'}`); throw new UserError(tx('That password is not right.'), 403); }
-        res.setHeader('set-cookie', session.cookie(got.token, secure));
-        send(200, {});
-        return;
+      const host = String((trustProxy && req.headers['x-forwarded-host']) || req.headers.host || 'localhost').split(',')[0].trim(), site = { host, id: host.replace(/:\d+$/, '') };
+      const ask = { me, agent: req.headers['user-agent'] ?? '', site }, ip = me ? formatNet(me) : '';
+      const enter = (got: ReturnType<Accounts['enter']>) => { if ('token' in got) res.setHeader('set-cookie', accounts.cookie(got.token, secure)); return 'token' in got ? {} : got; };
+      switch (route) {
+        case 'GET /api/signin': send(200, { ...accounts.offer(), providers: oidc.list(), turnstile: turnstile.siteKey() }); return;
+        case 'POST /api/login': {
+          const b = await readBody(req);
+          if (!accounts.configured()) throw new UserError(tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 503);
+          await turnstile.check(b.turnstile, ip);
+          send(200, enter(await accounts.login(b, ask)));
+          return;
+        }
+        case 'POST /api/login/code': send(200, enter(accounts.code(await readBody(req), ask))); return;
+        case 'POST /api/login/passkey/start': send(200, accounts.passkeyAsk(await readBody(req), ask)); return;
+        case 'POST /api/login/passkey': send(200, enter(accounts.passkey(await readBody(req), ask))); return;
+        case 'POST /api/login/invite': send(200, enter(await accounts.invited(await readBody(req), ask))); return;
+        case 'POST /api/logout': { const s = accounts.session(req); if (s) accounts.end(s); res.setHeader('set-cookie', accounts.cookie('', secure)); send(200, {}); return; }
+        case 'GET /auth/start': case 'GET /auth/callback': {
+          const query = new URL(url, 'http://x').searchParams, back = (to: string) => { res.writeHead(303, { location: to }).end(); };
+          // The state cookie has to come back from the provider's site, so it can't be Strict.
+          const cookie = (v: string) => `nt_state=${v}; Path=/auth/; HttpOnly; SameSite=Lax; Max-Age=${v ? 600 : 0}${secure ? '; Secure' : ''}`;
+          try {
+            if (route === 'GET /auth/start') { const go = await oidc.start(Number(query.get('p')), `${secure ? 'https' : 'http'}://${host}`); res.setHeader('set-cookie', cookie(go.state)); back(go.url); return; }
+            const got = accounts.vouched(await oidc.finish(query, /(?:^|; )nt_state=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''), ask);
+            res.setHeader('set-cookie', [cookie(''), ...('token' in got ? [accounts.cookie(got.token, secure)] : [])]);
+            back('token' in got ? '/' : `/#second=${got.ticket}.${Number(got.code)}${Number(got.passkey)}`);
+          } catch (e) { if (!(e instanceof UserError)) console.error(e); back(`/#error=${encodeURIComponent(e instanceof UserError ? tlog(e.message) : tl('Something went wrong. The container’s log says what.'))}`); }
+          return;
+        }
       }
-      if (route === 'POST /api/logout') { res.setHeader('set-cookie', session.cookie('', secure)); send(200, {}); return; }
       if (!path.startsWith('/api/')) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Not found')); return; }
-      if (!session.valid(req)) throw new UserError(session.configured ? tx('Sign in first.') : tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 401);
-      if (!Object.hasOwn(pages, route)) throw new UserError(tx('Not found'), 404);
-      send(200, await pages[route](req.method === 'POST' ? await readBody(req, path.startsWith('/api/lists/') ? 5_000_000 : undefined) : {}, me));
+      const s = accounts.session(req);
+      if (!s) throw new UserError(accounts.configured() ? tx('Sign in first.') : tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 401);
+      const page = pages.find(([r]) => r === route)?.[1]; // only ever one of the functions above
+      if (!page) throw new UserError(tx('Not found'), 404);
+      if (s.mustEnrol && !ENROL.test(route)) throw new UserError(tx('Add a second step to your account first.'), 403);
+      const body = req.method === 'POST' ? await readBody(req, path.startsWith('/api/lists/') ? 5_000_000 : undefined) : {};
+      send(200, await actor.run(s.who, () => page(body, me, s, site)));
     } catch (e) {
       if (e instanceof UserError) { send(e.status, { error: tlog(e.message) }); return; }
       console.error(e);

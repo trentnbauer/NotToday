@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { DatabaseSync } from 'node:sqlite';
 import { tx } from '../lib/i18n.ts';
 import { allowIndex, contains, formatNet, isPrivate, type Net, parseNet, PRIVATE, subtract, tooBroad } from '../lib/net.ts';
@@ -16,8 +17,10 @@ export type Ban = { source: string; value: string; until: number; since: number;
 export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string };
 export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; served: string; seen: number | null; applied: number | null; stopped: number; day: string | null };
 
-export function log(db: DatabaseSync, target: string, text: string): void {
-  db.prepare('INSERT INTO history (at, target, text) VALUES (?, ?, ?)').run(Date.now(), target, text);
+/** Who is making the change, for the history. */
+export const actor = new AsyncLocalStorage<string>();
+export function log(db: DatabaseSync, target: string, text: string, who = actor.getStore() ?? ''): void {
+  db.prepare('INSERT INTO history (at, target, text, who) VALUES (?, ?, ?, ?)').run(Date.now(), target, text, who);
   db.exec('DELETE FROM history WHERE id <= (SELECT max(id) FROM history) - 5000');
 }
 

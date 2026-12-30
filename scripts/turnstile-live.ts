@@ -1,0 +1,28 @@
+// Checks sign-in against the real Cloudflare Turnstile, with the test keys Cloudflare publishes for this
+// (https://developers.cloudflare.com/turnstile/troubleshooting/testing/). Needs the internet and Google Chrome, so CI runs it, not `npm test`.
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import { promisify } from 'node:util';
+import { createHandler } from '../server/app.ts';
+import { openDb } from '../server/db.ts';
+import { openSettings, openVault } from '../server/settings.ts';
+
+const password = 'x'.repeat(12);
+async function start(first: string) {
+  const db = openDb(':memory:'), env = { APP_PASSWORD: password, TURNSTILE_SITE_KEY: `1x${'0'.repeat(20)}AA`, TURNSTILE_SECRET_KEY: `${first}x${'0'.repeat(31)}AA` };
+  const s = createServer(createHandler({ db, engines: [], settings: openSettings(db, env, openVault(db, 'k'.repeat(32))), started: 0 }));
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+  const base = `http://localhost:${(s.address() as { port: number }).port}`;
+  const login = async () => (await fetch(`${base}/api/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password, turnstile: 'XXXX.DUMMY.TOKEN.XXXX' }) })).status;
+  return { s, base, login };
+}
+// When Cloudflare can't be reached people are let in, so check first that it answers.
+assert.equal((await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: new URLSearchParams({ secret: 'x', response: 'x' }) })).headers.get('content-type')?.includes('json'), true);
+const pass = await start('1'), fail = await start('2');
+assert.equal(await pass.login(), 200); console.log('ok: Cloudflare says yes, and the sign-in goes on');
+assert.equal(await fail.login(), 403); console.log('ok: Cloudflare says no, and the sign-in is refused');
+const { stdout: dom } = await promisify(execFile)(process.env.CHROME ?? 'google-chrome', ['--headless', '--no-sandbox', '--virtual-time-budget=15000', '--timeout=30000', '--dump-dom', `${pass.base}/`], { timeout: 60_000 });
+assert.match(dom, /name="cf-turnstile-response"/, 'the check does not show on the sign-in page');
+console.log('ok: the check shows on the sign-in page');
+pass.s.close(); fail.s.close();

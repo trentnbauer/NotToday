@@ -1,0 +1,130 @@
+// What every page is built from: elements, dialogs, messages, and talking to the server.
+import { locale, tl } from '../../lib/i18n.ts';
+
+export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string };
+export type Engine = { id: string; name: string; error: string; answered: number | null; reading?: { lines: number; at: number } };
+export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; seen: number | null; applied: number | null; stopped: number; size: number; held: number; over: number };
+export type List = { id: number; name: string; use: 'block' | 'never'; url: string; typed: string; bad: number; read: number | null; error: string; source: string; count: number };
+export type Preview = { count: number; sample: string[]; bad: { line: number; text: string }[]; badCount: number };
+export type Setting = { name: string; group: string; label: string; kind: 'text' | 'secret' | 'switch' | 'number' | 'choice' | 'list'; choices?: string[]; min?: number; max?: number; locked: boolean; set: boolean; value: string; unreadable: boolean };
+export type Account = { who: string; how: string; mustEnrol: boolean; open: boolean; id: number; email: string; name: string; password: boolean; totp: boolean; codes: number; passkeys: { id: string; name: string; at: number }[]; sessions: { id: string; at: number; how: string; ip: string; agent: string; here: boolean }[] };
+export type State = {
+  lists: List[]; presets: { name: string; url: string }[]; alerts: { key: string; text: string; since: number }[]; pace: { hour: number; normal: number };
+  version: string; now: number; blockingOff: boolean; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
+  never: { target: string; note: string }[]; keys: { id: number; name: string; scope: string }[]; history: { at: number; target: string; text: string; who: string }[];
+  account: Account; people: { id: number; email: string; name: string; seen: number | null; password: boolean; second: boolean; invited: boolean }[]; settings: Setting[];
+};
+declare global { interface Window { theme: { get(): string; set(c: string): void } } }
+
+export const HAND = '@hand', MIN = 60_000;
+export let st: State;
+/** What the frame (main.ts) hooks in: drawing the lines after a redraw, and showing the sign-in page. */
+let after = () => {}, needSignIn = (_message?: string) => {};
+export const hook = (a: typeof after, b: typeof needSignIn): void => { after = a; needSignIn = b; };
+/** Forgets the page that was shown, before another one is built. */
+export const clearLives = (): void => { lives = []; };
+
+// ---- Building pages. Text always goes in as text, never as HTML: much of it was typed by attackers. ----
+
+export type Kid = Node | string | null | false | undefined;
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Kid | Kid[])[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v as EventListener);
+    else el.setAttribute(k, v === true ? '' : String(v));
+  }
+  el.append(...kids.flat().filter((x): x is Node | string => x != null && x !== false));
+  return el;
+}
+export const button = (text: string, onclick: () => unknown, cls = '', key?: string) => h('button', { type: 'button', class: cls, onclick, 'data-k': key }, text);
+
+// Parts of the page that follow the data. The one with the text box someone is typing in is left alone until they are done.
+let lives: { el: HTMLElement; draw: () => Kid[] }[] = [];
+export function live(draw: () => Kid[], props: Record<string, unknown> = {}): HTMLElement {
+  const el = h('div', props, draw());
+  lives.push({ el, draw });
+  return el;
+}
+export function redraw(force = false): void {
+  const active = document.activeElement as HTMLElement | null, key = active?.dataset.k;
+  for (const { el, draw } of lives) {
+    if (!force && active?.matches('input:not([type=checkbox])') && el.contains(active)) continue;
+    el.replaceChildren(...draw().filter((x): x is Node | string => x != null && x !== false));
+  }
+  if (key && document.activeElement !== active) [...document.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === key && x.offsetParent)?.focus();
+  after();
+}
+
+// ---- Talking to the server ----
+
+export async function api<T = Record<string, never>>(path: string, body?: unknown): Promise<T> {
+  let r: Response;
+  try {
+    r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  } catch { throw new Error(tl('NotTonight can’t be reached. Check that it is running.')); }
+  const out = await r.json().catch(() => ({}));
+  if (r.status === 401) needSignIn(out.error);
+  if (!r.ok) throw new Error(out.error ?? tl('Something went wrong. The container’s log says what.'));
+  return out as T;
+}
+export async function load(): Promise<void> { st = await api<State>('/api/state'); }
+/** Runs a change, then shows the new state. Errors become a message, unless a dialog shows them itself. */
+export async function change<T>(path: string, body: unknown): Promise<T> {
+  const out = await api<T>(path, body);
+  await load();
+  redraw(true);
+  return out;
+}
+export const act = (path: string, body: unknown, done?: string) => change(path, body).then(() => { if (done) toast(done); }, (e: Error) => { toast(e.message); redraw(true); });
+
+let toastEl: HTMLElement | undefined, toastTimer = 0;
+export function toast(text: string): void {
+  toastEl?.remove();
+  toastEl = h('div', { class: 'toast', role: 'status', popover: 'manual' }, text);
+  document.body.append(toastEl);
+  toastEl.showPopover(); // the top layer, so an open dialog doesn't cover it
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toastEl?.remove(), 6000);
+}
+
+/** The one dialog. `ok` runs on the main button: it closes the dialog, or shows the error in it. */
+export function dialog(title: string, body: Kid[], action?: { text: string; cls: string; ok: () => Promise<unknown> }): void {
+  const err = h('p', { class: 'err', role: 'alert' });
+  const id = 'dialog-title', close = (): void => d.close();
+  const d: HTMLDialogElement = h('dialog', { 'aria-labelledby': id, onclose: () => d.remove(), onmousedown: (e: MouseEvent) => { if (e.target === d && outside(d, e)) close(); } },
+    h('form', {
+      onsubmit: async (e: Event) => {
+        e.preventDefault();
+        if (!action) return close();
+        const b = d.querySelector<HTMLButtonElement>('[type=submit]')!;
+        b.disabled = true;
+        try { await action.ok(); close(); } catch (x) { err.textContent = (x as Error).message; b.disabled = false; }
+      },
+    }, h('h2', { id }, title), body, err,
+    h('div', { class: 'acts' }, action && button(tl('Cancel'), close), h('button', { type: 'submit', class: action?.cls ?? 'primary' }, action?.cls === 'danger' && h('span', { role: 'img', 'aria-label': tl('Warning') }, '⚠ '), action?.text ?? tl('Done')))));
+  document.body.append(d);
+  d.showModal();
+}
+export const outside = (d: HTMLElement, e: MouseEvent) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+export const field = (label: string, input: HTMLElement) => h('label', { class: 'field' }, h('span', {}, label), input);
+export const select = (props: Record<string, unknown>, options: [string, string][], value: string) => { const s = h('select', props, options.map(([v, t]) => h('option', { value: v }, t))); s.value = value; return s; };
+
+// ---- Words ----
+
+export const span = (ms: number): string => {
+  const m = Math.max(1, Math.round(ms / MIN));
+  if (m < 60) return tl('{m} min', { m });
+  if (m < 48 * 60) return tl('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 });
+  return tl('{d} days', { d: Math.round(m / 1440) });
+};
+export const num = (n: number) => n.toLocaleString(locale());
+export const country = (code: string) => { try { return code ? new Intl.DisplayNames([locale()], { type: 'region' }).of(code) ?? code : ''; } catch { return code; } };
+export const sourceName = (id: string) => (id === HAND ? tl('Blocked by hand') : st.engines.find((e) => e.id === id)?.name ?? st.lists.find((l) => l.source === id)?.name ?? id);
+export const silent = (s: Server) => !s.seen || st.now - s.seen > 2 * MIN;
+export const status = (s: Server) => !s.seen ? h('span', { class: 'muted' }, tl('Never connected')) : silent(s) ? h('span', { class: 'bad' }, tl('No contact for {time}', { time: span(st.now - s.seen) }))
+  : s.mode === 'live' ? h('span', { class: 'ok' }, tl('Blocking')) : h('span', { class: 'muted' }, tl('Test mode, not blocking'));
+
+export const table = (heads: string[], rows: HTMLElement[], empty: string) => !rows.length ? h('div', { class: 'card empty' }, empty)
+  : h('div', { class: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, heads.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', {}, rows)));
+export const head = (title: string, sub: HTMLElement | string, action?: HTMLElement) => h('div', { class: 'head' }, h('div', {}, h('h1', {}, title), typeof sub === 'string' ? h('p', { class: 'muted' }, sub) : sub), action);

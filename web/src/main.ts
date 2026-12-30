@@ -1,124 +1,7 @@
 import { lang, locale, tl, tlog } from '../../lib/i18n.ts';
-
-type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string };
-type Engine = { id: string; name: string; error: string; answered: number | null; reading?: { lines: number; at: number } };
-type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; seen: number | null; applied: number | null; stopped: number; size: number; held: number; over: number };
-type List = { id: number; name: string; use: 'block' | 'never'; url: string; typed: string; bad: number; read: number | null; error: string; source: string; count: number };
-type Preview = { count: number; sample: string[]; bad: { line: number; text: string }[]; badCount: number };
-type State = {
-  lists: List[]; presets: { name: string; url: string }[]; alerts: { key: string; text: string; since: number }[]; pace: { hour: number; normal: number };
-  version: string; now: number; blockingOff: boolean; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
-  never: { target: string; note: string }[]; keys: { id: number; name: string; scope: string }[]; history: { at: number; target: string; text: string }[];
-};
-declare global { interface Window { theme: { get(): string; set(c: string): void } } }
-
-const HAND = '@hand', MIN = 60_000;
-let st: State;
-
-// ---- Building pages. Text always goes in as text, never as HTML: much of it was typed by attackers. ----
-
-type Kid = Node | string | null | false | undefined;
-function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Kid | Kid[])[]): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v as EventListener);
-    else el.setAttribute(k, v === true ? '' : String(v));
-  }
-  el.append(...kids.flat().filter((x): x is Node | string => x != null && x !== false));
-  return el;
-}
-const button = (text: string, onclick: () => unknown, cls = '', key?: string) => h('button', { type: 'button', class: cls, onclick, 'data-k': key }, text);
-
-// Parts of the page that follow the data. The one with the text box someone is typing in is left alone until they are done.
-let lives: { el: HTMLElement; draw: () => Kid[] }[] = [];
-function live(draw: () => Kid[], props: Record<string, unknown> = {}): HTMLElement {
-  const el = h('div', props, draw());
-  lives.push({ el, draw });
-  return el;
-}
-function redraw(force = false): void {
-  const active = document.activeElement as HTMLElement | null, key = active?.dataset.k;
-  for (const { el, draw } of lives) {
-    if (!force && active?.matches('input:not([type=checkbox])') && el.contains(active)) continue;
-    el.replaceChildren(...draw().filter((x): x is Node | string => x != null && x !== false));
-  }
-  if (key && document.activeElement !== active) [...document.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === key && x.offsetParent)?.focus();
-  drawLines();
-}
-
-// ---- Talking to the server ----
-
-async function api<T = Record<string, never>>(path: string, body?: unknown): Promise<T> {
-  let r: Response;
-  try {
-    r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  } catch { throw new Error(tl('NotTonight can’t be reached. Check that it is running.')); }
-  const out = await r.json().catch(() => ({}));
-  if (r.status === 401) signIn(out.error);
-  if (!r.ok) throw new Error(out.error ?? tl('Something went wrong. The container’s log says what.'));
-  return out as T;
-}
-async function load(): Promise<void> { st = await api<State>('/api/state'); }
-/** Runs a change, then shows the new state. Errors become a message, unless a dialog shows them itself. */
-async function change<T>(path: string, body: unknown): Promise<T> {
-  const out = await api<T>(path, body);
-  await load();
-  redraw(true);
-  return out;
-}
-const act = (path: string, body: unknown, done?: string) => change(path, body).then(() => { if (done) toast(done); }, (e: Error) => { toast(e.message); redraw(true); });
-
-let toastEl: HTMLElement | undefined, toastTimer = 0;
-function toast(text: string): void {
-  toastEl?.remove();
-  toastEl = h('div', { class: 'toast', role: 'status', popover: 'manual' }, text);
-  document.body.append(toastEl);
-  toastEl.showPopover(); // the top layer, so an open dialog doesn't cover it
-  clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => toastEl?.remove(), 6000);
-}
-
-/** The one dialog. `ok` runs on the main button: it closes the dialog, or shows the error in it. */
-function dialog(title: string, body: Kid[], action?: { text: string; cls: string; ok: () => Promise<unknown> }): void {
-  const err = h('p', { class: 'err', role: 'alert' });
-  const id = 'dialog-title', close = (): void => d.close();
-  const d: HTMLDialogElement = h('dialog', { 'aria-labelledby': id, onclose: () => d.remove(), onmousedown: (e: MouseEvent) => { if (e.target === d && outside(d, e)) close(); } },
-    h('form', {
-      onsubmit: async (e: Event) => {
-        e.preventDefault();
-        if (!action) return close();
-        const b = d.querySelector<HTMLButtonElement>('[type=submit]')!;
-        b.disabled = true;
-        try { await action.ok(); close(); } catch (x) { err.textContent = (x as Error).message; b.disabled = false; }
-      },
-    }, h('h2', { id }, title), body, err,
-    h('div', { class: 'acts' }, action && button(tl('Cancel'), close), h('button', { type: 'submit', class: action?.cls ?? 'primary' }, action?.cls === 'danger' && h('span', { role: 'img', 'aria-label': tl('Warning') }, '⚠ '), action?.text ?? tl('Done')))));
-  document.body.append(d);
-  d.showModal();
-}
-const outside = (d: HTMLElement, e: MouseEvent) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
-const field = (label: string, input: HTMLElement) => h('label', { class: 'field' }, h('span', {}, label), input);
-const select = (props: Record<string, unknown>, options: [string, string][], value: string) => { const s = h('select', props, options.map(([v, t]) => h('option', { value: v }, t))); s.value = value; return s; };
-
-// ---- Words ----
-
-const span = (ms: number): string => {
-  const m = Math.max(1, Math.round(ms / MIN));
-  if (m < 60) return tl('{m} min', { m });
-  if (m < 48 * 60) return tl('{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 });
-  return tl('{d} days', { d: Math.round(m / 1440) });
-};
-const num = (n: number) => n.toLocaleString(locale());
-const country = (code: string) => { try { return code ? new Intl.DisplayNames([locale()], { type: 'region' }).of(code) ?? code : ''; } catch { return code; } };
-const sourceName = (id: string) => (id === HAND ? tl('Blocked by hand') : st.engines.find((e) => e.id === id)?.name ?? st.lists.find((l) => l.source === id)?.name ?? id);
-const silent = (s: Server) => !s.seen || st.now - s.seen > 2 * MIN;
-const status = (s: Server) => !s.seen ? h('span', { class: 'muted' }, tl('Never connected')) : silent(s) ? h('span', { class: 'bad' }, tl('No contact for {time}', { time: span(st.now - s.seen) }))
-  : s.mode === 'live' ? h('span', { class: 'ok' }, tl('Blocking')) : h('span', { class: 'muted' }, tl('Test mode, not blocking'));
-
-const table = (heads: string[], rows: HTMLElement[], empty: string) => !rows.length ? h('div', { class: 'card empty' }, empty)
-  : h('div', { class: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, heads.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', {}, rows)));
-const head = (title: string, sub: HTMLElement | string, action?: HTMLElement) => h('div', { class: 'head' }, h('div', {}, h('h1', {}, title), typeof sub === 'string' ? h('p', { class: 'muted' }, sub) : sub), action);
+import { ownPage, settingsPage, showKey, themePicker } from './settings.ts';
+import { signIn } from './signin.ts';
+import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, hook, type Kid, type List, live, load, MIN, num, type Preview, redraw, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
 
 /** The safety stop: a list that grew too fast waits here until someone looks at it. */
 const waiting = () => [st.blockingOff && h('div', { class: 'card notice' }, h('strong', {}, tl('Blocking is switched off by BLOCKING_DISABLE in .env. Every server is in test mode.'))), ...st.servers.filter((s) => s.held).map((s) => h('div', { class: 'card notice', role: 'status' },
@@ -204,7 +87,7 @@ const listInfo = (l: List) => h('div', { class: 'listinfo' }, h('p', { class: 'm
 
 function historyPage(): Kid[] {
   return [head(tl('History'), tl('The latest 200 things that happened')), live(() => [table([tl('When'), tl('Address or name'), tl('What happened')], st.history.map((x) => h('tr', {},
-    h('td', { class: 'muted' }, new Date(x.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })), h('td', { class: 'mono' }, x.target), h('td', {}, tlog(x.text)))), tl('Nothing has happened yet.'))])];
+    h('td', { class: 'muted' }, new Date(x.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })), h('td', { class: 'mono' }, x.target), h('td', {}, tlog(x.text), !!x.who && x.who !== x.target && h('div', { class: 'muted small' }, tl('by {name}', { name: x.who }))))), tl('Nothing has happened yet.'))])];
 }
 
 let picked = '', lineBox: SVGSVGElement | null = null;
@@ -270,9 +153,6 @@ function serversPage(): Kid[] {
         h('td', { 'data-l': tl('Latest ban') }, own.length ? tl('{time} ago', { time: span(st.now - last) }) : '–'), h('td', { 'data-l': tl('Bans') }, num(own.length)));
     }), tl('No engines yet. Add them to .env, as the Installation page of the wiki shows.'))])];
 }
-function showKey(title: string, text: string, value: string): void {
-  dialog(title, [h('p', { class: 'muted' }, text), h('pre', { tabindex: 0 }, value)]);
-}
 
 function never(): Kid[] {
   const add = () => {
@@ -285,62 +165,38 @@ function never(): Kid[] {
       h('h2', {}, tl('Lists that are never blocked')), h('p', { class: 'muted' }, tl('For example the addresses of a service you use.')), h('br'), ...st.lists.filter((l) => l.use === 'never').map((l) => h('div', { class: 'card ticks' }, h('strong', {}, l.name), listInfo(l))), button(tl('Add a list'), () => listDialog('never'), '', 'addlist')])];
 }
 
-const themePicker = () => { const s = select({ class: 'sm', 'aria-label': tl('Theme'), onchange: () => { window.theme.set(s.value); for (const o of document.querySelectorAll<HTMLSelectElement>('[data-theme-pick]')) o.value = s.value; }, 'data-theme-pick': true }, [['system', tl('System theme')], ['light', tl('Light')], ['dark', tl('Dark')]], window.theme.get()); return s; };
-function settings(): Kid[] {
-  const add = () => {
-    const n = h('input', { required: true, maxlength: 60, autofocus: true, autocomplete: 'off' }), scope = select({}, [['read', tl('See bans')], ['write', tl('See bans, block and unblock')]], 'read');
-    dialog(tl('Add a key'), [field(tl('Name'), n), field(tl('What it can do'), scope)], { text: tl('Add'), cls: 'primary', ok: async () => { const { key } = await change<{ key: string }>('/api/keys/add', { name: n.value, scope: scope.value }); showKey(tl('Key for {name}', { name: n.value.trim() }), tl('Copy it now, it is shown only once.'), key); } });
-  };
-  const remove = (k: State['keys'][number]) => dialog(tl('Remove the key {name}?', { name: k.name }), [h('p', {}, tl('Whatever uses it stops working. This can’t be undone.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/keys/remove', { id: k.id }) });
-  return [head(tl('Settings'), tl('Version {version}', { version: st.version })),
-    h('label', {}, tl('Theme'), ' ', themePicker()),
-    h('h2', {}, tl('Keys for other apps')), h('div', { class: 'bar' }, button(tl('Add a key'), add)),
-    live(() => [table([tl('Name'), tl('What it can do'), ''], st.keys.map((k) => h('tr', {}, h('td', {}, k.name), h('td', {}, k.scope === 'write' ? tl('See bans, block and unblock') : tl('See bans')), h('td', { class: 'act' }, h('div', {}, button(tl('Remove'), () => remove(k), 'sm', `k${k.id}`))))), tl('No keys yet.'))]),
-    h('h2', {}, tl('Session')), button(tl('Sign out'), async () => { await api('/api/logout', {}).catch(() => {}); signIn(); })];
-}
-
 // ---- Frame ----
 
 const PAGES: Record<string, { name: () => string; page: () => Kid[] }> = {
   blocked: { name: () => tl('Blocked'), page: blocked }, history: { name: () => tl('History'), page: historyPage }, sharing: { name: () => tl('Sharing'), page: sharing },
-  servers: { name: () => tl('Servers'), page: serversPage }, never: { name: () => tl('Never block'), page: never }, settings: { name: () => tl('Settings'), page: settings },
+  servers: { name: () => tl('Servers'), page: serversPage }, never: { name: () => tl('Never block'), page: never }, settings: { name: () => tl('Settings'), page: settingsPage },
 };
 let signedIn = false;
 function show(): void {
   if (!signedIn) return;
-  const id = location.hash.slice(1) in PAGES ? location.hash.slice(1) : 'blocked';
-  lives = []; lineBox = null;
+  const hash = location.hash.slice(1).split('/')[0], id = hash in PAGES ? hash : 'blocked';
+  clearLives(); lineBox = null;
   for (const d of document.querySelectorAll('dialog')) d.close();
+  if (st.account.mustEnrol) { document.title = 'NotTonight'; document.body.replaceChildren(h('main', { class: 'enrol' }, ownPage())); return; }
   document.title = `${PAGES[id].name()} · NotTonight`;
   document.body.replaceChildren(h('div', { class: 'app' },
-    h('div', { class: 'side' }, h('div', { class: 'brand' }, 'NotTonight'), h('nav', { 'aria-label': tl('Pages') }, Object.entries(PAGES).map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('label', {}, themePicker())),
+    h('div', { class: 'side' }, h('div', { class: 'brand' }, 'NotTonight'), h('nav', { 'aria-label': tl('Pages') }, Object.entries(PAGES).map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('div', { class: 'foot' }, h('label', {}, themePicker()), h('a', { class: 'muted small', href: '#settings/account', title: tl('Your account') }, st.account.name || st.account.who))),
     h('main', {}, PAGES[id].page())));
   scrollTo(0, 0);
   drawLines();
 }
-function signIn(message = ''): void {
-  signedIn = false; lives = [];
-  for (const d of document.querySelectorAll('dialog')) d.close();
-  const err = h('p', { class: 'err', role: 'alert' }), pw = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true, autofocus: true });
-  // A first visit isn't an error, but "not set up" has to be seen before trying.
-  if (message.includes('APP_PASSWORD')) err.textContent = message;
-  document.title = 'NotTonight';
-  document.body.replaceChildren(h('main', { class: 'signin card' }, h('h1', {}, 'NotTonight'), h('form', {
-    onsubmit: async (e: Event) => {
-      e.preventDefault();
-      try { await api('/api/login', { password: pw.value }); await start(); } catch (x) { err.textContent = (x as Error).message; pw.select(); }
-    },
-  }, h('input', { type: 'text', name: 'username', autocomplete: 'username', value: 'admin', hidden: true }), field(tl('Password'), pw), err, h('button', { class: 'primary' }, tl('Sign in')))));
-  pw.focus();
-}
 async function start(): Promise<void> { await load(); signedIn = true; show(); }
+const leave = (message?: string): void => { signedIn = false; clearLives(); void signIn(start, message); };
+hook(drawLines, leave);
 
 document.documentElement.lang = lang();
-addEventListener('hashchange', show);
+addEventListener('hashchange', () => { if (/^#(second|error|invite)=/.test(location.hash)) leave(); else show(); });
 addEventListener('resize', drawLines);
 let lost = false;
 setInterval(async () => {
   if (!signedIn || document.hidden) return;
   try { await load(); if (signedIn) redraw(); lost = false; } catch (e) { if (!lost && signedIn) toast((e as Error).message); lost = true; }
 }, 10_000);
-start().catch((e: Error) => { if (!document.body.hasChildNodes()) { signIn(); toast(e.message); } });
+// Coming back from a provider or an invitation: the sign-in page has something to finish.
+if (/^#(second|error|invite)=/.test(location.hash)) leave();
+else start().catch((e: Error) => { if (!document.body.hasChildNodes()) { leave(); toast(e.message); } });

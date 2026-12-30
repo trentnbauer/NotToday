@@ -33,6 +33,8 @@ jobs:
       - run: npm test
       - run: docker compose config --quiet
       - run: docker compose -f compose.blocker.yaml config --quiet
+      - name: Sign-in against the real Cloudflare Turnstile
+        run: node --disable-warning=ExperimentalWarning scripts/turnstile-live.ts
 
   scripts:
     runs-on: ubuntu-latest

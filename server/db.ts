@@ -16,8 +16,15 @@ export function openDb(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS lists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, use TEXT, url TEXT, typed TEXT, entries TEXT DEFAULT '[]', bad INTEGER DEFAULT 0, read INTEGER, next INTEGER DEFAULT 0, error TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS catches (at INTEGER, source TEXT, value TEXT, country TEXT, reason TEXT, PRIMARY KEY (at, source, value));
     CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, text TEXT, since INTEGER);
-    CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, target TEXT, text TEXT);
+    CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, target TEXT, text TEXT, who TEXT DEFAULT '');
+    CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT UNIQUE, name TEXT DEFAULT '', hash TEXT DEFAULT '', totp INTEGER DEFAULT 0, step INTEGER DEFAULT 0, codes TEXT DEFAULT '[]', created INTEGER, seen INTEGER, invite TEXT DEFAULT '', until INTEGER DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS passkeys (id TEXT PRIMARY KEY, user INTEGER, key TEXT, counter INTEGER, name TEXT, at INTEGER);
+    CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user INTEGER, at INTEGER, until INTEGER, how TEXT, strong INTEGER, ip TEXT, agent TEXT);
   `);
+  // Databases from before accounts existed.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('history') WHERE name = 'who'").get()) db.exec("ALTER TABLE history ADD COLUMN who TEXT DEFAULT ''");
   return db;
 }
 
