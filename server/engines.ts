@@ -1,0 +1,121 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { tx } from '../lib/i18n.ts';
+import { formatNet, isPrivate, parseNet, tooBroad } from '../lib/net.ts';
+import { type Ban, BY_HAND, log } from './bans.ts';
+import { transaction } from './db.ts';
+import { reason } from './reasons.ts';
+
+export type Engine = { id: string; name: string; url: string; user: string; password: string; error: string; answered: number | null; token?: string; polling?: Promise<void> };
+
+/** The engines in the environment: the same CONFIG_INSTANCES_n_… lines the CrowdSec Web UI reads. */
+export function enginesFromEnv(env: NodeJS.ProcessEnv, secrets = '/run/secrets'): Engine[] {
+  const found = Object.keys(env).map((k) => /^CONFIG_INSTANCES_(\d+)_LAPI_URL$/.exec(k)?.[1]).filter((n) => n !== undefined && env[`CONFIG_INSTANCES_${n}_LAPI_URL`]).sort((a, b) => Number(a) - Number(b)) as string[];
+  const ids = new Set<string>();
+  return found.map((n) => {
+    const get = (k: string) => env[`CONFIG_INSTANCES_${n}_${k}`] ?? '';
+    const e: Engine = { id: get('ID') || n, name: get('NAME') || get('ID') || `Engine ${n}`, url: get('LAPI_URL'), user: get('LAPI_AUTH_USERNAME'), password: get('LAPI_AUTH_PASSWORD'), error: tx('Not contacted yet'), answered: null };
+    if (ids.has(e.id) || e.id === BY_HAND) throw new Error(`CONFIG_INSTANCES_${n}_ID: "${e.id}" is already used. Give every engine its own ID.`);
+    ids.add(e.id);
+    if (!/^https?:$/.test(URL.canParse(e.url) ? new URL(e.url).protocol : '')) throw new Error(`CONFIG_INSTANCES_${n}_LAPI_URL must be an address such as http://192.0.2.10:8080`);
+    try {
+      if (!e.password && get('LAPI_AUTH_PASSWORD_FILE')) e.password = readFileSync(get('LAPI_AUTH_PASSWORD_FILE'), 'utf8').trim();
+      // The login the CrowdSec Web UI stack saved for this engine: its name and password, one per line.
+      if (!e.password) [e.user, e.password] = readFileSync(join(secrets, `lapi-${createHash('sha256').update(e.url).digest('hex').slice(0, 16)}`), 'utf8').split('\n');
+    } catch (err) {
+      const denied = (err as NodeJS.ErrnoException).code === 'EACCES';
+      e.password = '';
+      e.error = denied ? tx('The saved login can’t be read by this container. Put the login in .env instead.') : tx('No login found. Add its LAPI_AUTH_USERNAME and LAPI_AUTH_PASSWORD to .env.');
+    }
+    return e;
+  });
+}
+
+/** Milliseconds in a Go duration such as "3h59m58.2s" or "-5s". */
+export function goDuration(s: string): number {
+  const m = /^(-?)(?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?/.exec(s);
+  if (!m) return 0;
+  return (m[1] ? -1 : 1) * (Number(m[2] ?? 0) * 3_600_000 + Number(m[3] ?? 0) * 60_000 + Number(m[4] ?? 0) * 1000);
+}
+
+type Decision = { id: number; origin: string; type: string; value: string; duration: string; simulated?: boolean };
+type Alert = { created_at: string; scenario?: string; events_count?: number; source?: { cn?: string }; decisions?: Decision[] | null; events?: { meta?: { key: string; value: string }[] | null }[] | null };
+
+async function call(e: Engine, method: string, path: string, body?: unknown): Promise<Response> {
+  return fetch(new URL(path, e.url), {
+    method, redirect: 'error', signal: AbortSignal.timeout(8000),
+    headers: { 'user-agent': `nottonight/${process.env.APP_VERSION || 'dev'}`, 'content-type': 'application/json', ...(e.token ? { authorization: `Bearer ${e.token}` } : {}) }, // CrowdSec refuses a login without a versioned User-Agent
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+}
+
+/** A call with this engine's login, signing in first when needed. */
+async function authed(e: Engine, method: string, path: string): Promise<Response> {
+  if (e.token) {
+    const r = await call(e, method, path);
+    if (r.status !== 401) return r;
+    e.token = undefined;
+  }
+  const r = await call(e, 'POST', '/v1/watchers/login', { machine_id: e.user, password: e.password });
+  if (r.status === 401 || r.status === 403) throw new Error(tx('The engine refused the login. If it is new, approve it on the engine with: cscli machines validate {user}', { user: e.user }));
+  if (!r.ok) throw new Error(tx('The engine answered with an error ({status}).', { status: r.status }));
+  e.token = (await r.json() as { token: string }).token;
+  return call(e, method, path);
+}
+
+/** Reads the engine's bans into the database. On any failure its last known bans stay until they expire. */
+async function read(db: DatabaseSync, e: Engine): Promise<void> {
+  const r = await authed(e, 'GET', '/v1/alerts?has_active_decision=true&include_capi=false&limit=0');
+  if (!r.ok) throw new Error(tx('The engine answered with an error ({status}).', { status: r.status }));
+  const alerts = (await r.json() ?? []) as Alert[];
+  if (!Array.isArray(alerts)) throw new Error(tx('The engine sent something that is not a list of bans.'));
+  const now = Date.now(), date = Date.parse(r.headers.get('date') ?? ''), off = date - now;
+  const skew = Math.abs(off) > 5000 ? off : 0; // an engine whose clock is wrong still orders bans and unblocks correctly
+  const unblocks = new Map((db.prepare('SELECT * FROM unblocks').all() as { target: string; at: number }[]).map((u) => [u.target, u.at]));
+  const bans = new Map<string, Ban>(), lifted: number[] = [];
+  for (const a of alerts) {
+    const since = Date.parse(a.created_at) - skew;
+    for (const d of a.decisions ?? []) {
+      const net = parseNet(String(d.value)), left = goDuration(String(d.duration));
+      // CAPI and lists are CrowdSec's community list, not something this engine caught.
+      if (!net || d.type !== 'ban' || d.simulated || left <= 0 || d.origin === 'CAPI' || d.origin.startsWith('lists') || tooBroad(net) || isPrivate(net)) continue;
+      const value = formatNet(net);
+      if (since <= (unblocks.get(value) ?? -Infinity) + 1000) { lifted.push(d.id); continue; } // CrowdSec's times are whole seconds
+      const b = bans.get(value), attempts = a.events_count ?? 0;
+      if (b) { b.until = Math.max(b.until, now + left); b.attempts += attempts; if (since > b.since) b.since = since; continue; }
+      bans.set(value, { source: e.id, value, until: Math.round(now + left), since, reason: reason(a, d.origin), scenario: String(a.scenario ?? ''), attempts, country: String(a.source?.cn ?? '') });
+    }
+  }
+  transaction(db, () => {
+    const known = new Set((db.prepare('SELECT value FROM bans WHERE source = ?').all(e.id) as { value: string }[]).map((x) => x.value));
+    db.prepare('DELETE FROM bans WHERE source = ?').run(e.id);
+    const add = db.prepare('INSERT INTO bans VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const b of bans.values()) {
+      add.run(b.source, b.value, b.until, b.since, b.reason, b.scenario, b.attempts, b.country);
+      if (!known.has(b.value)) log(db, b.value, tx('Caught by {engine}: {reason}', { engine: e.name, reason: b.reason }));
+    }
+  });
+  for (const id of lifted) {
+    const del = await authed(e, 'DELETE', `/v1/decisions/${id}`);
+    if (!del.ok) console.error(`${e.name}: could not remove ban ${id} (HTTP ${del.status}), trying again on the next read`);
+  }
+}
+
+/** One read of one engine. Never throws; a read already under way is shared. */
+export function poll(db: DatabaseSync, e: Engine): Promise<void> {
+  if (!e.password) return Promise.resolve();
+  return e.polling ??= (async () => {
+    const before = e.error;
+    try {
+      await read(db, e);
+      e.error = '';
+      e.answered = Date.now();
+    } catch (err) {
+      const x = err as Error & { cause?: { code?: string } };
+      e.error = x.name === 'TimeoutError' ? tx('No answer within 8 seconds') : x.name === 'TypeError' ? tx('Can’t be reached ({code})', { code: x.cause?.code ?? x.message }) : x.message;
+    }
+    if (e.error !== before) console.log(e.error ? `${e.name}: ${e.error}` : `${e.name}: connected, reading its bans`);
+  })().finally(() => { e.polling = undefined; });
+}

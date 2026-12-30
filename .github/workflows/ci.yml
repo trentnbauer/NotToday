@@ -28,8 +28,11 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 22
+      - run: npm ci
+      - run: npm run check
       - run: npm test
       - run: docker compose config --quiet
+      - run: docker compose -f compose.blocker.yaml config --quiet
 
   scripts:
     runs-on: ubuntu-latest
@@ -85,6 +88,22 @@ jobs:
             org.opencontainers.image.revision=${{ github.sha }}
           cache-from: type=gha,scope=linux-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=linux-${{ matrix.arch }}
+      - name: Build the blocker the same way
+        id: blocker
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/blocker/Dockerfile
+          platforms: linux/${{ matrix.arch }}
+          load: ${{ inputs.release-version == '' }}
+          tags: ${{ inputs.release-version == '' && 'blocker:ci' || '' }}
+          outputs: ${{ inputs.release-version != '' && format('type=image,name={0}-blocker,push-by-digest=true,name-canonical=true,push=true', env.IMAGE) || '' }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ inputs.release-version || 'dev' }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=blocker-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=blocker-${{ matrix.arch }}
       - name: Start this exact image with the compose file and check it answers
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
@@ -96,19 +115,35 @@ jobs:
           if [ -n "$RELEASE_VERSION" ]; then image="$IMAGE@$DIGEST"; docker pull "$image"; fi
           test "$(docker image inspect "$image" --format '{{.Architecture}}')" = "$EXPECTED_ARCH"
           APP_IMAGE="$image" scripts/smoke.sh
+      - name: Block a real attacker with a real CrowdSec engine and these exact images
+        env:
+          RELEASE_VERSION: ${{ inputs.release-version }}
+          APP_DIGEST: ${{ steps.build.outputs.digest }}
+          BLOCKER_DIGEST: ${{ steps.blocker.outputs.digest }}
+        run: |
+          set -euo pipefail
+          export APP_IMAGE=app:ci BLOCKER_IMAGE=blocker:ci
+          if [ -n "$RELEASE_VERSION" ]; then
+            APP_IMAGE="$IMAGE@$APP_DIGEST" BLOCKER_IMAGE="$IMAGE-blocker@$BLOCKER_DIGEST"
+            docker pull "$BLOCKER_IMAGE"
+          fi
+          docker/crowdsec/test.sh
       - name: Record tested digest
         if: inputs.release-version != ''
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
+          BLOCKER_DIGEST: ${{ steps.blocker.outputs.digest }}
         run: |
           set -euo pipefail
-          [[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-          mkdir -p "$RUNNER_TEMP/digests"
-          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+          for x in "app $DIGEST" "blocker $BLOCKER_DIGEST"; do
+            [[ "${x#* }" =~ ^sha256:[a-f0-9]{64}$ ]]
+            mkdir -p "$RUNNER_TEMP/digests/${x%% *}"
+            touch "$RUNNER_TEMP/digests/${x%% *}/${x#* sha256:}"
+          done
       - uses: actions/upload-artifact@v7
         if: inputs.release-version != ''
         with:
           name: image-digest-${{ matrix.arch }}
-          path: ${{ runner.temp }}/digests/*
+          path: ${{ runner.temp }}/digests
           if-no-files-found: error
           retention-days: 1

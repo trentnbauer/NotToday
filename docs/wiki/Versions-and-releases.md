@@ -9,6 +9,6 @@ Versions are `MAJOR.MINOR.PATCH`. Every pull request carries exactly one release
 | `release: major` | a breaking change users must act on | `1.2.3` → `2.0.0` |
 | `release: none` | documentation, CI, tests only | no release |
 
-On merge, *Create Version and Docker Container* works out the version, runs CI (which builds the amd64 and arm64 images and starts each one), and only then creates the `vX.Y.Z` tag and GitHub release and publishes those exact tested images to `ghcr.io` as `X.Y.Z`, `X.Y`, `X` and `latest`. A build that fails CI never gets a tag. The rules are in `.github/scripts/next-version.sh`; pushing a `vX.Y.Z` tag by hand also publishes it (`release.yml`).
+On merge, *Create Version and Docker Container* works out the version, runs CI (which builds the amd64 and arm64 images and starts each one), and only then creates the `vX.Y.Z` tag and GitHub release and publishes those exact tested images, the app and the blocker, to `ghcr.io` as `X.Y.Z`, `X.Y`, `X` and `latest`. A build that fails CI never gets a tag. The rules are in `.github/scripts/next-version.sh`; pushing a `vX.Y.Z` tag by hand also publishes it (`release.yml`).
 
 Pin `X.Y` in `APP_IMAGE` to get fixes but not new features, or `X.Y.Z` to change nothing until you choose.

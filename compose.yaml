@@ -2,7 +2,7 @@
 services:
   app:
     # A published release by default. Set APP_IMAGE in .env to pin a version, or to app:local to run `docker compose up --build`.
-    image: ${APP_IMAGE:-ghcr.io/__owner__/__app__:latest}
+    image: ${APP_IMAGE:-ghcr.io/trentnbauer/nottonight:latest}
     build: .
     init: true
     restart: unless-stopped
@@ -10,16 +10,18 @@ services:
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
+    security_opt: ["no-new-privileges:${NO_NEW_PRIVILEGES:-true}"]
     ports:
-      # This machine only by default. Turn sign-in on before using 0.0.0.0 (every interface).
-      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:3000"
+      # This machine only by default. 0.0.0.0 is every interface: the blockers on your other servers need to reach it.
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3010}:3000"
+    # APP_PASSWORD and the CONFIG_INSTANCES_… lines reach the app through env_file below.
     environment:
       TZ: ${TZ:-Etc/UTC}
-      # Encrypts every API key, secret and token the app stores. Keep it outside the data volume.
+      # Signs sessions. Keep it outside the data volume.
       # Empty: a random key is made on first start and kept in the data volume (less safe).
       APP_SECRET_KEY: ${APP_SECRET_KEY:-}
       TRUST_PROXY: ${TRUST_PROXY:-false}
+      BLOCKING_DISABLE: ${BLOCKING_DISABLE:-false}
     env_file:
       - path: .env
         required: false

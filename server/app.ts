@@ -1,8 +1,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { inLang, lang, langContext, localeFor, resolveLang, tl } from '../lib/i18n.ts';
+import { stripTypeScriptTypes } from 'node:module';
+import type { DatabaseSync } from 'node:sqlite';
+import { inLang, langContext, localeFor, resolveLang, tl, tlog, tx } from '../lib/i18n.ts';
+import { formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
+import { auth, newKey, sha256, visitor } from './auth.ts';
+import { activeBans, block, BY_HAND, listFor, log, type Server, unblock, UserError } from './bans.ts';
+import { type Engine, poll } from './engines.ts';
 
-// The starting point of the app: replace the page with your own. /healthz must stay: Docker's health check and CI use it.
 export const version = process.env.APP_VERSION || 'dev';
 
 // Each request keeps its own language across awaits, so tl() answers in the reader's language (wiki: Translating).
@@ -12,21 +18,191 @@ langContext({ get: () => als.getStore(), run: (pair, fn) => als.run(pair, fn) })
 /** The browser's languages, best first, from an Accept-Language header such as "de-DE,de;q=0.9,en;q=0.8". */
 export const acceptLangs = (h = ''): string[] => h.split(',').map((x) => x.split(';')[0].trim()).filter(Boolean);
 
-export function handle(req: IncomingMessage, res: ServerResponse): void {
-  // shortcut: the browser's languages only; once there are accounts, use the person's saved choice first (langOf in lib/i18n.ts).
-  const langs = acceptLangs(req.headers['accept-language']), l = resolveLang(undefined, langs);
-  inLang(l, localeFor(l, langs), () => route(req, res));
+// The web app has no build step: the browser gets the TypeScript files with their types taken out.
+const root = new URL('../', import.meta.url);
+const file = (path: string, type: string) => {
+  const text = readFileSync(new URL(path, root), 'utf8');
+  return { type: `${type}; charset=utf-8`, body: path.endsWith('.ts') ? stripTypeScriptTypes(text) : text };
+};
+const FILES: Record<string, { type: string; body: string }> = {
+  '/': file('web/index.html', 'text/html'),
+  '/web/src/styles.css': file('web/src/styles.css', 'text/css'),
+  '/web/src/theme.js': file('web/src/theme.js', 'text/javascript'),
+  '/web/src/main.ts': file('web/src/main.ts', 'text/javascript'),
+  '/lib/i18n.ts': file('lib/i18n.ts', 'text/javascript'),
+};
+
+async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  // Another site can't send this type without the browser asking us first, and we never say yes.
+  if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw new UserError(tx('Send JSON.'), 415);
+  let text = '';
+  for await (const chunk of req.setEncoding('utf8')) if ((text += chunk).length > 65_536) throw new UserError(tx('That is too much data.'), 413);
+  let body: unknown;
+  try { body = JSON.parse(text); } catch { throw new UserError(tx('Send JSON.')); }
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new UserError(tx('Send a JSON object.'));
+  return body as Record<string, unknown>;
 }
 
-function route(req: IncomingMessage, res: ServerResponse): void {
-  const path = (req.url ?? '/').split('?')[0];
-  if (path === '/healthz') {
-    res.writeHead(200, { 'content-type': 'text/plain' }).end('ok');
-    return;
+const name = (v: unknown): string => {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (!s || s.length > 60) throw new UserError(tx('Give it a name of up to 60 characters.'));
+  return s;
+};
+const count = (v: unknown, max: number): number => {
+  if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > max) throw new UserError(tx('Use a whole number from 0 to {max}.', { max }));
+  return v as number;
+};
+const today = () => new Date().toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
+
+export function createHandler({ db, engines, password, secret, trustProxy = false, blockingOff = false }: { db: DatabaseSync; engines: Engine[]; password: string; secret: string; trustProxy?: boolean; blockingOff?: boolean }) {
+  const session = auth(password, secret);
+  const servers = () => db.prepare('SELECT * FROM servers ORDER BY name').all() as Server[];
+  const mode = (s: Server) => (blockingOff ? 'test' : s.mode); // BLOCKING_DISABLE, the way back in
+  const server = (id: unknown): Server => {
+    const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(count(id, Number.MAX_SAFE_INTEGER)) as Server | undefined;
+    if (!s) throw new UserError(tx('That server no longer exists.'), 404);
+    return s;
+  };
+  const tellEngines = () => Promise.all(engines.map((e) => poll(db, e)));
+  /** Adds a row whose name must be new. */
+  const insert = (sql: string, ...values: string[]) => {
+    try { return Number(db.prepare(sql).run(...values).lastInsertRowid); } catch (e) {
+      if (/UNIQUE/.test((e as Error).message)) throw new UserError(tx('That name is already used.'), 409);
+      throw e;
+    }
+  };
+
+  const state = (me: Net | null) => ({
+    version, now: Date.now(), blockingOff,
+    me: me && formatNet(me), meHome: !!me && isPrivate(me),
+    engines: engines.map(({ id, name, error, answered }) => ({ id, name, error, answered })),
+    bans: activeBans(db),
+    servers: servers().map((s) => {
+      const { entries, held, over } = listFor(db, s);
+      return { id: s.id, name: s.name, mode: mode(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over };
+    }),
+    links: db.prepare('SELECT source, server FROM links').all(),
+    never: db.prepare('SELECT target, note FROM never ORDER BY target').all(),
+    keys: db.prepare('SELECT id, name, scope FROM keys ORDER BY name').all(),
+    history: db.prepare('SELECT at, target, text FROM history ORDER BY id DESC LIMIT 200').all(),
+  });
+
+  type Handler = (body: Record<string, unknown>, me: Net | null) => unknown;
+  // The pages' own calls, all behind sign-in.
+  const pages: Record<string, Handler> = {
+    'GET /api/state': (_, me) => state(me),
+    'POST /api/block': (b, me) => ({ value: block(db, b.target, b.hours, b.reason, me) }),
+    'POST /api/unblock': (b) => { const lifted = unblock(db, b.target); void tellEngines(); return { lifted }; },
+    'POST /api/unblock-me': (_, me) => { const lifted = me ? unblock(db, formatNet(me)) : []; void tellEngines(); return { lifted }; },
+    'POST /api/servers/add': (b) => {
+      const key = newKey(), n = name(b.name);
+      insert('INSERT INTO servers (name, hash) VALUES (?, ?)', n, sha256(key));
+      log(db, n, tx('Server added'));
+      return { key };
+    },
+    'POST /api/servers/mode': (b) => {
+      const s = server(b.id), to = b.live === true ? 'live' : 'test';
+      if (blockingOff) throw new UserError(tx('Blocking is switched off by BLOCKING_DISABLE in .env.'), 409);
+      db.prepare('UPDATE servers SET mode = ? WHERE id = ?').run(to, s.id);
+      log(db, s.name, to === 'live' ? tx('Started blocking') : tx('Back to test mode'));
+    },
+    'POST /api/servers/max': (b) => { db.prepare('UPDATE servers SET max = ? WHERE id = ?').run(count(b.max, 100_000), server(b.id).id); },
+    'POST /api/servers/accept': (b) => {
+      const s = server(b.id);
+      db.prepare('UPDATE servers SET served = ? WHERE id = ?').run(JSON.stringify(listFor(db, s).wanted), s.id);
+      log(db, s.name, tx('Waiting entries accepted'));
+    },
+    'POST /api/servers/remove': (b) => { const s = server(b.id); db.prepare('DELETE FROM servers WHERE id = ?').run(s.id); log(db, s.name, tx('Server removed')); },
+    'POST /api/link': (b) => {
+      const s = server(b.server), source = String(b.source);
+      const from = source === BY_HAND ? tx('Blocked by hand') : engines.find((e) => e.id === source)?.name;
+      if (!from) throw new UserError(tx('That engine no longer exists.'), 404);
+      if (b.on === true) db.prepare('INSERT OR IGNORE INTO links VALUES (?, ?)').run(source, s.id);
+      else db.prepare('DELETE FROM links WHERE source = ? AND server = ?').run(source, s.id);
+      log(db, s.name, b.on === true ? tx('Now gets bans from {source}', { source: from }) : tx('No longer gets bans from {source}', { source: from }));
+    },
+    'POST /api/never/add': (b) => {
+      const net = parseNet(String(b.target ?? ''));
+      if (!net) throw new UserError(tx('That is not an address or a network. Write it like 203.0.113.7 or 203.0.113.0/24.'));
+      if (typeof b.note !== 'string' || b.note.length > 200) throw new UserError(tx('Keep the note under 200 characters.'));
+      db.prepare('INSERT OR REPLACE INTO never VALUES (?, ?)').run(formatNet(net), b.note.trim());
+      log(db, formatNet(net), tx('Added to the never-block list'));
+    },
+    'POST /api/never/remove': (b) => { db.prepare('DELETE FROM never WHERE target = ?').run(String(b.target)); log(db, String(b.target), tx('Taken off the never-block list')); },
+    'POST /api/keys/add': (b) => {
+      const key = newKey(), n = name(b.name);
+      if (b.scope !== 'read' && b.scope !== 'write') throw new UserError(tx('Choose what the key can do.'));
+      insert('INSERT INTO keys (name, hash, scope) VALUES (?, ?, ?)', n, sha256(key), b.scope);
+      log(db, n, tx('Key added'));
+      return { key };
+    },
+    'POST /api/keys/remove': (b) => { db.prepare('DELETE FROM keys WHERE id = ?').run(count(b.id, Number.MAX_SAFE_INTEGER)); log(db, '', tx('Key removed')); },
+  };
+
+  // For modules and other apps, each with its own key (wiki: API).
+  async function v1(req: IncomingMessage, res: ServerResponse, route: string, me: Net | null): Promise<unknown> {
+    const hash = sha256(/^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '');
+    const module = db.prepare('SELECT * FROM servers WHERE hash = ?').get(hash) as Server | undefined;
+    const scope = module ? 'module' : (db.prepare('SELECT scope FROM keys WHERE hash = ?').get(hash) as { scope: string } | undefined)?.scope;
+    if (!scope) throw new UserError(tx('That key is not valid.'), 401);
+    const allow = (...scopes: string[]) => { if (!scopes.includes(scope)) throw new UserError(tx('That key can’t be used for this.'), 403); };
+    switch (route) {
+      case 'GET /api/v1/blocklist': {
+        allow('module');
+        const { entries } = listFor(db, module!);
+        db.prepare('UPDATE servers SET served = ?, seen = ? WHERE id = ?').run(JSON.stringify(entries), Date.now(), module!.id);
+        res.writeHead(200, { 'content-type': 'text/plain', 'x-mode': mode(module!) }).end(entries.map((x) => `${x}\n`).join(''));
+        return;
+      }
+      case 'POST /api/v1/status': {
+        allow('module');
+        const b = await readBody(req), applied = count(b.applied, 1e9), stopped = count(b.stopped, 1e12), day = today();
+        db.prepare('UPDATE servers SET seen = ?, applied = ?, stopped = CASE WHEN day = ? THEN stopped ELSE 0 END + ?, day = ? WHERE id = ?').run(Date.now(), applied, day, stopped, day, module!.id);
+        return {};
+      }
+      case 'GET /api/v1/bans': allow('read', 'write'); return activeBans(db);
+      case 'POST /api/v1/block': { allow('write'); const b = await readBody(req); return { value: block(db, b.target, b.hours, b.reason, me) }; }
+      case 'POST /api/v1/unblock': { allow('write'); const lifted = unblock(db, (await readBody(req)).target); void tellEngines(); return { lifted }; }
+    }
+    throw new UserError(tx('Not found'), 404);
   }
-  if (path === '/' && (req.method === 'GET' || req.method === 'HEAD')) {
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-language': lang() }).end(`<!doctype html><html lang="${lang()}"><title>App</title><p>${tl('Running version {version}.', { version })}</p></html>`);
-    return;
+
+  async function answer(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const path = (req.url ?? '/').split('?')[0], route = `${req.method === 'HEAD' ? 'GET' : req.method} ${path}`;
+    if (path === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }).end('ok'); return; }
+    res.setHeader('x-content-type-options', 'nosniff');
+    res.setHeader('referrer-policy', 'no-referrer');
+    res.setHeader('cache-control', 'no-cache');
+    res.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+    const f = Object.hasOwn(FILES, path) && route.startsWith('GET ') ? FILES[path] : undefined;
+    if (f) { res.writeHead(200, { 'content-type': f.type }).end(f.body); return; }
+    const send = (status: number, body: unknown) => { if (!res.headersSent) res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? {})); };
+    try {
+      const me = visitor(req, trustProxy), secure = trustProxy && req.headers['x-forwarded-proto'] === 'https';
+      if (path.startsWith('/api/v1/')) { send(200, await v1(req, res, route, me)); return; }
+      if (route === 'POST /api/login') {
+        if (!session.configured) throw new UserError(tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 503);
+        const got = session.login((await readBody(req)).password, me ? formatNet(me) : '');
+        if (got === 'wait') throw new UserError(tx('Too many tries. Wait 15 minutes.'), 429);
+        if (got === 'wrong') { console.log(`Failed sign-in from ${me ? formatNet(me) : 'an unknown address'}`); throw new UserError(tx('That password is not right.'), 403); }
+        res.setHeader('set-cookie', session.cookie(got.token, secure));
+        send(200, {});
+        return;
+      }
+      if (route === 'POST /api/logout') { res.setHeader('set-cookie', session.cookie('', secure)); send(200, {}); return; }
+      if (!path.startsWith('/api/')) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Not found')); return; }
+      if (!session.valid(req)) throw new UserError(session.configured ? tx('Sign in first.') : tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 401);
+      if (!Object.hasOwn(pages, route)) throw new UserError(tx('Not found'), 404);
+      send(200, await pages[route](req.method === 'POST' ? await readBody(req) : {}, me));
+    } catch (e) {
+      if (e instanceof UserError) { send(e.status, { error: tlog(e.message) }); return; }
+      console.error(e);
+      send(500, { error: tl('Something went wrong. The container’s log says what.') });
+    }
   }
-  res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Not found'));
+
+  return (req: IncomingMessage, res: ServerResponse): void => {
+    const langs = acceptLangs(req.headers['accept-language']), l = resolveLang(undefined, langs);
+    inLang(l, localeFor(l, langs), () => { answer(req, res).catch((e) => { console.error(e); res.destroy(); }); });
+  };
 }

@@ -1,19 +1,23 @@
-# __APP__
+# NotTonight
 
-One sentence on what __APP__ does.
+NotTonight shares CrowdSec bans between your servers: when one catches an attacker, the others block them too.
 
-**[Live demo](https://__owner__.github.io/__APP__/)** · **[Documentation](../../wiki)**
+**[Documentation](../../wiki)**
 
 ## Quick start
 
 ```bash
-curl -O https://raw.githubusercontent.com/__owner__/__APP__/main/compose.yaml
-curl -o .env https://raw.githubusercontent.com/__owner__/__APP__/main/.env.example
-docker compose up -d
+curl -O https://raw.githubusercontent.com/trentnbauer/NotTonight/main/compose.yaml
+curl -o .env https://raw.githubusercontent.com/trentnbauer/NotTonight/main/.env.example
+docker compose up -d   # after setting APP_PASSWORD and your engines in .env
 ```
 
-Then open http://localhost:__PORT__.
+Then open http://localhost:3010.
 
 ## Screenshots
 
-<!-- 3 to 5 screenshots of the home page and the most-used screens, from docs/screenshots/ (see AGENTS.md). -->
+![Blocked: one row per attacker, with what they did and who caught them](docs/screenshots/blocked.png)
+
+![Sharing: lines from what finds attackers to what blocks them](docs/screenshots/sharing.png)
+
+![Servers: what blocks, and whether the engines answer](docs/screenshots/servers.png)

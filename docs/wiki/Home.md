@@ -1,8 +1,12 @@
-# __APP__
+# NotTonight
 
-One sentence on what __APP__ does. **[Live demo](https://__owner__.github.io/__APP__/)**
+NotTonight shares CrowdSec bans between your servers: when one catches an attacker, the others block them too.
+
+It does not replace the CrowdSec engines that find attackers. It reads their bans, and a small blocker on each server enforces them.
 
 - [Installation](Installation): run it with Docker Compose.
+- [Blocking](Blocking): add a server, test mode, sharing and the safety rules.
+- [API](API): for other apps, and for writing your own blocker.
 - [Environment variables](Environment-variables): every setting you can put in `.env`.
 - [Versions and releases](Versions-and-releases): how versions are numbered and how to update.
 - [Translating](Translating): add a language, and write text that can be translated.
