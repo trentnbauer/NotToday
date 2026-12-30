@@ -9,12 +9,13 @@ Everything the template repository should contain, gathered from QueueUp, Frames
 - §2 container: Dockerfile, hardened `compose.yaml` with health checks, `.env.example` (including `APP_SECRET_KEY`), and the CI smoke test. QueueUp's `docker-boot-test.yml` is covered by `scripts/smoke.sh` in `ci.yml`.
 - The wiki skeleton.
 - A minimal Node server (`/healthz` and one page) so all of the above runs.
+- Sign-in (§5): accounts, authenticator codes, passkeys, providers, Turnstile, emergency login. No dependencies, see the wiki's *Signing in* page.
+- The settings resolver (§3) and secret encryption with key rotation (§4), in `server/settings.ts`.
 - Translation-ready text (§3 *Multiple languages*): `lib/i18n.ts`, the catalogue `lib/locales/en.json` and its test, and each request answered in its browser's language.
 
 **Still to build:**
-- the web app skeleton with the theme switch and the language picker (§3);
-- the env file export and settings resolver (§3);
-- secret encryption (§4);
+- the language picker (§3);
+- the env file export (§3);
 - the Pages demo (§3a);
 - backups, SMTP, "What's new" and the activity log;
 - the security integrations (§5): the CrowdSec/fail2ban overlays and `cloudflared` arrive with their modules;

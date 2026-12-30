@@ -7,7 +7,7 @@ Put these in `.env` next to `compose.yaml`. Every variable in `.env` reaches the
 | `APP_IMAGE` | `ghcr.io/trentnbauer/nottonight:latest` | The image to run. Pin a release (`…:1.2.3`) to choose when you upgrade. |
 | `APP_BIND_ADDRESS` | `127.0.0.1` | Where the port is published. `0.0.0.0` reaches it from other devices; the blockers on your other servers need that. |
 | `APP_PORT` | `3010` | The port on this machine. |
-| `APP_PASSWORD` | empty | The password for the web page, 12 characters or more. Nobody can sign in while it is empty or shorter. Changing it signs everyone out. |
+| `APP_PASSWORD` | empty | A first way in, 12 characters or more: sign in with it, then add accounts. You can empty it once you have your own account. See [Signing in](Sign-in). |
 | `CONFIG_INSTANCES_0_LAPI_URL` | none | The address of a CrowdSec engine, such as `http://192.0.2.10:8080`. Number the engines from `0`. These are the lines the CrowdSec Web UI reads too. |
 | `CONFIG_INSTANCES_0_ID` | the number | A short name that never changes. Sharing is saved under it. |
 | `CONFIG_INSTANCES_0_NAME` | the ID | The name shown on the pages. |
@@ -15,10 +15,30 @@ Put these in `.env` next to `compose.yaml`. Every variable in `.env` reaches the
 | `CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD` | none | Its password. `…_LAPI_AUTH_PASSWORD_FILE` reads it from a file instead. |
 | `CONFIG_INSTANCES_0_METRICS_0_URL` | none | The engine's metrics address, such as `http://192.0.2.10:6060/metrics`. With it, NotTonight warns when the engine stops reading logs. |
 | `TZ` | `Etc/UTC` | Time zone, for times in logs and for when "today" starts. |
-| `APP_SECRET_KEY` | empty | Signs sessions. 32 characters or more, for example from `openssl rand -hex 32`. Empty: a random key is made on first start and kept in the data volume. |
+| `APP_SECRET_KEY` | empty | Encrypts saved secrets. 32 characters or more, for example from `openssl rand -hex 32`. Empty: a random key is made on first start and kept in the data volume. |
+| `APP_SECRET_KEY_PREVIOUS` | empty | When you change the key, put the old one here for one start, so saved secrets move to the new one. |
 | `TRUST_PROXY` | `false` | `true` behind a reverse proxy or tunnel, so NotTonight sees each visitor's own address. *Unblock me* and the check that you never block yourself depend on it. Leave it `false` when nothing sits in front: anyone could then make up an address. |
 | `BLOCKING_DISABLE` | `false` | The way back in: `true` puts every server in test mode, so nobody is blocked anywhere. Restart NotTonight after changing it. |
 | `NO_NEW_PRIVILEGES` | `true` | A container hardening setting. `false` only if a container won't start with "operation not permitted". |
+
+## Signing in
+
+You can set these in the app too, under *Settings → Signing in*. A variable set here wins, and the app shows that setting as locked. See [Signing in](Sign-in).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SESSION_DAYS` | `14` | Days a sign-in lasts. |
+| `AUTH_2FA` | `optional` | `required` asks everyone for a second step. |
+| `ACCESS_EMAILS` | empty | Who gets an account the first time they sign in with a provider: email addresses, or `@example.com` for a whole domain, with commas between them. |
+| `AUTH_1_TYPE` | none | A sign-in provider: `google`, `microsoft`, `github` or `oidc`. Number them `1` to `4`. |
+| `AUTH_1_NAME` | the provider's name | The name on its button. |
+| `AUTH_1_ISSUER` | none | The provider's issuer address. Only for `oidc` and `microsoft`. |
+| `AUTH_1_CLIENT_ID`, `AUTH_1_CLIENT_SECRET` | none | From registering NotTonight with the provider. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | none | Cloudflare Turnstile on the sign-in page. |
+| `TURNSTILE_DELAY_SECONDS` | `300` | How long after a start the check stays off, as a way in when the keys are wrong. |
+| `TURNSTILE_DISABLE` | `false` | `true` switches the check off. |
+| `EMERGENCY_LOGIN` | `false` | `true` prints a one-time sign-in code in the container's log at each start. |
+| `AUTH_DISABLE` | `false` | `true` switches signing in off altogether: anyone who can reach NotTonight can use it. |
 
 ## The blocker
 

@@ -17,11 +17,15 @@ services:
     # APP_PASSWORD and the CONFIG_INSTANCES_… lines reach the app through env_file below.
     environment:
       TZ: ${TZ:-Etc/UTC}
-      # Signs sessions. Keep it outside the data volume.
+      # Encrypts saved secrets. Keep it outside the data volume.
       # Empty: a random key is made on first start and kept in the data volume (less safe).
       APP_SECRET_KEY: ${APP_SECRET_KEY:-}
       TRUST_PROXY: ${TRUST_PROXY:-false}
       BLOCKING_DISABLE: ${BLOCKING_DISABLE:-false}
+      # Ways back in, see the wiki's Signing in page. The other settings reach the app through env_file.
+      EMERGENCY_LOGIN: ${EMERGENCY_LOGIN:-false}
+      AUTH_DISABLE: ${AUTH_DISABLE:-false}
+      TURNSTILE_DISABLE: ${TURNSTILE_DISABLE:-false}
     env_file:
       - path: .env
         required: false

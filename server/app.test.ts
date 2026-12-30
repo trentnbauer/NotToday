@@ -7,6 +7,7 @@ import { BY_HAND } from './bans.ts';
 import { openDb } from './db.ts';
 import { enginesFromEnv, goDuration, poll } from './engines.ts';
 import { reason } from './reasons.ts';
+import { openSettings, openVault } from './settings.ts';
 
 const PASSWORD = 'x'.repeat(12);
 const listen = async (s: Server) => { await new Promise<void>((r) => s.listen(0, '127.0.0.1', r)); return `http://127.0.0.1:${(s.address() as { port: number }).port}`; };
@@ -39,10 +40,10 @@ async function pretend(t: TestContext) {
 
 /** The app with one or more pretend engines, signed in. */
 async function app(t: TestContext, engines: { url: string }[] = [], trustProxy = false, blockingOff = false) {
-  const env: Record<string, string> = {};
+  const env: Record<string, string> = { APP_PASSWORD: PASSWORD, TRUST_PROXY: String(trustProxy), BLOCKING_DISABLE: String(blockingOff) };
   engines.forEach((e, i) => Object.assign(env, { [`CONFIG_INSTANCES_${i}_LAPI_URL`]: e.url, [`CONFIG_INSTANCES_${i}_ID`]: `e${i}`, [`CONFIG_INSTANCES_${i}_NAME`]: `Engine ${i}`, [`CONFIG_INSTANCES_${i}_LAPI_AUTH_USERNAME`]: 'nt', [`CONFIG_INSTANCES_${i}_LAPI_AUTH_PASSWORD`]: PASSWORD }));
   const db = openDb(':memory:'), list = enginesFromEnv(env);
-  const s = createServer(createHandler({ db, engines: list, password: PASSWORD, secret: 'y'.repeat(32), trustProxy, blockingOff }));
+  const s = createServer(createHandler({ db, engines: list, settings: openSettings(db, env, openVault(db, 'y'.repeat(32))) }));
   const base = await listen(s);
   t.after(() => s.close());
   const call = async (path: string, body?: unknown, headers: Record<string, string> = {}) => {
