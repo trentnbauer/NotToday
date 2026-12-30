@@ -1,8 +1,11 @@
 # syntax=docker/dockerfile:1
+FROM cloudflare/cloudflared:2026.12.2 AS cloudflared
 FROM node:22-alpine
 WORKDIR /app
 COPY package.json ./
 # No npm install: the app has no dependencies at run time. If it gets one, add `npm ci --omit=dev` here.
+# For the optional Cloudflare tunnel. Pinned; Dependabot proposes updates.
+COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY lib ./lib
 COPY server ./server
 COPY web ./web

@@ -12,6 +12,7 @@ export type State = {
   lists: List[]; presets: { name: string; url: string }[]; alerts: { key: string; text: string; since: number }[]; pace: { hour: number; normal: number };
   version: string; now: number; blockingOff: boolean; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
   never: { target: string; note: string }[]; keys: { id: number; name: string; scope: string }[]; history: { at: number; target: string; text: string; who: string }[];
+  tunnel: { enabled: boolean; managed: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; lines: string[]; problem: string; busy: boolean; host: string; access: boolean; allow: string[] };
   account: Account; people: { id: number; email: string; name: string; seen: number | null; password: boolean; second: boolean; invited: boolean }[]; settings: Setting[];
 };
 declare global { interface Window { theme: { get(): string; set(c: string): void } } }

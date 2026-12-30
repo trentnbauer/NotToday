@@ -6,6 +6,7 @@ import { checkAlerts } from './alerts.ts';
 import { openDb } from './db.ts';
 import { enginesFromEnv, poll, readMetrics } from './engines.ts';
 import { refreshLists } from './lists.ts';
+import { createTunnel } from './tunnel.ts';
 import { openSettings, openVault, secretKeys } from './settings.ts';
 
 const { env } = process;
@@ -19,12 +20,13 @@ if (!engines.length) console.log('No engines yet. Add CONFIG_INSTANCES_0_LAPI_UR
 for (const e of engines) if (!e.password) console.log(`${e.name}: ${e.error}`);
 if (env.APP_PASSWORD && env.APP_PASSWORD.length < 12) console.log('APP_PASSWORD is not used: it needs 12 characters or more.');
 
-const server = createServer(createHandler({ db, engines, settings }))
-  .listen(port, host, () => console.log(`Listening on ${host}:${port} (version ${version})`));
+const tunnel = createTunnel(db, settings);
+const server = createServer(createHandler({ db, engines, settings, tunnel }))
+  .listen(port, host, () => { console.log(`Listening on ${host}:${port} (version ${version})`); void tunnel.sync(); });
 
 const started = Date.now();
 const minute = async (): Promise<void> => {
-  await Promise.all([refreshLists(db), ...engines.map((e) => readMetrics(e))]);
+  await Promise.all([refreshLists(db), tunnel.sync(false), ...engines.map((e) => readMetrics(e))]);
   for (const a of checkAlerts(db, engines, started)) console.log(a.text);
   db.prepare('DELETE FROM catches WHERE at < ?').run(Date.now() - 400 * 86_400_000);
 };
@@ -36,4 +38,4 @@ const loop = (e: (typeof engines)[number]): void => { poll(db, e).catch((err) =>
 engines.forEach(loop);
 
 // docker stop sends SIGTERM: finish open requests, then exit.
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { server.close(() => process.exit(0)); server.closeIdleConnections(); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { tunnel.stop(); server.close(() => process.exit(0)); server.closeIdleConnections(); });

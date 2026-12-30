@@ -7,6 +7,7 @@ It does not replace the CrowdSec engines that find attackers. It reads their ban
 - [Installation](Installation): run it with Docker Compose.
 - [Blocking](Blocking): add a server, test mode, sharing and the safety rules.
 - [Signing in](Sign-in): accounts, passkeys, providers, and what to do when locked out.
+- [Cloudflare tunnel](Cloudflare-tunnel): reach NotTonight from anywhere, with a login in front.
 - [API](API): for other apps, and for writing your own blocker.
 - [Environment variables](Environment-variables): every setting you can put in `.env`.
 - [Versions and releases](Versions-and-releases): how versions are numbered and how to update.

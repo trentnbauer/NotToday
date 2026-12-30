@@ -10,6 +10,7 @@ Everything the template repository should contain, gathered from QueueUp, Frames
 - The wiki skeleton.
 - A minimal Node server (`/healthz` and one page) so all of the above runs.
 - Sign-in (§5): accounts, authenticator codes, passkeys, providers, Turnstile, emergency login. No dependencies, see the wiki's *Signing in* page.
+- The Cloudflare tunnel, Access, and keeping Access in step with the accounts (§5).
 - The settings resolver (§3) and secret encryption with key rotation (§4), in `server/settings.ts`.
 - Translation-ready text (§3 *Multiple languages*): `lib/i18n.ts`, the catalogue `lib/locales/en.json` and its test, and each request answered in its browser's language.
 
@@ -18,7 +19,7 @@ Everything the template repository should contain, gathered from QueueUp, Frames
 - the env file export (§3);
 - the Pages demo (§3a);
 - backups, SMTP, "What's new" and the activity log;
-- the security integrations (§5): the CrowdSec/fail2ban overlays and `cloudflared` arrive with their modules;
+- the CrowdSec/fail2ban overlays (§5);
 - three `.env` examples instead of one.
 
 ## 1. Repository and GitHub setup

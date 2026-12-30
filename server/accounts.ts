@@ -71,17 +71,17 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
   const configured = () => openDoor || !!emergency || ownerWorks() || !!db.prepare('SELECT 1 FROM users').get();
   const whoIs = (u: User | null) => u?.name || u?.email || 'APP_PASSWORD';
 
-  function start(u: User | null, how: string, strong: boolean, ask: Ask): string {
+  function start(u: User | null, how: string, strong: boolean, ask: Ask, at = Date.now()): string {
     const token = rand(), now = Date.now();
     db.prepare('DELETE FROM sessions WHERE until < ?').run(now);
-    db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(sha256(token), u?.id ?? 0, now, now + (how === 'emergency' ? DAY / 24 : settings.num('SESSION_DAYS') * DAY), how, Number(strong), ask.me ? formatNet(ask.me) : '', ask.agent.slice(0, 300));
+    db.prepare('INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(sha256(token), u?.id ?? 0, at, now + (how === 'emergency' ? DAY / 24 : settings.num('SESSION_DAYS') * DAY), how, Number(strong), ask.me ? formatNet(ask.me) : '', ask.agent.slice(0, 300));
     if (u) db.prepare('UPDATE users SET seen = ? WHERE id = ?').run(now, u.id);
     log(db, whoIs(u), tx('Signed in with {how}', { how }), whoIs(u));
     return token;
   }
   /** After the first step: a session, or a ticket for the second step. */
-  const enter = (u: User, how: string, ask: Ask, strong = false): { token: string } | { ticket: string; passkey: boolean; code: boolean } => (!strong && hasFactor(u)
-    ? { ticket: second.give({ user: u.id, how }), passkey: passkeys(u.id).length > 0, code: !!u.totp } : { token: start(u, how, strong, ask) });
+  const enter = (u: User, how: string, ask: Ask, strong = false, at?: number): { token: string } | { ticket: string; passkey: boolean; code: boolean } => (!strong && hasFactor(u)
+    ? { ticket: second.give({ user: u.id, how }), passkey: passkeys(u.id).length > 0, code: !!u.totp } : { token: start(u, how, strong, ask, at) });
   const failed = (ask: Ask, what: string): void => {
     byAddress.miss(visitorKey(ask.me));
     const from = ask.me ? formatNet(ask.me) : 'an unknown address';
@@ -159,7 +159,7 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
       return { token: start(u!, 'passkey', true, ask) };
     },
     /** Someone a provider vouches for: an account with that address, or a new one if they may join by themselves. */
-    vouched(who: { email: string; name: string; how: string }, ask: Ask, strong = false) {
+    vouched(who: { email: string; name: string; how: string }, ask: Ask, strong = false, at?: number) {
       let u = byEmail(who.email);
       if (!u) {
         if (!settings.list('ACCESS_EMAILS').some((x) => x === who.email || (x.startsWith('@') && who.email.endsWith(x)))) {
@@ -170,7 +170,7 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
         log(db, who.email, tx('Joined by signing in'), who.email);
         u = byEmail(who.email)!;
       }
-      return enter(u, who.how, ask, strong);
+      return enter(u, who.how, ask, strong, at);
     },
     async invited(b: Record<string, unknown>, ask: Ask) {
       byAddress.check(visitorKey(ask.me));
@@ -194,7 +194,6 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
       };
     },
     people: () => (db.prepare('SELECT * FROM users ORDER BY email').all() as User[]).map((u) => ({ id: u.id, email: u.email, name: u.name, seen: u.seen, password: !!u.hash, second: hasFactor(u), invited: !!u.invite && u.until > Date.now() })),
-    emails: () => (db.prepare('SELECT email FROM users ORDER BY email').all() as { email: string }[]).map((x) => x.email),
 
     // ---- Changes, each by someone signed in ----
     add(s: Session, b: Record<string, unknown>) {

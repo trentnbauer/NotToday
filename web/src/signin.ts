@@ -3,7 +3,7 @@ import { tl } from '../../lib/i18n.ts';
 import { canPasskey, usePasskey } from './passkey.ts';
 import { api, button, field, h, type Kid } from './ui.ts';
 
-type Offer = { configured: boolean; email: boolean; passkeys: boolean; providers: { n: number; name: string }[]; turnstile: string };
+type Offer = { signedIn?: boolean; configured: boolean; email: boolean; passkeys: boolean; providers: { n: number; name: string }[]; turnstile: string };
 type Next = { ticket?: string; passkey?: boolean; code?: boolean };
 declare global { interface Window { turnstile?: { render(el: HTMLElement, o: Record<string, unknown>): string; getResponse(id: string): string | undefined; reset(id: string): void } } }
 
@@ -41,6 +41,7 @@ export async function signIn(done: () => Promise<void>, message = ''): Promise<v
 
   let o: Offer;
   try { o = await api<Offer>('/api/signin'); } catch (e) { return page(h('p', { class: 'err', role: 'alert' }, (e as Error).message)); }
+  if (o.signedIn) return done(); // Cloudflare Access vouched for them
   if (kind === 'error') err.textContent = decodeURIComponent(value);
   else if (!o.configured) err.textContent = message;
   const email = h('input', { type: 'text', inputmode: 'email', name: 'username', autocomplete: 'username webauthn', autofocus: true, placeholder: tl('Empty for the password from .env') });
