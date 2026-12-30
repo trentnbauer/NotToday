@@ -15,6 +15,8 @@ Everyone with an account can see and change everything, so only add people you t
 - **Passkey.** A fingerprint, face or PIN on your device. It counts as both steps. Browsers only allow this over https, or on the same machine, and a passkey only works at the address you made it at.
 - **A provider:** Google, GitHub, Microsoft Entra, or any OpenID Connect server such as Authentik, Authelia or Keycloak. Add it under *Settings → Signing in*, which shows the redirect address to register. People are matched by email. Someone without an account is refused, unless their address or domain is under *Who may join without being added first*. For Microsoft, use the issuer address of your own directory: with the shared `common` address, anyone could claim to have your email.
 
+- **Cloudflare Access**, when NotTonight runs behind its own [Cloudflare tunnel](Cloudflare-tunnel). It counts as both steps.
+
 ## Second step
 
 Each person can add an authenticator app and passkeys under *Your account*. The app comes with eight recovery codes, which each work once.

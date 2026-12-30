@@ -40,6 +40,21 @@ You can set these in the app too, under *Settings → Signing in*. A variable se
 | `EMERGENCY_LOGIN` | `false` | `true` prints a one-time sign-in code in the container's log at each start. |
 | `AUTH_DISABLE` | `false` | `true` switches signing in off altogether: anyone who can reach NotTonight can use it. |
 
+## Cloudflare tunnel
+
+Also under *Settings → Cloudflare tunnel*. See [Cloudflare tunnel](Cloudflare-tunnel).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `TUNNEL_ENABLED` | `false` | Runs the tunnel. |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | none | Lets NotTonight make the tunnel, the address and the login in front of it. |
+| `APP_HOSTNAME` | none | The address, such as `nottonight.example.com`. Its domain has to be on that Cloudflare account. |
+| `TUNNEL_NAME` | `NotTonight` | The tunnel's name at Cloudflare. |
+| `TUNNEL_ACCESS` | `true` | Cloudflare Access in front, for people with an account and those in `ACCESS_EMAILS`. |
+| `TUNNEL_TOKEN` | none | Runs a tunnel you made yourself, instead of the lines above. |
+| `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` | none | With `TUNNEL_TOKEN`: makes NotTonight check that Cloudflare Access let each visitor in. |
+| `TUNNEL_DISABLE` | `false` | `true` keeps the tunnel off, whatever the settings say. |
+
 ## The blocker
 
 These go in `.env` next to `compose.blocker.yaml`, on each server that blocks. NotTonight shows the first two when you add a server.

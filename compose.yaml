@@ -26,6 +26,7 @@ services:
       EMERGENCY_LOGIN: ${EMERGENCY_LOGIN:-false}
       AUTH_DISABLE: ${AUTH_DISABLE:-false}
       TURNSTILE_DISABLE: ${TURNSTILE_DISABLE:-false}
+      TUNNEL_DISABLE: ${TUNNEL_DISABLE:-false}
     env_file:
       - path: .env
         required: false

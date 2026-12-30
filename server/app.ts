@@ -12,6 +12,7 @@ import { openAlerts, pace } from './alerts.ts';
 import { type Engine, poll } from './engines.ts';
 import { createOidc } from './oidc.ts';
 import { envBool, type Settings } from './settings.ts';
+import { createTunnel, type Tunnel } from './tunnel.ts';
 import { createTurnstile } from './turnstile.ts';
 import { allLists, preview, PRESETS, refreshLists, saveList, sourceOf } from './lists.ts';
 
@@ -60,7 +61,7 @@ const count = (v: unknown, max: number): number => {
 };
 const today = () => new Date().toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
 
-export function createHandler({ db, engines, settings, doFetch = fetch, started }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number }) {
+export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel }) {
   const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
   const servers = () => db.prepare('SELECT * FROM servers ORDER BY name').all() as Server[];
@@ -80,7 +81,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started 
   };
 
   const state = (me: Net | null, s: Session) => (s.mustEnrol ? { version, now: Date.now(), account: accounts.account(s) } : {
-    account: accounts.account(s), people: accounts.people(), settings: settings.view(),
+    account: accounts.account(s), people: accounts.people(), settings: settings.view(), tunnel: tunnel.view(),
     version, now: Date.now(), blockingOff,
     me: me && formatNet(me), meHome: !!me && isPrivate(me),
     engines: engines.map(({ id, name, error, answered, reading }) => ({ id, name, error, answered, reading })),
@@ -157,11 +158,11 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started 
       log(db, n, tx('Key added'));
       return { key };
     },
-    'POST /api/people/add': (b, _, s) => accounts.add(s, b),
-    'POST /api/people/change': (b, _, s) => accounts.rename(accounts.person(s, b.id), b),
+    'POST /api/people/add': (b, _, s) => { const out = accounts.add(s, b); void tunnel.sync(); return out; },
+    'POST /api/people/change': (b, _, s) => { accounts.rename(accounts.person(s, b.id), b); void tunnel.sync(); },
     'POST /api/people/invite': (b, _, s) => accounts.invite(accounts.person(s, b.id)),
     'POST /api/people/reset': (b, _, s) => accounts.reset(accounts.person(s, b.id)),
-    'POST /api/people/remove': (b, _, s) => accounts.remove(s, accounts.person(s, b.id)),
+    'POST /api/people/remove': (b, _, s) => { accounts.remove(s, accounts.person(s, b.id)); void tunnel.sync(); },
     'POST /api/me/password': (b, _, s) => accounts.password(s, b),
     'POST /api/me/totp/start': (_b, _, s) => accounts.totpStart(s),
     'POST /api/me/totp/confirm': (b, _, s) => accounts.totpConfirm(s, b),
@@ -174,7 +175,9 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started 
       accounts.fresh(s);
       if (b.AUTH_2FA === 'required' && settings.get('AUTH_2FA') !== 'required') accounts.mayRequire(s);
       for (const name of settings.save(b)) log(db, name, tx('Setting changed'));
+      void tunnel.sync();
     },
+    'POST /api/tunnel/sync': () => { void tunnel.sync(); },
     'POST /api/keys/remove': (b) => { db.prepare('DELETE FROM keys WHERE id = ?').run(count(b.id, Number.MAX_SAFE_INTEGER)); log(db, '', tx('Key removed')); },
   });
 
@@ -218,16 +221,22 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started 
     res.setHeader('cache-control', 'no-cache');
     res.setHeader('content-security-policy', `default-src 'none'; script-src 'self'${cf}; frame-src${cf || " 'none'"}; style-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`);
     const f = Object.hasOwn(FILES, path) && route.startsWith('GET ') ? FILES[path] : undefined;
-    if (f) { res.writeHead(200, { 'content-type': f.type }).end(f.body); return; }
     const send = (status: number, body: unknown) => { if (!res.headersSent) res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? {})); };
     try {
-      const me = visitor(req, trustProxy), secure = trustProxy && String(req.headers['x-forwarded-proto']).split(',')[0] === 'https';
+      const far = tunnel.through(req), me = far ?? visitor(req, trustProxy), secure = (trustProxy || !!far) && String(req.headers['x-forwarded-proto']).split(',')[0] === 'https';
+      // Behind Cloudflare Access, NotTonight checks for itself that Access let this visit in. No valid proof: nothing to see.
+      const access = far && tunnel.access() ? await tunnel.who(req) : null;
+      if (far && tunnel.access() && !access && !tunnel.isPublic(path)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Cloudflare Access didn’t vouch for this visit.')); return; }
+      if (f) { res.writeHead(200, { 'content-type': f.type }).end(f.body); return; }
       if (path.startsWith('/api/v1/')) { send(200, await v1(req, res, route, me)); return; }
       const host = String((trustProxy && req.headers['x-forwarded-host']) || req.headers.host || 'localhost').split(',')[0].trim(), site = { host, id: host.replace(/:\d+$/, '') };
       const ask = { me, agent: req.headers['user-agent'] ?? '', site }, ip = me ? formatNet(me) : '';
       const enter = (got: ReturnType<Accounts['enter']>) => { if ('token' in got) res.setHeader('set-cookie', accounts.cookie(got.token, secure)); return 'token' in got ? {} : got; };
       switch (route) {
-        case 'GET /api/signin': send(200, { ...accounts.offer(), providers: oidc.list(), turnstile: turnstile.siteKey() }); return;
+        case 'GET /api/signin':
+          // Access asked them to sign in already, so they aren't asked again. How long ago that was decides what still needs a fresh sign-in.
+          if (access) { enter(accounts.vouched({ email: access.email, name: '', how: 'Cloudflare Access' }, ask, true, access.at)); send(200, { signedIn: true }); return; }
+          send(200, { ...accounts.offer(), providers: oidc.list(), turnstile: turnstile.siteKey() }); return;
         case 'POST /api/login': {
           const b = await readBody(req);
           if (!accounts.configured()) throw new UserError(tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 503);
@@ -239,7 +248,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started 
         case 'POST /api/login/passkey/start': send(200, accounts.passkeyAsk(await readBody(req), ask)); return;
         case 'POST /api/login/passkey': send(200, enter(accounts.passkey(await readBody(req), ask))); return;
         case 'POST /api/login/invite': send(200, enter(await accounts.invited(await readBody(req), ask))); return;
-        case 'POST /api/logout': { const s = accounts.session(req); if (s) accounts.end(s); res.setHeader('set-cookie', accounts.cookie('', secure)); send(200, {}); return; }
+        case 'POST /api/logout': { const s = accounts.session(req); if (s) accounts.end(s); res.setHeader('set-cookie', accounts.cookie('', secure)); send(200, access ? { next: '/cdn-cgi/access/logout' } : {}); return; }
         case 'GET /auth/start': case 'GET /auth/callback': {
           const query = new URL(url, 'http://x').searchParams, back = (to: string) => { res.writeHead(303, { location: to }).end(); };
           // The state cookie has to come back from the provider's site, so it can't be Strict.

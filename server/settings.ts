@@ -23,11 +23,20 @@ export const SETTINGS: Setting[] = [
     s(`provider${n}`, `AUTH_${n}_CLIENT_ID`, tx('Client ID')),
     s(`provider${n}`, `AUTH_${n}_CLIENT_SECRET`, tx('Client secret'), 'secret'),
   ]),
+  s('tunnel', 'TUNNEL_ENABLED', tx('Run the tunnel'), 'switch', { def: 'false' }),
+  s('tunnel', 'CLOUDFLARE_API_TOKEN', tx('API token'), 'secret'),
+  s('tunnel', 'CLOUDFLARE_ACCOUNT_ID', tx('Account ID'), 'text', { ok: /^[0-9a-f]{32}$/i }),
+  s('tunnel', 'APP_HOSTNAME', tx('Address, such as nottonight.example.com'), 'text', { ok: /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i }),
+  s('tunnel', 'TUNNEL_NAME', tx('Name of the tunnel at Cloudflare'), 'text', { def: 'NotTonight' }),
+  s('tunnel', 'TUNNEL_ACCESS', tx('Cloudflare Access in front: only people with an account get through'), 'switch', { def: 'true' }),
+  s('tunnel-own', 'TUNNEL_TOKEN', tx('Tunnel token'), 'secret'),
+  s('tunnel-own', 'ACCESS_TEAM_DOMAIN', tx('Access team domain, such as team.cloudflareaccess.com'), 'text', { ok: /^[a-z0-9-]+\.cloudflareaccess\.com$/i }),
+  s('tunnel-own', 'ACCESS_AUD', tx('Access audience tag (AUD)'), 'text', { ok: /^[0-9a-f]{32,128}$/i }),
   s('turnstile', 'TURNSTILE_SITE_KEY', tx('Site key')),
   s('turnstile', 'TURNSTILE_SECRET_KEY', tx('Secret key'), 'secret'),
 ];
 /** Only read from the environment: the ways back in, and what is needed before the app can run. They go in the exported file too. */
-export const ENV_ONLY = ['APP_PASSWORD', 'TRUST_PROXY', 'BLOCKING_DISABLE', 'AUTH_DISABLE', 'TURNSTILE_DISABLE', 'TURNSTILE_DELAY_SECONDS', 'APP_IMAGE', 'APP_BIND_ADDRESS', 'APP_PORT', 'NO_NEW_PRIVILEGES', 'TZ'];
+export const ENV_ONLY = ['APP_PASSWORD', 'TRUST_PROXY', 'BLOCKING_DISABLE', 'AUTH_DISABLE', 'TURNSTILE_DISABLE', 'TURNSTILE_DELAY_SECONDS', 'TUNNEL_DISABLE', 'APP_IMAGE', 'APP_BIND_ADDRESS', 'APP_PORT', 'NO_NEW_PRIVILEGES', 'TZ'];
 
 export const envBool = (v: string | undefined) => /^(true|1|yes|on)$/i.test((v ?? '').trim());
 

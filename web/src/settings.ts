@@ -9,7 +9,7 @@ export function showKey(title: string, text: string, value: string): void {
   dialog(title, [h('p', { class: 'muted' }, text), h('pre', { tabindex: 0 }, value)]);
 }
 const when = (at: number) => new Date(at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
-const signOut = () => api('/api/logout', {}).catch(() => {}).then(() => location.reload());
+const signOut = async () => { const { next } = await api<{ next?: string }>('/api/logout', {}).catch(() => ({ next: undefined })); if (next) location.href = next; else location.reload(); };
 
 // ---- General ----
 
@@ -121,7 +121,7 @@ export const setting = (i: Input) => h('div', { class: 'setting' }, i.x.kind ===
 export const send = (inputs: Input[]) => change('/api/settings', Object.fromEntries(inputs.filter((i) => !i.x.locked && i.get() !== undefined).map((i) => [i.x.name, i.get()])));
 export const group = (g: string) => st.settings.filter((x) => x.group === g);
 /** A card with the settings of one group and one Save button. */
-export function settingsCard(title: string, text: Kid, xs: Setting[], ...more: Kid[]): HTMLElement {
+export function settingsCard(title: string, text: Kid | Kid[], xs: Setting[], ...more: Kid[]): HTMLElement {
   const inputs = xs.map(input), err = h('p', { class: 'err', role: 'alert' }), secrets = xs.filter((x) => x.kind === 'secret' && x.set && !x.locked);
   return h('form', { class: 'card form', onsubmit: async (e: Event) => { e.preventDefault(); err.textContent = ''; try { await send(inputs); toast(tl('Saved')); again(); } catch (x) { err.textContent = (x as Error).message; } } },
     h('strong', {}, title), text && h('p', { class: 'muted small' }, text), inputs.map(setting), err, h('div', { class: 'row' }, xs.some((x) => !x.locked) && h('button', { type: 'submit', class: 'primary' }, tl('Save')), more,
@@ -147,9 +147,24 @@ function signingIn(): Kid[] {
     h('h2', {}, tl('Check that a person is there')), settingsCard('Cloudflare Turnstile', tl('Keeps password-guessing programs off the sign-in page. It starts five minutes after NotTonight does, so wrong keys can’t lock you out: restart to get in.'), group('turnstile'))];
 }
 
+// ---- Cloudflare tunnel ----
+
+const TUNNEL: Record<State['tunnel']['status'], () => string> = { off: () => tl('Off'), starting: () => tl('Connecting'), connected: () => tl('Connected'), broken: () => tl('Not working') };
+function tunnel(): Kid[] {
+  const outside = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noreferrer' }, text);
+  return [h('p', { class: 'muted' }, tl('Reach NotTonight from anywhere without opening a port.')), h('br'),
+    live(() => { const t = st.tunnel; return [h('div', { class: 'card ticks' }, h('strong', { class: t.status === 'connected' ? 'ok' : t.status === 'broken' ? 'bad' : '' }, t.busy ? tl('Setting it up at Cloudflare') : TUNNEL[t.status]()),
+      !!t.error && h('p', { class: 'bad small' }, tlog(t.error)), !!t.problem && h('p', { class: 'bad small' }, tlog(t.problem)),
+      !!t.host && t.status === 'connected' && h('p', {}, outside(`https://${t.host}/`, t.host)),
+      t.enabled && h('p', { class: 'muted small' }, !t.access ? tl('No Cloudflare Access in front: anyone can reach the sign-in page.') : t.managed ? tl('Cloudflare Access lets in: {list}', { list: t.allow.join(', ') || tl('nobody yet') }) : tl('NotTonight checks that Cloudflare Access let each visitor in.')),
+      h('div', { class: 'row' }, t.enabled && button(tl('Try again'), () => act('/api/tunnel/sync', {}), 'sm', 'tsync'), t.lines.length > 0 && button(tl('Log'), () => dialog(tl('Tunnel log'), [h('pre', { class: 'log', tabindex: 0 }, t.lines.join('\n'))]), 'sm', 'tlog')))]; }), h('br'),
+    settingsCard(tl('Set up by NotTonight'), [tl('NotTonight makes the tunnel, the address and the login in front of it, and keeps them in step with People. Make a token with the permissions Cloudflare Tunnel, DNS and Access: Apps and Policies (Edit), and Access: Organizations (Read).'), ' ', outside('https://dash.cloudflare.com/profile/api-tokens', tl('Make a token'))], group('tunnel')),
+    h('h2', {}, tl('Or a tunnel you made yourself')), settingsCard(tl('Tunnel from the Cloudflare dashboard'), tl('With a tunnel token here, NotTonight only runs the tunnel. Send its address to http://127.0.0.1:3000 at Cloudflare. If Cloudflare Access is in front, fill in its team domain and audience tag, so NotTonight checks it too.'), group('tunnel-own'))];
+}
+
 // ---- The page and its tabs ----
 
-const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn } };
+const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel } };
 export function settingsPage(): Kid[] {
   const hash = location.hash.split('/')[1] ?? '', id = hash in TABS ? hash : 'general';
   return [head(tl('Settings'), tl('Version {version}', { version: st.version })), h('div', { class: 'tabs', role: 'navigation', 'aria-label': tl('Settings') }, Object.entries(TABS).map(([k, t]) => h('a', { href: `#settings/${k}`, 'aria-current': k === id && 'page' }, t.name()))), ...TABS[id].page()];

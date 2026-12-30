@@ -17,7 +17,7 @@ It started with one wish: anyone who touches the honeypot should be blocked on e
 **Do this next**
 
 1. Finish the repository settings (checklist in [Development](docs/wiki/Development.md)).
-2. Build the shared parts of the template (tunnel and Access, env file export, backups, email, the Pages demo) and parts 3 to 5. Trent wants the whole app built before testing starts.
+2. Build the shared parts of the template (env file export, backups, email, the Pages demo) and parts 3 to 5. Trent wants the whole app built before testing starts.
 3. Publish the images, then try it on one server in test mode.
 
 ## Decisions Trent has made
