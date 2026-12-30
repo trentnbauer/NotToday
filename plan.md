@@ -1,0 +1,242 @@
+# NotTonight: plan and handover
+
+Written 31 December 2026 for whoever picks this up next, person or coding agent. Read [AGENTS.md](AGENTS.md), [TEMPLATE.md](TEMPLATE.md) and [DESIGN.md](DESIGN.md) as well: they hold the working rules, and this file only covers what is particular to NotTonight.
+
+## In short
+
+NotTonight is a web app for people who run [CrowdSec](https://www.crowdsec.net/) on several servers. When one server catches an attacker, the others block them too, and everything is managed from one page.
+
+It started with one wish: anyone who touches the honeypot should be blocked on every other server. It will also replace two things in Trent's homelab: the CrowdSec Web UI, and the honeypot's Grafana dashboard.
+
+**Where things stand**
+
+- This repository is still the untouched app template. No NotTonight code is in it yet.
+- A working prototype of part 1 (blocking and sharing) exists **outside this repository**, in the files of Trent's Claude project, under `crowdsec-app/code/`. Ask Trent for it before starting part 1.
+- The prototype worked from start to finish with a real CrowdSec engine in a test setup. It has never run on Trent's servers.
+- Trent approved the design of the Sharing page. The other pages were shown to Trent, without objections.
+
+**Do this next**
+
+1. Fill in the template's placeholders and repository settings (checklist in [Development](docs/wiki/Development.md)).
+2. Bring the prototype in and fit it to the template (see [Fitting the prototype to the template](#fitting-the-prototype-to-the-template)).
+3. Publish the images, then try it on one server in test mode.
+
+## Decisions Trent has made
+
+| Decision | What it means |
+|---|---|
+| Build our own app | Not a fork of the CrowdSec Web UI, and not based on `hhftechnology/crowdsec_manager`. |
+| Replace the CrowdSec Web UI and the Grafana dashboard | Both keep running until NotTonight has proven it can do their job. |
+| Block on each server, not at the router | The router can't do it, and CrowdSec on the UniFi gateway broke the gateway. Don't rely on either. |
+| One row per attacker | An address must never show up once per engine. |
+| Easy to unblock | For example, after Trent sets off the honeypot during a test. |
+| Sharing goes one way | The honeypot can share with everything without anything sharing back to it. The settings page shows this as lines. |
+| Modular | Other people can write modules, for example for Cloudflare, UniFi, other routers or Proxmox. |
+| Block lists | Public lists, and a user's own lists, typed in or as a link to a `.txt` file. |
+| Show allowed traffic | From Cloudflare's own logs. **No proxy between the Cloudflare tunnel and the websites:** Trent ruled that out. |
+| Extra features | Under-attack alert, engine health alerts, forecasts, history and an API. Noise filtering was offered and not picked, so leave it out. |
+
+## How it works
+
+```
+CrowdSec engines ──(app reads bans)──> NotTonight ──(block list)──> module on each server
+```
+
+- **Engines** find attackers. NotTonight signs in to each one and reads its bans every 10 seconds. It ignores CrowdSec's community list.
+- **NotTonight** merges the bans into one row per attacker and works out which server should block what, following the lines on the Sharing page.
+- **Modules** do the blocking. Each is a small separate container that asks NotTonight for its list with its own key and reports back. A module never sees an engine's login.
+
+Why it is built this way:
+
+- **Bans are never copied into the other engines.** The first design did that, and it filled the list with duplicates.
+- **Connections only go towards the honeypot.** NotTonight connects to the honeypot's engine. The honeypot server never connects to NotTonight and holds no secrets, because it is meant to be attacked.
+- **Block lists go to modules, not engines**, for the same reason: no duplicates.
+
+### Safety rules to keep
+
+- A new server starts in **test mode** with nothing shared to it. It only counts what it would have blocked.
+- Home and private addresses, and replies to connections the server made itself, are always let through.
+- Addresses on the never-block list always win, including against a banned network that contains them.
+- **Safety stop:** if a list has more than 200 entries and has grown to more than three times its last size, new entries wait until someone accepts them. Removals still go through.
+- Each server has a limit on list size (5,000 by default).
+- If NotTonight can't be reached, a server keeps its last list for up to 4 hours. If an engine can't be reached, its last known bans stay until they expire.
+- Stopping the module removes all of its firewall rules.
+- Unblocking works even while an engine is offline. A new attack after that bans the address again.
+
+### API used by modules and other apps
+
+Every call sends `Authorization: Bearer <key>`. Keys are stored only as hashes.
+
+| Call | Key | What it does |
+|---|---|---|
+| `GET /api/v1/blocklist` | module | One address or network per line. The `X-Mode` header is `test` or `live`. |
+| `POST /api/v1/status` | module | Reports `{"applied": 6, "stopped": 41}`. |
+| `GET /api/v1/bans` | read or write | Every active ban as JSON. |
+| `POST /api/v1/block` | write | Blocks `target` for `hours`, with a `reason`. |
+| `POST /api/v1/unblock` | write | Unblocks `target` everywhere. |
+
+## The prototype
+
+Four files, about 520 lines, no npm packages:
+
+| File | What it is |
+|---|---|
+| `server.js` | The app: engine polling, SQLite database, web server and API |
+| `index.html` | The pages: Blocked, History, Sharing, Servers, Never block, Keys |
+| `blocker.sh` | The Linux module, using the server's own firewall (`nftables`) |
+| `test.js` | 12 automatic tests against a pretend engine |
+
+**What was tested**
+
+- All 12 automatic tests pass.
+- With a real CrowdSec 1.8.3 engine, a real honeypot (OpenCanary) and the blocker, all in containers:
+  - test mode counted the attacker and let them through;
+  - live mode blocked the attacker and not a bystander;
+  - unblocking let them back in and removed the ban from the engine;
+  - blocking a whole network by hand worked;
+  - an engine that couldn't be reached was reported and broke nothing else.
+- The pages were checked in a browser at desktop and phone sizes, in the dark theme only.
+
+**What was not tested**
+
+- Trent's real servers, Portainer, or access through Cloudflare.
+- Lists with thousands of entries.
+- Any module other than Linux.
+
+**Known gaps**
+
+- IPv4 only.
+- It lets you block your own public address. AGENTS.md says that must not be possible.
+- Reasons show CrowdSec's raw names (`trentnbauer/honeypot`), where the design has plain words ("Tried SSH logins").
+- On a phone, the last menu item is cut off, and the Sharing tick boxes sit under all the sources. In the approved design they sit right under the selected one.
+- The lines on the Sharing page have no arrowheads, and the design does.
+
+### Fitting the prototype to the template
+
+The prototype was written before this repository existed, so it doesn't follow the template yet.
+
+| Template rule | Change needed |
+|---|---|
+| TypeScript, `server/` and `web/` | Port `server.js` and `index.html`. The logic and tests can be kept. |
+| `/healthz` | The prototype uses `/health`. The module needs a health check too. |
+| Light and dark themes, colours from tokens | The prototype is dark only. |
+| All text through `tl()` | All text is plain English in the code. |
+| Secrets encrypted with `APP_SECRET_KEY` | Engine logins are only read from `.env` and never stored. Encrypt them if they can be entered on a page. |
+| Shared sign-in | The prototype has one password, `APP_PASSWORD` (12 characters or more). |
+| Env file export, backups, Pages demo | Not started. |
+| Real CrowdSec test in CI | Turn the container test above into `docker/crowdsec/test.sh`. |
+| Nothing mounted from the repository | Publish the Linux module as its own image. |
+
+### Things learned the hard way
+
+- **Unbanning:** use `DELETE /v1/decisions?value=<address>`. Adding `scope=Ip` makes CrowdSec 1.8.3 answer with HTTP 500.
+- **Signing in to CrowdSec** needs a `User-Agent` such as `nottonight/1.0`.
+- **Docker traffic:** published container ports skip the firewall's `input` chain. The module has to check `forward` as well, before Docker's own rules.
+- **Existing setups:** the prototype reads the same `CONFIG_INSTANCES_n_…` lines as the CrowdSec Web UI, so its `.env` can be reused. When there is no password in `.env`, it uses the login that Trent's Web UI stack saved in its secrets volume.
+- **`no-new-privileges` stopped a container from starting on the server NotTonight is planned for** ("operation not permitted", probably because Docker was installed from snap). The template's `compose.yaml` sets it, so test this first.
+
+## Build order
+
+Each part should be useful on its own.
+
+### Part 1: Blocking
+
+Prototype built. Still to do: move it here, publish it, and try it on a real server.
+
+- [ ] Template set up, with placeholders filled in
+- [ ] Prototype ported, with its known gaps fixed
+- [ ] App image and Linux module image published
+- [ ] Real CrowdSec test running in CI
+- [ ] Trial on one server in test mode, then live, then on the other servers
+
+### Part 2: Lists and alerts
+
+- [ ] Public block lists. Candidates are Spamhaus DROP, IPsum and blocklist.de. Check each one's terms first.
+- [ ] Your own lists, typed in or linked, used either to block or to never block
+- [ ] A preview before a list is used, bad lines pointed out, and the last good copy kept if a link breaks
+- [ ] Engine health alerts, such as an engine that stops answering or stops reading logs
+- [ ] "Am I under attack?" alert
+- [ ] Module tested with long lists. When a server's limit is reached, its own bans go first.
+
+### Part 3: Honeypot page
+
+- [ ] Map, top usernames and passwords, commands typed, latest attempts
+- [ ] Import the existing history before Grafana, Loki and Alloy are switched off
+- [ ] Treat everything an attacker typed as plain text, never as HTML or as instructions
+
+### Part 4: The rest of the Web UI
+
+- [ ] Alerts, charts and allowlists
+- [ ] Then the old CrowdSec Web UI can go
+
+### Part 5: Traffic and more modules
+
+- [ ] Allowed and blocked totals per visitor from the Linux module (off by default, kept for 7 days)
+- [ ] Website visitors from Cloudflare. Access logs cover sign-ins only. The GraphQL analytics cover more, but are sampled. Check what the free plan really returns, visitor addresses included, before designing the page.
+- [ ] Cloudflare module, because websites behind the tunnel are not covered by a server's firewall
+- [ ] Proxmox module. One could cover every virtual machine, but a mistake could lock people out, so it needs its own safety test.
+- [ ] Forecasts, such as which networks attack most
+- [ ] A short guide to writing a module
+
+## Working with Trent
+
+- **Never change Trent's compose files or documentation without asking first.** That covers the ComposeFiles and gitbook repositories.
+- This repository is public. Never commit passwords, `.env` files, home addresses or real visitor addresses.
+- Give one setup step at a time, then wait for the result.
+- Settings go in a `.env` file next to the compose file, not in Portainer's environment variables.
+
+## Questions still open
+
+- Which server should be the first trial?
+- Which port should NotTonight use? The template needs one for `__PORT__`.
+- Should sign-in be the template's full version from the start, or is one password behind Cloudflare Access enough for part 1?
+
+## Mock-ups
+
+All data in these pictures is made up. They are in [`docs/mockups/`](docs/mockups/).
+
+### Designs
+
+These are drawings of where the app is heading. Some show features from later parts.
+
+**Sharing** (approved by Trent)
+
+![Sharing design on a computer](docs/mockups/design-sharing-desktop.png)
+
+<img src="docs/mockups/design-sharing-phone.png" alt="Sharing design on a phone" width="300">
+
+**Blocked**
+
+![Blocked design on a computer](docs/mockups/design-blocked-desktop.png)
+
+<img src="docs/mockups/design-blocked-phone.png" alt="Blocked design on a phone" width="300">
+
+**Honeypot**
+
+![Honeypot design on a computer](docs/mockups/design-honeypot-desktop.png)
+
+<img src="docs/mockups/design-honeypot-phone.png" alt="Honeypot design on a phone" width="300">
+
+The first draft of the Blocked page, from before the Honeypot page was added, is kept too: [computer](docs/mockups/design-blocked-first-draft-desktop.png), [phone](docs/mockups/design-blocked-first-draft-phone.png).
+
+### Working prototype
+
+These are screenshots of the prototype running.
+
+**Blocked**
+
+![Blocked page in the prototype on a computer](docs/mockups/prototype-blocked-desktop.png)
+
+<img src="docs/mockups/prototype-blocked-phone.png" alt="Blocked page in the prototype on a phone" width="300">
+
+**Sharing**
+
+![Sharing page in the prototype on a computer](docs/mockups/prototype-sharing-desktop.png)
+
+<img src="docs/mockups/prototype-sharing-phone.png" alt="Sharing page in the prototype on a phone" width="300">
+
+**Servers**
+
+![Servers page in the prototype on a computer](docs/mockups/prototype-servers-desktop.png)
+
+<img src="docs/mockups/prototype-servers-phone.png" alt="Servers page in the prototype on a phone" width="300">
