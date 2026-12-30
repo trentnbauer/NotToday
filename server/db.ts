@@ -1,0 +1,25 @@
+import { DatabaseSync } from 'node:sqlite';
+
+/** Opens the database, making its tables on first start. */
+export function openDb(path: string): DatabaseSync {
+  const db = new DatabaseSync(path);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS bans (source TEXT, value TEXT, until INTEGER, since INTEGER, reason TEXT, scenario TEXT, attempts INTEGER, country TEXT, PRIMARY KEY (source, value));
+    CREATE TABLE IF NOT EXISTS servers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, hash TEXT UNIQUE, mode TEXT DEFAULT 'test', max INTEGER DEFAULT 5000,
+      served TEXT DEFAULT '[]', seen INTEGER, applied INTEGER, stopped INTEGER DEFAULT 0, day TEXT);
+    CREATE TABLE IF NOT EXISTS links (source TEXT, server INTEGER REFERENCES servers(id) ON DELETE CASCADE, PRIMARY KEY (source, server));
+    CREATE TABLE IF NOT EXISTS never (target TEXT PRIMARY KEY, note TEXT);
+    CREATE TABLE IF NOT EXISTS unblocks (target TEXT PRIMARY KEY, at INTEGER);
+    CREATE TABLE IF NOT EXISTS keys (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, hash TEXT UNIQUE, scope TEXT);
+    CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, target TEXT, text TEXT);
+  `);
+  return db;
+}
+
+/** Runs fn as one change: all of it is saved, or none. */
+export function transaction<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try { const out = fn(); db.exec('COMMIT'); return out; } catch (e) { db.exec('ROLLBACK'); throw e; }
+}

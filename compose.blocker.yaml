@@ -1,0 +1,25 @@
+# The blocker: run this on every server that should block attackers. It needs a .env file next to it with the two lines
+# NotTonight shows when you add a server (NOTTONIGHT_URL and NOTTONIGHT_KEY), then: docker compose -f compose.blocker.yaml up -d
+services:
+  blocker:
+    image: ${BLOCKER_IMAGE:-ghcr.io/trentnbauer/nottonight-blocker:latest}
+    restart: unless-stopped
+    network_mode: host   # the server's own firewall, not one inside the container
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:${NO_NEW_PRIVILEGES:-true}"]
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      NOTTONIGHT_URL: ${NOTTONIGHT_URL:-}
+      NOTTONIGHT_KEY: ${NOTTONIGHT_KEY:-}
+    healthcheck:
+      test: ["CMD", "sh", "-c", "[ $$(( $$(date +%s) - $$(stat -c %Y /tmp/alive) )) -lt 90 ]"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }

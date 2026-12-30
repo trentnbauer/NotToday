@@ -10,16 +10,15 @@ It started with one wish: anyone who touches the honeypot should be blocked on e
 
 **Where things stand**
 
-- This repository is still the untouched app template. No NotTonight code is in it yet.
-- A working prototype of part 1 (blocking and sharing) exists **outside this repository**, in the files of Trent's Claude project, under `crowdsec-app/code/`. Ask Trent for it before starting part 1.
-- The prototype worked from start to finish with a real CrowdSec engine in a test setup. It has never run on Trent's servers.
+- Part 1 (blocking and sharing) is built in this repository. It was written fresh from this plan, because the prototype's files could not be found.
+- It works from start to finish with a real CrowdSec engine in a test setup (`docker/crowdsec/test.sh`). It has never run on Trent's servers.
 - Trent approved the design of the Sharing page. The other pages were shown to Trent, without objections.
 
 **Do this next**
 
-1. Fill in the template's placeholders and repository settings (checklist in [Development](docs/wiki/Development.md)).
-2. Bring the prototype in and fit it to the template (see [Fitting the prototype to the template](#fitting-the-prototype-to-the-template)).
-3. Publish the images, then try it on one server in test mode.
+1. Finish the repository settings (checklist in [Development](docs/wiki/Development.md)).
+2. Publish the images, then try it on one server in test mode.
+3. Add what the template asks for and part 1 left out: env file export, backups, the Pages demo and the shared sign-in.
 
 ## Decisions Trent has made
 
@@ -77,6 +76,8 @@ Every call sends `Authorization: Bearer <key>`. Keys are stored only as hashes.
 
 ## The prototype
 
+This section describes the old prototype, kept for what it taught. The code in this repository replaces it.
+
 Four files, about 520 lines, no npm packages:
 
 | File | What it is |
@@ -129,7 +130,7 @@ The prototype was written before this repository existed, so it doesn't follow t
 
 ### Things learned the hard way
 
-- **Unbanning:** use `DELETE /v1/decisions?value=<address>`. Adding `scope=Ip` makes CrowdSec 1.8.3 answer with HTTP 500.
+- **Unbanning:** `DELETE /v1/decisions?value=<address>` works, but `scope=Ip` makes CrowdSec 1.8.3 answer with HTTP 500. NotTonight deletes by id (`/v1/decisions/<id>`), so a ban made after the unblock survives.
 - **Signing in to CrowdSec** needs a `User-Agent` such as `nottonight/1.0`.
 - **Docker traffic:** published container ports skip the firewall's `input` chain. The module has to check `forward` as well, before Docker's own rules.
 - **Existing setups:** the prototype reads the same `CONFIG_INSTANCES_n_…` lines as the CrowdSec Web UI, so its `.env` can be reused. When there is no password in `.env`, it uses the login that Trent's Web UI stack saved in its secrets volume.
@@ -141,12 +142,10 @@ Each part should be useful on its own.
 
 ### Part 1: Blocking
 
-Prototype built. Still to do: move it here, publish it, and try it on a real server.
-
-- [ ] Template set up, with placeholders filled in
-- [ ] Prototype ported, with its known gaps fixed
+- [x] Template placeholders filled in
+- [x] Rebuilt in TypeScript, with the prototype's known gaps fixed
+- [x] Real CrowdSec test running in CI
 - [ ] App image and Linux module image published
-- [ ] Real CrowdSec test running in CI
 - [ ] Trial on one server in test mode, then live, then on the other servers
 
 ### Part 2: Lists and alerts
@@ -188,8 +187,8 @@ Prototype built. Still to do: move it here, publish it, and try it on a real ser
 ## Questions still open
 
 - Which server should be the first trial?
-- Which port should NotTonight use? The template needs one for `__PORT__`.
-- Should sign-in be the template's full version from the start, or is one password behind Cloudflare Access enough for part 1?
+- Port 3010 is the default for now, because the CrowdSec Web UI uses 3000. `APP_PORT` changes it.
+- Sign-in is one password (`APP_PASSWORD`) for now. Should it become the template's full version before the trial?
 
 ## Mock-ups
 

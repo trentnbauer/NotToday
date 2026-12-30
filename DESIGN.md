@@ -1,4 +1,4 @@
-# __APP__ UI conventions
+# NotTonight UI conventions
 
 Keep new screens consistent with the rest of the app. Colours, type and spacing live as CSS tokens in `web/src/styles.css`; theme switching is in `web/src/theme.ts`. Reuse shared components before writing another one. The general rules below are shared by every app built from the template (taken from Frames); add this app's own rules under *App-specific* at the end.
 
@@ -46,4 +46,7 @@ Check visible changes in the real app, in both themes, with long names and on a 
 
 ## App-specific
 
-Add this app's own screens and patterns here.
+- Pages: Blocked, History, Sharing, Servers, Never block, Settings. On a phone the same six are a bar at the bottom.
+- The accent is amber (`--accent`), always with dark text on it. Lines and outlines use `--accent-line`, which is darker in the light theme.
+- Text from engines and attackers is only ever added as text (`h()` in `web/src/main.ts`), never as HTML.
+- **Sharing:** lines go left to right with an arrowhead, the picked source's lines on top in the accent. On a phone the lines go away and the tick boxes sit right under the picked source.

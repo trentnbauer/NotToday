@@ -1,0 +1,37 @@
+import { tx } from '../lib/i18n.ts';
+
+type Alert = { scenario?: string; events?: { meta?: { key: string; value: string }[] | null }[] | null };
+
+/** What an attacker did, in plain words. Saved in English and shown with tlog(). A scenario nobody described keeps CrowdSec's own name. */
+export function reason(a: Alert, origin: string): string {
+  const scenario = String(a.scenario ?? '');
+  if (origin === 'cscli') return tx('Blocked by hand on the engine');
+  const meta = (k: string) => a.events?.flatMap((e) => e.meta ?? []).find((m) => m.key === k)?.value ?? '';
+  if (/honeypot/i.test(scenario)) {
+    const path = meta('http_path');
+    if (path && path !== '/') return tx('Asked for {path}', { path: path.slice(0, 80) });
+    switch (meta('dest_port')) {
+      case '21': return tx('Tried FTP');
+      case '22': return tx('Tried SSH logins');
+      case '23': return tx('Tried Telnet logins');
+      case '80': case '443': return tx('Opened the fake website');
+      case '1433': return tx('Tried Microsoft SQL');
+      case '3306': return tx('Tried MySQL');
+      case '3389': return tx('Tried Remote Desktop');
+      case '5900': return tx('Tried VNC');
+      case '6379': return tx('Opened Redis');
+      default: return tx('Touched the honeypot');
+    }
+  }
+  const s = scenario.toLowerCase().split('/').at(-1)!;
+  if (/ssh/.test(s)) return tx('Guessed SSH passwords');
+  if (/plex/.test(s)) return tx('Failed Plex logins');
+  if (/cve|log4j|rce|exploit/.test(s)) return tx('Tried a known security hole ({name})', { name: s });
+  if (/sqli/.test(s)) return tx('Tried to break into a database through a website');
+  if (/xss/.test(s)) return tx('Tried to plant a script on a website');
+  if (/path-traversal|sensitive-files|backdoors|admin-interface|probing/.test(s)) return tx('Looked for weak spots on a website');
+  if (/crawl|scraping|bad-user-agent/.test(s)) return tx('Scraped a website');
+  if (/portscan|scan-multi_ports|iptables-scan/.test(s)) return tx('Scanned for open ports');
+  if (/bf|bruteforce|brute-force/.test(s)) return tx('Guessed passwords ({name})', { name: s });
+  return scenario;
+}

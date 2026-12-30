@@ -1,0 +1,88 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { tx } from '../lib/i18n.ts';
+import { contains, formatNet, isPrivate, type Net, parseNet, PRIVATE, subtract, tooBroad } from '../lib/net.ts';
+import { transaction } from './db.ts';
+
+/** An error whose message is meant for the person who asked. */
+export class UserError extends Error {
+  status: number;
+  constructor(message: string, status = 400) { super(message); this.status = status; }
+}
+
+/** The source of bans made in NotTonight itself, next to the engines. */
+export const BY_HAND = '@hand';
+export type Ban = { source: string; value: string; until: number; since: number; reason: string; scenario: string; attempts: number; country: string };
+export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string };
+export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; served: string; seen: number | null; applied: number | null; stopped: number; day: string | null };
+
+export function log(db: DatabaseSync, target: string, text: string): void {
+  db.prepare('INSERT INTO history (at, target, text) VALUES (?, ?, ?)').run(Date.now(), target, text);
+  db.exec('DELETE FROM history WHERE id <= (SELECT max(id) FROM history) - 5000');
+}
+
+/** Active bans, one row per attacker, newest first. With a server, only from the sources shared with it. */
+export function activeBans(db: DatabaseSync, server?: number): Row[] {
+  const bans = (server === undefined
+    ? db.prepare('SELECT * FROM bans WHERE until > ? ORDER BY since DESC, value').all(Date.now())
+    : db.prepare('SELECT * FROM bans WHERE until > ? AND source IN (SELECT source FROM links WHERE server = ?) ORDER BY since DESC, value').all(Date.now(), server)) as Ban[];
+  const rows = new Map<string, Row>();
+  for (const b of bans) {
+    const r = rows.get(b.value);
+    if (!r) { rows.set(b.value, { value: b.value, until: b.until, since: b.since, reasons: [b.reason], scenarios: [b.scenario], sources: [b.source], attempts: b.attempts, country: b.country }); continue; }
+    r.until = Math.max(r.until, b.until);
+    r.attempts += b.attempts;
+    r.country ||= b.country;
+    r.sources.push(b.source);
+    if (!r.reasons.includes(b.reason)) r.reasons.push(b.reason);
+    if (!r.scenarios.includes(b.scenario)) r.scenarios.push(b.scenario);
+  }
+  return [...rows.values()];
+}
+
+const neverNets = (db: DatabaseSync) => (db.prepare('SELECT target FROM never').all() as { target: string }[]).map((x) => parseNet(x.target)!);
+
+/** What a server should block now. `held` new entries wait for someone to accept them (the safety stop); `over` didn't fit its limit. */
+export function listFor(db: DatabaseSync, server: Server): { entries: string[]; wanted: string[]; held: number; over: number } {
+  const allowed = [...PRIVATE, ...neverNets(db)];
+  const all = [...new Set(activeBans(db, server.id).flatMap((b) => subtract(parseNet(b.value)!, allowed)).map(formatNet))];
+  const wanted = all.slice(0, server.max), over = all.length - wanted.length;
+  const served = new Set(JSON.parse(server.served) as string[]);
+  if (wanted.length <= 200 || wanted.length <= served.size * 3) return { entries: wanted, wanted, held: 0, over };
+  const entries = wanted.filter((x) => served.has(x));
+  return { entries, wanted, held: wanted.length - entries.length, over };
+}
+
+/** Bans an address or network by hand. `me` is the address of whoever asks: nobody can block themselves. */
+export function block(db: DatabaseSync, target: unknown, hours: unknown, reason: unknown, me: Net | null): string {
+  const net = parseNet(String(target ?? ''));
+  if (!net) throw new UserError(tx('That is not an address or a network. Write it like 203.0.113.7 or 203.0.113.0/24.'));
+  if (tooBroad(net)) throw new UserError(tx('That network is too big to block. The biggest is /8, or /16 for IPv6.'));
+  if (isPrivate(net)) throw new UserError(tx('Home and private addresses are always let through, so they can’t be blocked.'));
+  if (neverNets(db).some((n) => contains(n, net))) throw new UserError(tx('That address is on the never-block list. Take it off the list first.'));
+  if (me && contains(net, me)) throw new UserError(tx('That would block your own address, {address}.', { address: formatNet(me) }));
+  if (typeof hours !== 'number' || !(hours > 0 && hours <= 8760)) throw new UserError(tx('Choose between 0 and 8760 hours (one year).'));
+  if (reason !== undefined && (typeof reason !== 'string' || reason.length > 200)) throw new UserError(tx('Keep the reason under 200 characters.'));
+  const value = formatNet(net), now = Date.now(), why = (reason as string | undefined)?.trim() || tx('Blocked by hand');
+  db.prepare('INSERT OR REPLACE INTO bans VALUES (?, ?, ?, ?, ?, ?, 0, ?)').run(BY_HAND, value, Math.round(now + hours * 3_600_000), now, why, '', '');
+  log(db, value, tx('Blocked by hand'));
+  return value;
+}
+
+/**
+ * Lifts every ban that covers the target, on every engine. Engines are told on their next poll, so this works while one is offline:
+ * the time is kept, and only bans made after it count again.
+ */
+export function unblock(db: DatabaseSync, target: unknown): string[] {
+  const net = parseNet(String(target ?? ''));
+  if (!net) throw new UserError(tx('That is not an address or a network. Write it like 203.0.113.7 or 203.0.113.0/24.'));
+  return transaction(db, () => {
+    const hit = activeBans(db).map((b) => b.value).filter((v) => contains(parseNet(v)!, net));
+    // The target itself is always kept too: an engine that is offline may hold a ban that was never read.
+    for (const v of new Set([...hit, formatNet(net)])) db.prepare('INSERT OR REPLACE INTO unblocks VALUES (?, ?)').run(v, Date.now());
+    for (const v of hit) {
+      db.prepare('DELETE FROM bans WHERE value = ?').run(v);
+      log(db, v, tx('Unblocked'));
+    }
+    return hit;
+  });
+}

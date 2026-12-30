@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# The whole loop against a real CrowdSec engine: an attacker touches a honeypot log, the engine bans them, NotTonight reads the ban,
+# and the blocker on another "server" stops them. Checks test mode, live mode, unblocking and a stopped blocker as well.
+# Needs APP_IMAGE and BLOCKER_IMAGE. Everything runs in containers on a throwaway network and is removed afterwards.
+set -euo pipefail
+: "${APP_IMAGE:?set APP_IMAGE}" "${BLOCKER_IMAGE:?set BLOCKER_IMAGE}"
+CROWDSEC_IMAGE="${CROWDSEC_IMAGE:-crowdsecurity/crowdsec:v1.8.3}"
+p="nt-test-$$" dir="$(mktemp -d)"
+ATTACKER=203.0.113.66 BYSTANDER=203.0.113.77 SERVER=203.0.113.10
+pw="$(openssl rand -hex 16)" engine_pw="$(openssl rand -hex 16)"
+
+cleanup() {
+  status=$?
+  if [ $status -ne 0 ]; then for c in engine app blocker; do echo "--- $c"; docker logs "$p-$c" 2>&1 | tail -25; done; docker exec "$p-blocker" nft list table inet nottonight 2>&1 | head -40; fi
+  docker rm -fv "$p-engine" "$p-app" "$p-blocker" "$p-web" "$p-attacker" "$p-bystander" >/dev/null 2>&1 || true
+  docker network rm "$p" >/dev/null 2>&1 || true
+  rm -rf "$dir"
+}
+trap cleanup EXIT
+until_ok() { # seconds, what, command…
+  local n=$1 what=$2; shift 2
+  for _ in $(seq "$n"); do "$@" >/dev/null 2>&1 && { echo "ok: $what"; return 0; }; sleep 1; done
+  echo "FAILED: $what" >&2; exit 1
+}
+api() { # path, body
+  curl -fsS -b "$dir/cookies" -c "$dir/cookies" -H 'Content-Type: application/json' ${2:+-d "$2"} "http://127.0.0.1:$port$1"
+}
+visits() { docker exec "$p-$1" wget -qO- -T 2 "http://$SERVER/"; }
+blocked() { ! visits "$1"; }
+has() { api /api/state | jq -e "$1"; }
+
+# Documentation addresses, because private ones are never blocked.
+docker network create --subnet 203.0.113.0/24 "$p" >/dev/null
+printf 'filenames: [/logs/honeypot.json]\nlabels: {type: honeypot}\n' > "$dir/acquis.yaml"
+cat > "$dir/raw.yaml" <<'EOF'
+name: test/raw
+filter: evt.Line.Labels.type == 'honeypot'
+onsuccess: next_stage
+statics: [{parsed: program, value: honeypot}]
+EOF
+cat > "$dir/parser.yaml" <<'EOF'
+name: trentnbauer/honeypot
+filter: evt.Line.Labels.type == 'honeypot' && UnmarshalJSON(evt.Line.Raw, evt.Unmarshaled, 'hp') in ['', nil]
+onsuccess: next_stage
+statics:
+  - {meta: log_type, value: honeypot}
+  - {meta: source_ip, expression: evt.Unmarshaled.hp.src_host}
+  - {meta: dest_port, expression: string(int(evt.Unmarshaled.hp.dst_port))}
+EOF
+cat > "$dir/scenario.yaml" <<'EOF'
+type: trigger
+name: trentnbauer/honeypot
+description: Connected to a honeypot
+filter: evt.Meta.log_type == 'honeypot'
+groupby: evt.Meta.source_ip
+labels: {remediation: true}
+EOF
+mkdir "$dir/logs"; touch "$dir/logs/honeypot.json"; chmod -R a+rX "$dir"
+docker run -d --name "$p-engine" --network "$p" -e DISABLE_ONLINE_API=true -e AGENT_USERNAME=nottonight -e AGENT_PASSWORD="$engine_pw" \
+  -v /var/lib/crowdsec/data -v "$dir/logs:/logs:ro" -v "$dir/acquis.yaml:/etc/crowdsec/acquis.d/honeypot.yaml:ro" -v "$dir/raw.yaml:/etc/crowdsec/parsers/s00-raw/test.yaml:ro" \
+  -v "$dir/parser.yaml:/etc/crowdsec/parsers/s01-parse/honeypot.yaml:ro" -v "$dir/scenario.yaml:/etc/crowdsec/scenarios/honeypot.yaml:ro" "$CROWDSEC_IMAGE" >/dev/null
+docker run -d --name "$p-app" --network "$p" --read-only --cap-drop ALL -p 127.0.0.1::3000 -v /data -e APP_PASSWORD="$pw" \
+  -e CONFIG_INSTANCES_0_LAPI_URL="http://$p-engine:8080" -e CONFIG_INSTANCES_0_ID=honeypot -e CONFIG_INSTANCES_0_NAME=Honeypot \
+  -e CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME=nottonight -e CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD="$engine_pw" "$APP_IMAGE" >/dev/null
+port="$(docker port "$p-app" 3000 | head -1 | cut -d: -f2)"
+until_ok 60 "the app answers" curl -fsS "http://127.0.0.1:$port/healthz"
+api /api/login "{\"password\":\"$pw\"}" >/dev/null
+until_ok 90 "the app signs in to the real engine" has '.engines[0].error == ""'
+
+# The server to protect: a website, with the blocker in the same network namespace, as network_mode host is on a real server.
+docker run -d --name "$p-web" --network "$p" --ip "$SERVER" nginx:alpine >/dev/null
+docker run -d --name "$p-attacker" --network "$p" --ip "$ATTACKER" nginx:alpine >/dev/null
+docker run -d --name "$p-bystander" --network "$p" --ip "$BYSTANDER" nginx:alpine >/dev/null
+key="$(api /api/servers/add '{"name":"web"}' | jq -r .key)"
+start_blocker() {
+  docker run -d --name "$p-blocker" --network "container:$p-web" --cap-drop ALL --cap-add NET_ADMIN --read-only --tmpfs /tmp --security-opt no-new-privileges:true \
+    -e NOTTONIGHT_URL="http://$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$p-app"):3000" -e NOTTONIGHT_KEY="$key" "$BLOCKER_IMAGE" >/dev/null
+}
+start_blocker
+until_ok 30 "the blocker reports in" has '.servers[0].seen != null and .servers[0].applied == 0'
+api /api/link '{"source":"honeypot","server":1,"on":true}' >/dev/null
+until_ok 10 "both can reach the website at first" visits attacker
+until_ok 10 "the bystander can too" visits bystander
+
+probe() { echo "{\"src_host\":\"$ATTACKER\",\"dst_port\":22,\"n\":$RANDOM}" >> "$dir/logs/honeypot.json"; has '.bans | length > 0'; } # the engine only reads lines written after it opened the file
+until_ok 60 "the engine bans the attacker and NotTonight reads it" probe
+has ".bans[0].value == \"$ATTACKER\" and .bans[0].reasons == [\"Tried SSH logins\"] and .bans[0].sources == [\"honeypot\"]" >/dev/null || { echo "FAILED: wrong ban: $(api /api/state | jq -c .bans)" >&2; exit 1; }
+until_ok 30 "test mode has the attacker on its list" has '.servers[0].applied == 1'
+until_ok 1 "test mode lets the attacker through" visits attacker
+until_ok 30 "and counts them" has '.servers[0].stopped > 0'
+
+api /api/servers/mode '{"id":1,"live":true}' >/dev/null
+until_ok 30 "live mode blocks the attacker" blocked attacker
+until_ok 1 "and not the bystander" visits bystander
+until_ok 5 "the server itself can still open connections to the attacker" docker exec "$p-web" wget -qO- -T 2 "http://$ATTACKER/"
+
+api /api/unblock "{\"target\":\"$ATTACKER\"}" >/dev/null
+until_ok 30 "unblocking lets them back in" visits attacker
+no_decisions() { [ "$(docker exec "$p-engine" cscli decisions list -o json)" = null ] || [ "$(docker exec "$p-engine" cscli decisions list -o json | jq length)" = 0 ]; }
+until_ok 30 "and removes the ban from the engine" no_decisions
+
+api /api/link '{"source":"@hand","server":1,"on":true}' >/dev/null
+api /api/never/add "{\"target\":\"$BYSTANDER\",\"note\":\"\"}" >/dev/null
+api /api/block '{"target":"203.0.113.64/26","hours":1}' >/dev/null
+until_ok 30 "blocking a whole network blocks the attacker" blocked attacker
+until_ok 1 "but not an address on the never-block list inside it" visits bystander
+
+docker stop "$p-app" >/dev/null; sleep 12
+until_ok 1 "the list stays while NotTonight is away" blocked attacker
+docker stop "$p-blocker" >/dev/null
+until_ok 5 "stopping the blocker lifts every block" visits attacker
+echo "All checks passed."

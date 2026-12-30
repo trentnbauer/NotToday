@@ -1,6 +1,6 @@
 # Security policy
 
-__APP__ is self-hosted, so a security problem in it can expose the data and keys of whoever runs it. Please report problems privately and give me a chance to fix them before they are public.
+NotTonight is self-hosted, so a security problem in it can expose the data and keys of whoever runs it. Please report problems privately and give me a chance to fix them before they are public.
 
 ## Supported versions
 

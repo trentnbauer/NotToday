@@ -54,5 +54,12 @@ jobs:
         env:
           IMAGE: ${{ steps.image.outputs.name }}
           IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
-          DIGEST_DIR: ${{ runner.temp }}/digests
+          DIGEST_DIR: ${{ runner.temp }}/digests/app
         run: .github/scripts/publish-tested-images.sh
+      - name: Publish the blocker the same way, under the same tags
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}-blocker
+          APP_NAME: ${{ steps.image.outputs.name }}
+          APP_TAGS: ${{ steps.meta.outputs.tags }}
+          DIGEST_DIR: ${{ runner.temp }}/digests/blocker
+        run: IMAGE_TAGS="${APP_TAGS//$APP_NAME:/$IMAGE:}" .github/scripts/publish-tested-images.sh
