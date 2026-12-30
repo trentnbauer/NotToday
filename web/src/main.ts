@@ -1,9 +1,12 @@
 import { lang, locale, tl, tlog } from '../../lib/i18n.ts';
 
 type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string };
-type Engine = { id: string; name: string; error: string; answered: number | null };
+type Engine = { id: string; name: string; error: string; answered: number | null; reading?: { lines: number; at: number } };
 type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; seen: number | null; applied: number | null; stopped: number; size: number; held: number; over: number };
+type List = { id: number; name: string; use: 'block' | 'never'; url: string; typed: string; bad: number; read: number | null; error: string; source: string; count: number };
+type Preview = { count: number; sample: string[]; bad: { line: number; text: string }[]; badCount: number };
 type State = {
+  lists: List[]; presets: { name: string; url: string }[]; alerts: { key: string; text: string; since: number }[]; pace: { hour: number; normal: number };
   version: string; now: number; blockingOff: boolean; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
   never: { target: string; note: string }[]; keys: { id: number; name: string; scope: string }[]; history: { at: number; target: string; text: string }[];
 };
@@ -108,7 +111,7 @@ const span = (ms: number): string => {
 };
 const num = (n: number) => n.toLocaleString(locale());
 const country = (code: string) => { try { return code ? new Intl.DisplayNames([locale()], { type: 'region' }).of(code) ?? code : ''; } catch { return code; } };
-const sourceName = (id: string) => (id === HAND ? tl('Blocked by hand') : st.engines.find((e) => e.id === id)?.name ?? id);
+const sourceName = (id: string) => (id === HAND ? tl('Blocked by hand') : st.engines.find((e) => e.id === id)?.name ?? st.lists.find((l) => l.source === id)?.name ?? id);
 const silent = (s: Server) => !s.seen || st.now - s.seen > 2 * MIN;
 const status = (s: Server) => !s.seen ? h('span', { class: 'muted' }, tl('Never connected')) : silent(s) ? h('span', { class: 'bad' }, tl('No contact for {time}', { time: span(st.now - s.seen) }))
   : s.mode === 'live' ? h('span', { class: 'ok' }, tl('Blocking')) : h('span', { class: 'muted' }, tl('Test mode, not blocking'));
@@ -157,7 +160,7 @@ function blocked(): Kid[] {
     return [st.bans.length === 1 ? tl('1 address blocked on {on} of {all} servers', v) : tl('{n} addresses blocked on {on} of {all} servers', v)];
   }, { class: 'muted' });
   return [head(tl('Blocked'), sub, button(tl('Unblock me'), me, 'primary')),
-    live(() => [...waiting(), ...st.engines.filter((e) => e.error).map((e) => h('div', { class: 'card notice' }, h('div', {}, h('strong', {}, tl('{engine} isn’t answering', { engine: e.name })), h('p', { class: 'muted small' }, tlog(e.error))))),
+    live(() => [...waiting(), ...st.alerts.filter((a) => !a.key.startsWith('engine:')).map((a) => h('div', { class: `card notice${a.key === 'attack' ? ' bad' : ''}`, role: 'status' }, h('div', {}, h('strong', {}, tlog(a.text)), h('p', { class: 'muted small' }, a.key === 'attack' ? tl('A normal hour has about {n}. They are being blocked as usual.', { n: num(Math.round(st.pace.normal)) }) : tl('For {time}', { time: span(st.now - a.since) }))))), ...st.engines.filter((e) => e.error).map((e) => h('div', { class: 'card notice' }, h('div', {}, h('strong', {}, tl('{engine} isn’t answering', { engine: e.name })), h('p', { class: 'muted small' }, tlog(e.error))))),
       !!st.servers.length && h('div', { class: 'card strip' }, st.servers.map((s) => h('div', {}, s.name, h('div', { class: 'small' }, status(s), !silent(s) && h('span', { class: 'muted' }, ' · ', s.mode === 'live' ? tl('{n} stopped today', { n: num(s.stopped) }) : tl('{n} would be stopped today', { n: num(s.stopped) }))))))]),
     h('div', { class: 'bar' }, search, pick, button(tl('Block an address'), blockDialog)), list];
 }
@@ -174,6 +177,31 @@ function blockDialog(): void {
   });
 }
 
+/** Adds or changes a list. It is always shown what is in it first, so nobody shares a list they haven't seen. */
+function listDialog(use: List['use'], old?: List): void {
+  const name = h('input', { required: true, maxlength: 60, autocomplete: 'off', value: old?.name });
+  const url = h('input', { type: 'url', autocomplete: 'off', placeholder: 'https://example.com/list.txt', value: old?.url }), typed = h('textarea', { rows: 6, spellcheck: 'false', placeholder: '203.0.113.7\n198.51.100.0/24' }, old?.typed);
+  const kind = select({ onchange: () => set() }, [...(use === 'block' ? st.presets.map((p, i): [string, string] => [String(i), p.name]) : []), ['link', tl('A link to a text file')], ['typed', tl('Typed in')]], old?.typed ? 'typed' : old || use === 'never' ? 'link' : '0');
+  const link = field(tl('Link'), url), text = field(tl('One address or network per line'), typed);
+  const set = () => { const p = st.presets[Number(kind.value)]; link.hidden = kind.value === 'typed'; text.hidden = !link.hidden; if (p) { url.value = p.url; name.value = p.name; } else if (!old && st.presets.some((x) => x.url === url.value)) { url.value = ''; name.value = ''; } };
+  set();
+  const body = () => ({ id: old?.id, name: name.value, use, url: link.hidden ? '' : url.value, typed: link.hidden ? typed.value : '' });
+  dialog(old ? tl('Change {name}', { name: old.name }) : tl('Add a list'), [!old && field(tl('Which list'), kind), field(tl('Name'), name), link, text], {
+    text: tl('See what is in it'), cls: 'primary', ok: async () => {
+      const b = body(), p = await api<Preview>('/api/lists/preview', b);
+      dialog(tl('{name} has {n} addresses and networks', { name: b.name, n: num(p.count) }), [
+        h('p', { class: 'muted' }, tl('It starts with:')), h('pre', {}, p.sample.join('\n')),
+        !!p.badCount && h('div', {}, h('p', {}, tl('Lines that can’t be read and are left out: {n}', { n: num(p.badCount) })), h('pre', {}, p.bad.map((x) => tl('Line {n}: {text}', { n: x.line, text: x.text })).join('\n'))),
+        h('p', { class: 'muted' }, use === 'never' ? tl('These addresses will never be blocked on any server.') : tl('It blocks nobody until you share it with a server.')),
+      ], { text: tl('Save'), cls: 'primary', ok: async () => { const { id } = await change<{ id: number }>('/api/lists/save', b); if (use === 'block') { picked = `list:${id}`; redraw(true); } } });
+    },
+  });
+}
+const listInfo = (l: List) => h('div', { class: 'listinfo' }, h('p', { class: 'muted small' }, l.url || tl('Typed in'), h('br'), l.read && l.url ? tl('Read {time} ago, {n} entries. It is read again every day.', { time: span(st.now - l.read), n: num(l.count) }) : tl('{n} entries', { n: num(l.count) }), !!l.bad && [h('br'), tl('Lines that can’t be read and are left out: {n}', { n: num(l.bad) })]),
+  !!l.error && h('p', { class: 'bad small' }, tlog(l.error), ' ', tl('The last good copy is used.')),
+  h('div', { class: 'row' }, button(tl('Change'), () => listDialog(l.use, l), 'sm', `lc${l.id}`), !!l.url && button(tl('Read it now'), () => act('/api/lists/refresh', { id: l.id }, tl('Done')), 'sm', `lr${l.id}`),
+    button(tl('Remove'), () => dialog(tl('Remove {name}?', { name: l.name }), [h('p', {}, tl('Servers stop using it on their next check. This can’t be undone, but you can add the list again.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/lists/remove', { id: l.id }) }), 'sm', `lx${l.id}`)));
+
 function historyPage(): Kid[] {
   return [head(tl('History'), tl('The latest 200 things that happened')), live(() => [table([tl('When'), tl('Address or name'), tl('What happened')], st.history.map((x) => h('tr', {},
     h('td', { class: 'muted' }, new Date(x.at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' })), h('td', { class: 'mono' }, x.target), h('td', {}, tlog(x.text)))), tl('Nothing has happened yet.'))])];
@@ -181,13 +209,16 @@ function historyPage(): Kid[] {
 
 let picked = '', lineBox: SVGSVGElement | null = null;
 function sharing(): Kid[] {
-  const sources = () => [...st.engines.map((e) => e.id), HAND];
+  const sources = () => [...st.engines.map((e) => e.id), HAND, ...st.lists.filter((l) => l.use === 'block').map((l) => l.source)];
   const to = (id: string) => st.servers.filter((s) => st.links.some((l) => l.source === id && l.server === s.id));
-  if (!sources().includes(picked)) picked = sources()[0];
   const ticks = (cls: string) => h('div', { class: `card ticks ${cls}` }, h('strong', {}, tl('{source} shares its bans with', { source: sourceName(picked) })),
-    st.servers.length ? h('div', {}, st.servers.map((s) => { const box = h('input', { type: 'checkbox', 'data-k': `${cls}${s.id}`, checked: to(picked).includes(s), onchange: () => act('/api/link', { source: picked, server: s.id, on: box.checked }) }); return h('label', {}, box, s.name); })) : h('p', { class: 'muted' }, tl('No servers yet. Add one on the Servers page.')));
-  const size = (id: string) => { const n = st.bans.filter((b) => b.sources.includes(id)).length; return id === HAND ? tl('made here, {n} blocked', { n: num(n) }) : tl('engine, {n} blocked', { n: num(n) }); };
-  return [head(tl('Sharing'), tl('Lines only go one way, from what finds attackers to what blocks them')), live(() => {
+    st.servers.length ? h('div', {}, st.servers.map((s) => { const box = h('input', { type: 'checkbox', 'data-k': `${cls}${s.id}`, checked: to(picked).includes(s), onchange: () => act('/api/link', { source: picked, server: s.id, on: box.checked }) }); return h('label', {}, box, s.name); })) : h('p', { class: 'muted' }, tl('No servers yet. Add one on the Servers page.')), st.lists.filter((l) => l.source === picked).map(listInfo));
+  const size = (id: string) => {
+    const list = st.lists.find((l) => l.source === id);
+    if (list) return list.url ? tl('list, {n} entries', { n: num(list.count) }) : tl('typed in, {n} entries', { n: num(list.count) });
+    const n = st.bans.filter((b) => b.sources.includes(id)).length; return id === HAND ? tl('made here, {n} blocked', { n: num(n) }) : tl('engine, {n} blocked', { n: num(n) }); };
+  return [head(tl('Sharing'), tl('Lines only go one way, from what finds attackers to what blocks them'), button(tl('Add a list'), () => listDialog('block'))), live(() => {
+    if (!sources().includes(picked)) picked = sources()[0];
     lineBox = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     lineBox.setAttribute('aria-hidden', 'true');
     return [h('div', { class: 'share' },
@@ -235,7 +266,7 @@ function serversPage(): Kid[] {
     }), tl('No servers yet. Add the first one to start in test mode.')),
     h('h2', {}, tl('Engines')), table([tl('Engine'), tl('Status'), tl('Latest ban'), tl('Bans')], st.engines.map((e) => {
       const own = st.bans.filter((b) => b.sources.includes(e.id)), last = Math.max(...own.map((b) => b.since));
-      return h('tr', {}, h('td', {}, e.name), h('td', {}, e.error ? h('span', { class: 'bad' }, tlog(e.error)) : h('span', { class: 'ok' }, tl('Connected')), !!e.error && !!e.answered && h('div', { class: 'muted small' }, tl('Last answered {time} ago', { time: span(st.now - e.answered) }))),
+      return h('tr', {}, h('td', {}, e.name), h('td', {}, e.error ? h('span', { class: 'bad' }, tlog(e.error)) : h('span', { class: 'ok' }, tl('Connected')), !!e.error && !!e.answered && h('div', { class: 'muted small' }, tl('Last answered {time} ago', { time: span(st.now - e.answered) })), !!e.reading && h('div', { class: 'muted small' }, tl('Last read a log line {time} ago', { time: span(st.now - e.reading.at) }))),
         h('td', { 'data-l': tl('Latest ban') }, own.length ? tl('{time} ago', { time: span(st.now - last) }) : '–'), h('td', { 'data-l': tl('Bans') }, num(own.length)));
     }), tl('No engines yet. Add them to .env, as the Installation page of the wiki shows.'))])];
 }
@@ -250,7 +281,8 @@ function never(): Kid[] {
   };
   return [head(tl('Never block'), tl('These always win, even against a blocked network that contains them'), button(tl('Add an address'), add, 'primary')),
     h('p', { class: 'muted' }, tl('Home and private addresses are never blocked, so they don’t need to be here. Your own public address does.')), h('br'),
-    live(() => [table([tl('Address'), tl('Note'), ''], st.never.map((n) => h('tr', {}, h('td', { class: 'mono' }, n.target), h('td', {}, n.note), h('td', { class: 'act' }, h('div', {}, button(tl('Remove'), () => act('/api/never/remove', { target: n.target }), 'sm', `n${n.target}`))))), tl('The list is empty.'))])];
+    live(() => [table([tl('Address'), tl('Note'), ''], st.never.map((n) => h('tr', {}, h('td', { class: 'mono' }, n.target), h('td', {}, n.note), h('td', { class: 'act' }, h('div', {}, button(tl('Remove'), () => act('/api/never/remove', { target: n.target }), 'sm', `n${n.target}`))))), tl('The list is empty.')),
+      h('h2', {}, tl('Lists that are never blocked')), h('p', { class: 'muted' }, tl('For example the addresses of a service you use.')), h('br'), ...st.lists.filter((l) => l.use === 'never').map((l) => h('div', { class: 'card ticks' }, h('strong', {}, l.name), listInfo(l))), button(tl('Add a list'), () => listDialog('never'), '', 'addlist')])];
 }
 
 const themePicker = () => { const s = select({ class: 'sm', 'aria-label': tl('Theme'), onchange: () => { window.theme.set(s.value); for (const o of document.querySelectorAll<HTMLSelectElement>('[data-theme-pick]')) o.value = s.value; }, 'data-theme-pick': true }, [['system', tl('System theme')], ['light', tl('Light')], ['dark', tl('Dark')]], window.theme.get()); return s; };

@@ -13,6 +13,7 @@ Put these in `.env` next to `compose.yaml`. Every variable in `.env` reaches the
 | `CONFIG_INSTANCES_0_NAME` | the ID | The name shown on the pages. |
 | `CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME` | none | The engine's machine login. |
 | `CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD` | none | Its password. `…_LAPI_AUTH_PASSWORD_FILE` reads it from a file instead. |
+| `CONFIG_INSTANCES_0_METRICS_0_URL` | none | The engine's metrics address, such as `http://192.0.2.10:6060/metrics`. With it, NotTonight warns when the engine stops reading logs. |
 | `TZ` | `Etc/UTC` | Time zone, for times in logs and for when "today" starts. |
 | `APP_SECRET_KEY` | empty | Signs sessions. 32 characters or more, for example from `openssl rand -hex 32`. Empty: a random key is made on first start and kept in the data volume. |
 | `TRUST_PROXY` | `false` | `true` behind a reverse proxy or tunnel, so NotTonight sees each visitor's own address. *Unblock me* and the check that you never block yourself depend on it. Leave it `false` when nothing sits in front: anyone could then make up an address. |

@@ -7,7 +7,9 @@ import { inLang, langContext, localeFor, resolveLang, tl, tlog, tx } from '../li
 import { formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
 import { auth, newKey, sha256, visitor } from './auth.ts';
 import { activeBans, block, BY_HAND, listFor, log, type Server, unblock, UserError } from './bans.ts';
+import { openAlerts, pace } from './alerts.ts';
 import { type Engine, poll } from './engines.ts';
+import { allLists, preview, PRESETS, refreshLists, saveList, sourceOf } from './lists.ts';
 
 export const version = process.env.APP_VERSION || 'dev';
 
@@ -32,11 +34,11 @@ const FILES: Record<string, { type: string; body: string }> = {
   '/lib/i18n.ts': file('lib/i18n.ts', 'text/javascript'),
 };
 
-async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readBody(req: IncomingMessage, max = 65_536): Promise<Record<string, unknown>> {
   // Another site can't send this type without the browser asking us first, and we never say yes.
   if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw new UserError(tx('Send JSON.'), 415);
   let text = '';
-  for await (const chunk of req.setEncoding('utf8')) if ((text += chunk).length > 65_536) throw new UserError(tx('That is too much data.'), 413);
+  for await (const chunk of req.setEncoding('utf8')) if ((text += chunk).length > max) throw new UserError(tx('That is too much data.'), 413);
   let body: unknown;
   try { body = JSON.parse(text); } catch { throw new UserError(tx('Send JSON.')); }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new UserError(tx('Send a JSON object.'));
@@ -75,12 +77,15 @@ export function createHandler({ db, engines, password, secret, trustProxy = fals
   const state = (me: Net | null) => ({
     version, now: Date.now(), blockingOff,
     me: me && formatNet(me), meHome: !!me && isPrivate(me),
-    engines: engines.map(({ id, name, error, answered }) => ({ id, name, error, answered })),
+    engines: engines.map(({ id, name, error, answered, reading }) => ({ id, name, error, answered, reading })),
     bans: activeBans(db),
     servers: servers().map((s) => {
       const { entries, held, over } = listFor(db, s);
       return { id: s.id, name: s.name, mode: mode(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over };
     }),
+    lists: allLists(db).map(({ entries, ...l }) => ({ ...l, source: sourceOf(l.id), count: (JSON.parse(entries) as string[]).length })),
+    presets: PRESETS,
+    alerts: openAlerts(db), pace: pace(db),
     links: db.prepare('SELECT source, server FROM links').all(),
     never: db.prepare('SELECT target, note FROM never ORDER BY target').all(),
     keys: db.prepare('SELECT id, name, scope FROM keys ORDER BY name').all(),
@@ -115,11 +120,21 @@ export function createHandler({ db, engines, password, secret, trustProxy = fals
     'POST /api/servers/remove': (b) => { const s = server(b.id); db.prepare('DELETE FROM servers WHERE id = ?').run(s.id); log(db, s.name, tx('Server removed')); },
     'POST /api/link': (b) => {
       const s = server(b.server), source = String(b.source);
-      const from = source === BY_HAND ? tx('Blocked by hand') : engines.find((e) => e.id === source)?.name;
-      if (!from) throw new UserError(tx('That engine no longer exists.'), 404);
+      const from = source === BY_HAND ? tx('Blocked by hand') : engines.find((e) => e.id === source)?.name ?? allLists(db).find((l) => l.use === 'block' && sourceOf(l.id) === source)?.name;
+      if (!from) throw new UserError(tx('That engine or list no longer exists.'), 404);
       if (b.on === true) db.prepare('INSERT OR IGNORE INTO links VALUES (?, ?)').run(source, s.id);
       else db.prepare('DELETE FROM links WHERE source = ? AND server = ?').run(source, s.id);
       log(db, s.name, b.on === true ? tx('Now gets bans from {source}', { source: from }) : tx('No longer gets bans from {source}', { source: from }));
+    },
+    'POST /api/lists/preview': async (b) => { const p = await preview(b.url, b.typed); return { count: p.entries.length, sample: p.entries.slice(0, 5), bad: p.bad, badCount: p.badCount }; },
+    'POST /api/lists/save': async (b) => ({ id: await saveList(db, b) }),
+    'POST /api/lists/refresh': (b) => refreshLists(db, count(b.id, Number.MAX_SAFE_INTEGER)),
+    'POST /api/lists/remove': (b) => {
+      const l = allLists(db).find((x) => x.id === b.id);
+      if (!l) throw new UserError(tx('That list no longer exists.'), 404);
+      db.prepare('DELETE FROM lists WHERE id = ?').run(l.id);
+      db.prepare('DELETE FROM links WHERE source = ?').run(sourceOf(l.id));
+      log(db, l.name, tx('List removed'));
     },
     'POST /api/never/add': (b) => {
       const net = parseNet(String(b.target ?? ''));
@@ -193,7 +208,7 @@ export function createHandler({ db, engines, password, secret, trustProxy = fals
       if (!path.startsWith('/api/')) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Not found')); return; }
       if (!session.valid(req)) throw new UserError(session.configured ? tx('Sign in first.') : tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 401);
       if (!Object.hasOwn(pages, route)) throw new UserError(tx('Not found'), 404);
-      send(200, await pages[route](req.method === 'POST' ? await readBody(req) : {}, me));
+      send(200, await pages[route](req.method === 'POST' ? await readBody(req, path.startsWith('/api/lists/') ? 5_000_000 : undefined) : {}, me));
     } catch (e) {
       if (e instanceof UserError) { send(e.status, { error: tlog(e.message) }); return; }
       console.error(e);

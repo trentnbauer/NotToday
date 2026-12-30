@@ -3,8 +3,10 @@ import { join } from 'node:path';
 import { createHandler, version } from './app.ts';
 import { secretKey } from './auth.ts';
 import { BY_HAND } from './bans.ts';
+import { checkAlerts } from './alerts.ts';
 import { openDb } from './db.ts';
-import { enginesFromEnv, poll } from './engines.ts';
+import { enginesFromEnv, poll, readMetrics } from './engines.ts';
+import { refreshLists } from './lists.ts';
 
 const { env } = process;
 const port = Number(env.PORT || 3000), host = env.HOST || '0.0.0.0', dataDir = env.DATA_DIR || '.';
@@ -18,6 +20,15 @@ if ((env.APP_PASSWORD ?? '').length < 12) console.log('Nobody can sign in yet: p
 
 const server = createServer(createHandler({ db, engines, password: env.APP_PASSWORD ?? '', secret: secretKey(env, dataDir), trustProxy: env.TRUST_PROXY === 'true', blockingOff: env.BLOCKING_DISABLE === 'true' }))
   .listen(port, host, () => console.log(`Listening on ${host}:${port} (version ${version})`));
+
+const started = Date.now();
+const minute = async (): Promise<void> => {
+  await Promise.all([refreshLists(db), ...engines.map((e) => readMetrics(e))]);
+  for (const a of checkAlerts(db, engines, started)) console.log(a.text);
+  db.prepare('DELETE FROM catches WHERE at < ?').run(Date.now() - 400 * 86_400_000);
+};
+const everyMinute = (): void => { minute().catch((err) => console.error(err)).finally(() => setTimeout(everyMinute, 60_000)); };
+setTimeout(everyMinute, 5000);
 
 const EVERY = 10_000;
 const loop = (e: (typeof engines)[number]): void => { poll(db, e).catch((err) => console.error(err)).finally(() => setTimeout(loop, EVERY, e)); };

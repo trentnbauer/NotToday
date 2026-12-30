@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { contains, formatNet, isPrivate, parseNet, subtract } from './net.ts';
+import { allowIndex, contains, formatNet, isPrivate, parseNet, subtract } from './net.ts';
 
 const n = (s: string) => parseNet(s)!;
 const cut = (net: string, ...allowed: string[]) => subtract(n(net), allowed.map(n)).map(formatNet);
@@ -23,4 +23,11 @@ test('cuts an allowed address out of a banned network', () => {
   assert.deepEqual(cut('203.0.113.7', '203.0.113.0/24'), []);
   assert.deepEqual(cut('203.0.113.7', '198.51.100.1', '2001:db8::/32'), ['203.0.113.7']);
   assert.equal(cut('2001:db8::/32', '2001:db8::1').length, 96);
+});
+
+test('the index finds the same allowed networks as trying them all', () => {
+  const rnd = (() => { let x = 7; return (m: number) => (x = (x * 48271) % 2147483647) % m; })();
+  const some = (k: number) => Array.from({ length: k }, () => n(`45.${rnd(3)}.${rnd(6)}.${rnd(256)}/${16 + rnd(17)}`));
+  const allowed = some(60), find = allowIndex(allowed);
+  for (const net of some(400)) assert.deepEqual(subtract(net, find(net)).map(formatNet), subtract(net, allowed).map(formatNet));
 });
