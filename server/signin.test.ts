@@ -266,7 +266,7 @@ test('no route breaks on nonsense', async (t) => {
   const was = console.error, errors: unknown[] = [];
   console.error = (e) => { errors.push(e); };
   try {
-    for (const path of routes) for (const body of junk) for (const b of [owner, browser()]) { db.prepare("DELETE FROM sessions WHERE how <> 'APP_PASSWORD'").run(); const r = await b(path, body); assert.ok(r.status < 500, `${path} ${JSON.stringify(body).slice(0, 80)} ${r.status}`); if (path === '/api/logout') await owner('/api/login', { password: OWNER }, { 'x-test': '1' }); }
+    for (const path of routes) for (const body of junk) for (const b of [owner, browser()]) { db.prepare("DELETE FROM sessions WHERE user <> 0").run(); const r = await b(path, body); assert.ok(r.status < 500, `${path} ${JSON.stringify(body).slice(0, 80)} ${r.status}`); if (path === '/api/logout') await owner('/api/login', { password: OWNER }, { 'x-test': '1' }); }
   } finally { console.error = was; }
   assert.deepEqual(errors, []);
 });

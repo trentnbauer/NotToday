@@ -17,6 +17,8 @@ type Row = { hash: string; user: number; at: number; until: number; how: string;
 type Passkey = { id: string; user: number; key: string; counter: number; name: string; at: number };
 type Ask = { me: Net | null; agent: string; site: Site };
 
+/** What the history and the session list call these ways in. */
+const BY_PASSWORD = tx('password'), BY_OWNER = tx('the password from .env');
 const MIN = 60_000, DAY = 24 * 60 * MIN;
 const rand = () => randomBytes(32).toString('base64url');
 const slow = promisify(scrypt) as (p: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -53,6 +55,7 @@ const visitorKey = (me: Net | null) => (!me ? '' : formatNet(me.v === 6 ? parseN
 export function createAccounts(db: DatabaseSync, settings: Settings) {
   const { env, vault } = settings, password = env.APP_PASSWORD ?? '', openDoor = envBool(env.AUTH_DISABLE);
   const emergency = envBool(env.EMERGENCY_LOGIN) && !openDoor ? { code: rand(), until: Date.now() + 15 * MIN } : null;
+  const ownerHash = hashPassword(password), emergencyHash = emergency && hashPassword(emergency.code);
   if (openDoor) console.log('AUTH_DISABLE is true: anyone who can reach NotTonight can use it, without signing in.');
   if (emergency) console.log(`EMERGENCY LOGIN: enter this in the password box, with the email left empty. It works once, within 15 minutes: ${emergency.code}`);
   const byAddress = limiter(10), byUser = limiter(10);
@@ -116,15 +119,14 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
     async login(b: Record<string, unknown>, ask: Ask) {
       const key = visitorKey(ask.me), email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '', given = typeof b.password === 'string' ? b.password.slice(0, 256) : '';
       byAddress.check(key);
-      const same = (want: string) => { const a = Buffer.from(sha256(given)), w = Buffer.from(sha256(want)); return timingSafeEqual(a, w); };
       if (!email) {
-        if (emergency && emergency.until > Date.now() && same(emergency.code)) { emergency.until = 0; return { token: start(null, 'emergency', true, ask) }; }
-        if (ownerWorks() && same(password)) { byAddress.clear(key); return { token: start(null, 'APP_PASSWORD', false, ask) }; }
+        if (emergency && emergency.until > Date.now() && await samePassword(given, await emergencyHash!) && emergency.until) { emergency.until = 0; return { token: start(null, 'emergency', true, ask) }; }
+        if (ownerWorks() && await samePassword(given, await ownerHash)) { byAddress.clear(key); return { token: start(null, BY_OWNER, false, ask) }; }
       } else {
         const u = byEmail(email);
-        if (await samePassword(given, u?.hash ?? '')) { byAddress.clear(key); return enter(u!, 'password', ask); }
+        if (await samePassword(given, u?.hash ?? '')) { byAddress.clear(key); return enter(u!, BY_PASSWORD, ask); }
       }
-      failed(ask, 'password');
+      failed(ask, BY_PASSWORD);
       throw new UserError(tx('That password is not right.'), 403);
     },
     code(b: Record<string, unknown>, ask: Ask): { token: string } {
@@ -177,7 +179,7 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
       const hash = await hashPassword(passwordOf(b.password));
       if (!db.prepare("UPDATE users SET hash = ?, invite = '' WHERE id = ? AND invite = ?").run(hash, u.id, u.invite).changes) throw new UserError(tx('That link was used already, or is older than 7 days. Ask for a new one.'), 403);
       endOthers(u.id, '');
-      return enter(u, 'password', ask);
+      return enter(u, BY_PASSWORD, ask);
     },
     end: (s: Session) => { db.prepare('DELETE FROM sessions WHERE hash = ?').run(s.id); },
     cookie: (token: string, secure: boolean) => `nt_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${token ? settings.num('SESSION_DAYS') * 86_400 : 0}${secure ? '; Secure' : ''}`,

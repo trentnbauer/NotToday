@@ -100,7 +100,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started 
 
   type Handler = (body: Record<string, unknown>, me: Net | null, s: Session, site: { host: string; id: string }) => unknown;
   // The pages' own calls, all behind sign-in.
-  const pages: Record<string, Handler> = {
+  const pages = new Map<string, Handler>(Object.entries<Handler>({
     'GET /api/state': (_, me, s) => state(me, s),
     'POST /api/block': (b, me) => ({ value: block(db, b.target, b.hours, b.reason, me) }),
     'POST /api/unblock': (b) => { const lifted = unblock(db, b.target); void tellEngines(); return { lifted }; },
@@ -176,7 +176,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started 
       for (const name of settings.save(b)) log(db, name, tx('Setting changed'));
     },
     'POST /api/keys/remove': (b) => { db.prepare('DELETE FROM keys WHERE id = ?').run(count(b.id, Number.MAX_SAFE_INTEGER)); log(db, '', tx('Key removed')); },
-  };
+  }));
 
   // For modules and other apps, each with its own key (wiki: API).
   async function v1(req: IncomingMessage, res: ServerResponse, route: string, me: Net | null): Promise<unknown> {
@@ -256,10 +256,11 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started 
       if (!path.startsWith('/api/')) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Not found')); return; }
       const s = accounts.session(req);
       if (!s) throw new UserError(accounts.configured() ? tx('Sign in first.') : tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 401);
-      if (!Object.hasOwn(pages, route)) throw new UserError(tx('Not found'), 404);
+      const page = pages.get(route);
+      if (!page) throw new UserError(tx('Not found'), 404);
       if (s.mustEnrol && !ENROL.test(route)) throw new UserError(tx('Add a second step to your account first.'), 403);
       const body = req.method === 'POST' ? await readBody(req, path.startsWith('/api/lists/') ? 5_000_000 : undefined) : {};
-      send(200, await actor.run(s.who, () => pages[route](body, me, s, site)));
+      send(200, await actor.run(s.who, () => page(body, me, s, site)));
     } catch (e) {
       if (e instanceof UserError) { send(e.status, { error: tlog(e.message) }); return; }
       console.error(e);
