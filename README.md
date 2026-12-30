@@ -8,7 +8,7 @@ NotTonight shares CrowdSec bans between your servers: when one catches an attack
 
 ```bash
 curl -O https://raw.githubusercontent.com/trentnbauer/NotTonight/main/compose.yaml
-curl -o .env https://raw.githubusercontent.com/trentnbauer/NotTonight/main/.env.example
+curl -o .env https://raw.githubusercontent.com/trentnbauer/NotTonight/main/.env.recommended.example
 docker compose up -d   # after setting APP_PASSWORD and your engines in .env
 ```
 

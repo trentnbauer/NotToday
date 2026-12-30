@@ -10,14 +10,14 @@ It started with one wish: anyone who touches the honeypot should be blocked on e
 
 **Where things stand**
 
-- Parts 1 and 2 (blocking and sharing, lists and alerts) are built in this repository. They were written fresh from this plan, because the prototype's files could not be found.
+- Parts 1 and 2 (blocking and sharing, lists and alerts) are built in this repository. They were written fresh from this plan, because the prototype's files could not be found. So are sign-in, the Cloudflare tunnel, email, backups and the env file export from the template.
 - It works from start to finish with a real CrowdSec engine in a test setup (`docker/crowdsec/test.sh`). It has never run on Trent's servers.
 - Trent approved the design of the Sharing page. The other pages were shown to Trent, without objections.
 
 **Do this next**
 
 1. Finish the repository settings (checklist in [Development](docs/wiki/Development.md)).
-2. Build the shared parts of the template (env file export, backups, email, the Pages demo) and parts 3 to 5. Trent wants the whole app built before testing starts.
+2. Build the shared parts of the template (the Pages demo, and protection for the app itself) and parts 3 to 5. Trent wants the whole app built before testing starts.
 3. Publish the images, then try it on one server in test mode.
 
 ## Decisions Trent has made
@@ -124,7 +124,7 @@ The prototype was written before this repository existed, so it doesn't follow t
 | All text through `tl()` | All text is plain English in the code. |
 | Secrets encrypted with `APP_SECRET_KEY` | Engine logins are only read from `.env` and never stored. Encrypt them if they can be entered on a page. |
 | Shared sign-in | The prototype has one password, `APP_PASSWORD` (12 characters or more). |
-| Env file export, backups, Pages demo | Not started. |
+| Env file export, backups, Pages demo | The first two are built, the demo is not. |
 | Real CrowdSec test in CI | Turn the container test above into `docker/crowdsec/test.sh`. |
 | Nothing mounted from the repository | Publish the Linux module as its own image. |
 

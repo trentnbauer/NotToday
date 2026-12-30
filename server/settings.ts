@@ -32,12 +32,24 @@ export const SETTINGS: Setting[] = [
   s('tunnel-own', 'TUNNEL_TOKEN', tx('Tunnel token'), 'secret'),
   s('tunnel-own', 'ACCESS_TEAM_DOMAIN', tx('Access team domain, such as team.cloudflareaccess.com'), 'text', { ok: /^[a-z0-9-]+\.cloudflareaccess\.com$/i }),
   s('tunnel-own', 'ACCESS_AUD', tx('Access audience tag (AUD)'), 'text', { ok: /^[0-9a-f]{32,128}$/i }),
+  s('mail', 'SMTP_HOST', tx('Mail server'), 'text', { ok: /^[\w.:-]+$/ }),
+  s('mail', 'SMTP_PORT', tx('Port'), 'number', { def: '587', min: 1, max: 65535 }),
+  s('mail', 'SMTP_SECURE', tx('Encrypted from the start (usually port 465)'), 'switch', { def: 'false' }),
+  s('mail', 'SMTP_USER', tx('User name')),
+  s('mail', 'SMTP_PASSWORD', tx('Password'), 'secret'),
+  s('mail', 'SMTP_FROM', tx('From address'), 'text', { ok: /^[^\s@<>,;]+@[^\s@<>,;]+$/ }),
+  s('mail', 'SMTP_FROM_NAME', tx('From name'), 'text', { def: 'NotTonight' }),
+  s('mail', 'ALERT_EMAILS', tx('Who gets an email when something is wrong'), 'list', { ok: /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/ }),
+  s('backup', 'BACKUP_EVERY', tx('Make a backup'), 'choice', { def: 'daily', choices: ['daily', 'weekly', 'off'] }),
+  s('backup', 'BACKUP_KEEP', tx('How many of each kind to keep'), 'number', { def: '14', min: 1, max: 1000 }),
   s('turnstile', 'TURNSTILE_SITE_KEY', tx('Site key')),
   s('turnstile', 'TURNSTILE_SECRET_KEY', tx('Secret key'), 'secret'),
 ];
 /** Only read from the environment: the ways back in, and what is needed before the app can run. They go in the exported file too. */
-export const ENV_ONLY = ['APP_PASSWORD', 'TRUST_PROXY', 'BLOCKING_DISABLE', 'AUTH_DISABLE', 'TURNSTILE_DISABLE', 'TURNSTILE_DELAY_SECONDS', 'TUNNEL_DISABLE', 'APP_IMAGE', 'APP_BIND_ADDRESS', 'APP_PORT', 'NO_NEW_PRIVILEGES', 'TZ'];
+export const ENV_ONLY = ['APP_PASSWORD', 'BASE_URL', 'TRUST_PROXY', 'BLOCKING_DISABLE', 'AUTH_DISABLE', 'TURNSTILE_DISABLE', 'TURNSTILE_DELAY_SECONDS', 'TUNNEL_DISABLE', 'APP_IMAGE', 'APP_BIND_ADDRESS', 'APP_PORT', 'NO_NEW_PRIVILEGES', 'TZ'];
 
+/** BASE_URL as a path without a slash at the end: "/nottonight", or nothing. */
+export const basePath = (v = '') => { const p = (URL.canParse(v) ? new URL(v).pathname : v).trim().replace(/^\/*|\/+$/g, ''); return /^[\w.~-]+(\/[\w.~-]+)*$/.test(p) ? `/${p}` : ''; };
 export const envBool = (v: string | undefined) => /^(true|1|yes|on)$/i.test((v ?? '').trim());
 
 // ---- The key that encrypts what is secret ----
@@ -126,6 +138,8 @@ export function openSettings(db: DatabaseSync, env: Record<string, string | unde
     on: (name: string) => get(name) === 'true',
     list: (name: string) => words(get(name)),
     locked: (name: string) => fixed.has(name),
+    /** What the app has saved, whatever .env says. */
+    saved: (name: string) => saved(byName.get(name)!),
     /** Saves several at once: all of them, or none. A secret that is left out stays as it is. Locked ones are refused. */
     save(values: Record<string, unknown>): string[] {
       const next = Object.entries(values).map(([name, raw]) => {

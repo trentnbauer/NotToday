@@ -4,7 +4,7 @@ You need Docker with the Compose plugin.
 
 ```bash
 curl -O https://raw.githubusercontent.com/trentnbauer/NotTonight/main/compose.yaml
-curl -o .env https://raw.githubusercontent.com/trentnbauer/NotTonight/main/.env.example
+curl -o .env https://raw.githubusercontent.com/trentnbauer/NotTonight/main/.env.recommended.example
 ```
 
 In `.env`, set `APP_PASSWORD` (12 characters or more) and add your CrowdSec engines. Each engine needs a login for NotTonight. Run this where the engine runs, and copy the name and password it prints into `.env`:
@@ -12,6 +12,8 @@ In `.env`, set `APP_PASSWORD` (12 characters or more) and add your CrowdSec engi
 ```bash
 docker compose exec crowdsec cscli machines add nottonight --auto -f -
 ```
+
+There are three files to start from: `.env.minimal.example` has only what is needed, `.env.recommended.example` adds what most people want, and `.env.example` lists everything.
 
 Then start it:
 
@@ -35,7 +37,7 @@ An engine without a password in `.env` uses a login saved at `/run/secrets/lapi-
 
 "Operation not permitted" can come from Docker installed as a snap. Set `NO_NEW_PRIVILEGES=false` in `.env` and start it again.
 
-The container runs as an unprivileged user with a read-only filesystem and no extra Linux capabilities. Your data lives in the `data` volume; NotTonight does not make backups yet. Keep using the same volumes when you update.
+The container runs as an unprivileged user with a read-only filesystem and no extra Linux capabilities. Your data lives in the `data` volume; [backups](Backups) go to the `backups` volume every day. Keep using the same volumes when you update.
 
 ## Updating
 

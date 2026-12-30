@@ -1,25 +1,42 @@
 // The Settings page: general, your account, people, and signing in.
-import { locale, tl, tlog } from '../../lib/i18n.ts';
+import { lang, LANGS, locale, setLang, tl, tlog } from '../../lib/i18n.ts';
 import { canPasskey, newPasskey } from './passkey.ts';
 import { qr } from './qr.ts';
-import { act, api, button, change, dialog, field, h, head, type Kid, live, load, redraw, select, type Setting, span, st, type State, table, toast } from './ui.ts';
+import { act, api, button, change, dialog, field, h, head, here, type Kid, live, load, num, redraw, select, type Setting, span, st, type State, table, toast } from './ui.ts';
 
 export const themePicker = () => { const s = select({ class: 'sm', 'aria-label': tl('Theme'), onchange: () => { window.theme.set(s.value); for (const o of document.querySelectorAll<HTMLSelectElement>('[data-theme-pick]')) o.value = s.value; }, 'data-theme-pick': true }, [['system', tl('System theme')], ['light', tl('Light')], ['dark', tl('Dark')]], window.theme.get()); return s; };
 export function showKey(title: string, text: string, value: string): void {
   dialog(title, [h('p', { class: 'muted' }, text), h('pre', { tabindex: 0 }, value)]);
 }
+/** A part of a page that is asked for when the page opens, because it isn't in the state everything else uses. */
+function later<T>(path: string, show: (data: T, again: () => void) => Kid[]): HTMLElement {
+  const box = h('div', {}, h('p', { class: 'muted' }, tl('Loading')));
+  const again = () => { api<T>(path).then((d) => box.replaceChildren(h('div', {}, show(d, again))), (e: Error) => box.replaceChildren(h('p', { class: 'bad' }, e.message))); };
+  again();
+  return box;
+}
+function saveFile(name: string, data: Blob): void {
+  const a = h('a', { href: URL.createObjectURL(data), download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
+const say = (e: Error) => toast(e.message);
 const when = (at: number) => new Date(at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
 const signOut = async () => { const { next } = await api<{ next?: string }>('/api/logout', {}).catch(() => ({ next: undefined })); if (next) location.href = next; else location.reload(); };
 
 // ---- General ----
 
+type Release = { version: string; date: string; url: string; items: string[] };
+const news = () => api<Release[]>('/api/releases').then((list) => dialog(tl('What’s new'), list.length ? list.map((r) => h('section', { class: 'release' }, h('h3', {}, r.version, ' ', h('span', { class: 'muted small' }, new Date(r.date).toLocaleDateString(locale(), { dateStyle: 'medium' })), r.version === st.version && h('span', { class: 'ok small' }, ' ', tl('Running now'))), h('ul', {}, r.items.map((x) => h('li', {}, x)))))
+  : [h('p', {}, tl('Nothing to show. Either there is no release yet, or GitHub can’t be reached.'))]), say);
+const languagePicker = () => { const s = select({ onchange: () => { setLang(s.value); location.reload(); } }, Object.entries(LANGS), lang()); return s; };
 function general(): Kid[] {
   const add = () => {
     const n = h('input', { required: true, maxlength: 60, autofocus: true, autocomplete: 'off' }), scope = select({}, [['read', tl('See bans')], ['write', tl('See bans, block and unblock')]], 'read');
     dialog(tl('Add a key'), [field(tl('Name'), n), field(tl('What it can do'), scope)], { text: tl('Add'), cls: 'primary', ok: async () => { const { key } = await change<{ key: string }>('/api/keys/add', { name: n.value, scope: scope.value }); showKey(tl('Key for {name}', { name: n.value.trim() }), tl('Copy it now, it is shown only once.'), key); } });
   };
   const remove = (k: State['keys'][number]) => dialog(tl('Remove the key {name}?', { name: k.name }), [h('p', {}, tl('Whatever uses it stops working. This can’t be undone.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/keys/remove', { id: k.id }) });
-  return [h('label', {}, tl('Theme'), ' ', themePicker()),
+  return [h('div', { class: 'row' }, h('label', {}, tl('Theme'), ' ', themePicker()), h('label', {}, tl('Language'), ' ', languagePicker()), button(tl('What’s new'), news)),
     h('h2', {}, tl('Keys for other apps')), h('div', { class: 'bar' }, button(tl('Add a key'), add)),
     live(() => [table([tl('Name'), tl('What it can do'), ''], st.keys.map((k) => h('tr', {}, h('td', {}, k.name), h('td', {}, k.scope === 'write' ? tl('See bans, block and unblock') : tl('See bans')), h('td', { class: 'act' }, h('div', {}, button(tl('Remove'), () => remove(k), 'sm', `k${k.id}`))))), tl('No keys yet.'))])];
 }
@@ -52,7 +69,7 @@ const addPasskey = () => {
   dialog(tl('Add a passkey'), [h('p', { class: 'muted' }, tl('It signs you in with a fingerprint, face or PIN, and counts as both steps.')), field(tl('Name'), name)], { text: tl('Continue'), cls: 'primary', ok: async () => { await change('/api/me/passkeys/add', { ...await newPasskey(), name: name.value }); toast(tl('Passkey added.')); if (!document.querySelector('.app')) location.reload(); } });
 };
 const factors = (): Kid[] => {
-  const a = st.account, say = (e: Error) => toast(e.message);
+  const a = st.account;
   return [h('h2', {}, tl('Second step')), h('p', { class: 'muted' }, tl('Something only you have, asked for after your password.')),
     h('div', { class: 'card rows' },
       h('div', {}, h('div', {}, tl('Authenticator app'), h('div', { class: 'muted small' }, a.totp ? tl('On. Recovery codes left: {n}', { n: a.codes }) : tl('Off'))), a.totp ? button(tl('Turn off'), () => dialog(tl('Turn off the authenticator app?'), [h('p', {}, tl('Your recovery codes stop working too.'))], { text: tl('Turn off'), cls: 'danger', ok: () => change('/api/me/totp/off', {}) }), 'sm', 'totp') : button(tl('Add'), () => addTotp().catch(say), 'sm', 'totp')),
@@ -84,26 +101,28 @@ export const ownPage = (): Kid[] => [h('h1', {}, tl('Add a second step')), h('p'
 // ---- People ----
 
 type Person = State['people'][number];
-const link = (r: { email: string; invite: string }) => showKey(tl('Sign-in link for {email}', { email: r.email }), tl('Send them this link. It lets them choose a password, works once and for 7 days, and is shown only now. They don’t need it if they sign in with a provider that knows this email.'), `${location.origin}/#invite=${r.invite}`);
+type Invite = { email: string; invite: string; emailed?: boolean; problem?: string };
+const link = (r: Invite) => showKey(tl('Sign-in link for {email}', { email: r.email }), [r.emailed ? tl('It was emailed to them.') : r.problem ? tl('It could not be emailed: {details}', { details: r.problem }) : '', tl('Send them this link. It lets them choose a password, works once and for 7 days, and is shown only now. They don’t need it if they sign in with a provider that knows this email.')].filter(Boolean).join(' '), `${here()}/#invite=${r.invite}`);
 function people(): Kid[] {
   const edit = (p?: Person) => {
     const email = h('input', { type: 'email', required: true, autofocus: true, autocomplete: 'off', value: p?.email }), name = h('input', { maxlength: 60, autocomplete: 'off', value: p?.name });
-    dialog(p ? tl('Change {name}', { name: p.name || p.email }) : tl('Add someone'), [!p && h('p', { class: 'muted' }, tl('Everyone here can see and change everything, so only add people you trust with that.')), field(tl('Email'), email), field(tl('Name (optional)'), name)], { text: p ? tl('Save') : tl('Add'), cls: 'primary', ok: async () => { const r = await change<{ email: string; invite: string }>(p ? '/api/people/change' : '/api/people/add', { id: p?.id, email: email.value, name: name.value }); if (!p) link(r); } });
+    dialog(p ? tl('Change {name}', { name: p.name || p.email }) : tl('Add someone'), [!p && h('p', { class: 'muted' }, tl('Everyone here can see and change everything, so only add people you trust with that.')), field(tl('Email'), email), field(tl('Name (optional)'), name)], { text: p ? tl('Save') : tl('Add'), cls: 'primary', ok: async () => { const r = await change<Invite>(p ? '/api/people/change' : '/api/people/add', { id: p?.id, email: email.value, name: name.value }); if (!p) link(r); } });
   };
   const sure = (title: string, text: string, ok: string, path: string, p: Person) => dialog(title, [h('p', {}, text)], { text: ok, cls: 'danger', ok: () => change(path, { id: p.id }) });
   return [h('div', { class: 'bar' }, button(tl('Add someone'), () => edit(), 'primary')), live(() => [table([tl('Who'), tl('Signs in with'), tl('Last seen'), ''], st.people.map((p) => h('tr', {},
     h('td', {}, p.name || p.email, !!p.name && h('div', { class: 'muted small' }, p.email)),
     h('td', { 'data-l': tl('Signs in with') }, p.invited ? tl('Invited') : p.password ? tl('Password') : tl('Provider or passkey'), p.second ? h('div', { class: 'ok small' }, tl('Second step on')) : null),
     h('td', { 'data-l': tl('Last seen') }, p.seen ? tl('{time} ago', { time: span(st.now - p.seen) }) : tl('Never')),
-    h('td', { class: 'act' }, h('div', {}, button(tl('Change'), () => edit(p), 'sm', `pc${p.id}`), button(tl('New link'), () => change<{ email: string; invite: string }>('/api/people/invite', { id: p.id }).then(link, (e: Error) => toast(e.message)), 'sm', `pi${p.id}`),
+    h('td', { class: 'act' }, h('div', {}, button(tl('Change'), () => edit(p), 'sm', `pc${p.id}`), button(tl('New link'), () => change<Invite>('/api/people/invite', { id: p.id }).then(link, (e: Error) => toast(e.message)), 'sm', `pi${p.id}`),
       p.second && button(tl('Reset second step'), () => sure(tl('Reset the second step of {name}?', { name: p.name || p.email }), tl('Their authenticator app and passkeys stop working and they are signed out. Make sure it is really them who asked.'), tl('Reset'), '/api/people/reset', p), 'sm', `ps${p.id}`),
       p.id !== st.account.id && button(tl('Remove'), () => sure(tl('Remove {name}?', { name: p.name || p.email }), tl('They are signed out and can’t come back unless you add them again.'), tl('Remove'), '/api/people/remove', p), 'sm', `px${p.id}`))))), tl('Nobody yet. Add yourself first.'))])];
 }
 
 // ---- Settings that also exist as environment variables ----
 
-const CHOICES: Record<string, string> = { optional: tl('Optional, each person decides'), required: tl('Required for everyone'), google: 'Google', microsoft: 'Microsoft Entra', github: 'GitHub', oidc: tl('Another OpenID Connect server'), '': tl('None') };
+const CHOICES: Record<string, string> = { optional: tl('Optional, each person decides'), required: tl('Required for everyone'), daily: tl('Every day'), weekly: tl('Every week'), off: tl('Never'), google: 'Google', microsoft: 'Microsoft Entra', github: 'GitHub', oidc: tl('Another OpenID Connect server'), '': tl('None') };
 const HINTS: Record<string, () => string> = {
+  ALERT_EMAILS: () => tl('For example when an engine or server stops answering, or an attack starts.'),
   ACCESS_EMAILS: () => tl('Email addresses, or a whole domain such as @example.com. They get an account the first time they sign in with a provider.'),
 };
 type Input = { x: Setting; el: HTMLElement; get: () => string | boolean | undefined };
@@ -125,7 +144,7 @@ export function settingsCard(title: string, text: Kid | Kid[], xs: Setting[], ..
   const inputs = xs.map(input), err = h('p', { class: 'err', role: 'alert' }), secrets = xs.filter((x) => x.kind === 'secret' && x.set && !x.locked);
   return h('form', { class: 'card form', onsubmit: async (e: Event) => { e.preventDefault(); err.textContent = ''; try { await send(inputs); toast(tl('Saved')); again(); } catch (x) { err.textContent = (x as Error).message; } } },
     h('strong', {}, title), text && h('p', { class: 'muted small' }, text), inputs.map(setting), err, h('div', { class: 'row' }, xs.some((x) => !x.locked) && h('button', { type: 'submit', class: 'primary' }, tl('Save')), more,
-      secrets.length > 0 && button(tl('Remove the saved key'), () => dialog(tl('Remove the saved key?'), [h('p', {}, tl('What needs it stops working. This can’t be undone.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/settings', Object.fromEntries(secrets.map((x) => [x.name, '']))).then(again) }))));
+      secrets.length > 0 && button(tl('Remove what is saved'), () => dialog(tl('Remove the saved key or password?'), [h('p', {}, tl('What needs it stops working. This can’t be undone.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/settings', Object.fromEntries(secrets.map((x) => [x.name, '']))).then(again) }))));
 }
 const again = () => dispatchEvent(new HashChangeEvent('hashchange')); // builds the page again, with the new values in its fields
 
@@ -136,7 +155,7 @@ function signingIn(): Kid[] {
     if (isNew) type.value = 'google';
     type.querySelector('option[value=""]')?.remove();
     const set = () => { issuer.hidden = !['oidc', 'microsoft'].includes(type.value); }; set(); type.addEventListener('change', set);
-    dialog(isNew ? tl('Add a provider') : tl('Change the provider'), [h('p', { class: 'muted small' }, tl('Register NotTonight with the provider first, with this redirect address:')), h('pre', { tabindex: 0 }, `${location.origin}/auth/callback`), ...rows], { text: tl('Save'), cls: 'primary', ok: () => send(inputs).then(again) });
+    dialog(isNew ? tl('Add a provider') : tl('Change the provider'), [h('p', { class: 'muted small' }, tl('Register NotTonight with the provider first, with this redirect address:')), h('pre', { tabindex: 0 }, `${here()}/auth/callback`), ...rows], { text: tl('Save'), cls: 'primary', ok: () => send(inputs).then(again) });
   };
   const used = all.filter((p) => of(p, 'TYPE').value), free = all.find((p) => !of(p, 'TYPE').value && !of(p, 'TYPE').locked);
   return [settingsCard(tl('Rules'), null, group('signin')),
@@ -162,10 +181,56 @@ function tunnel(): Kid[] {
     h('h2', {}, tl('Or a tunnel you made yourself')), settingsCard(tl('Tunnel from the Cloudflare dashboard'), tl('With a tunnel token here, NotTonight only runs the tunnel. Send its address to http://127.0.0.1:3000 at Cloudflare. If Cloudflare Access is in front, fill in its team domain and audience tag, so NotTonight checks it too.'), group('tunnel-own'))];
 }
 
+// ---- Email ----
+
+function email(): Kid[] {
+  const test = () => {
+    const to = h('input', { type: 'email', required: true, autofocus: true, value: st.account.email });
+    dialog(tl('Send a test'), [h('p', { class: 'muted' }, tl('It uses the saved settings, so save first.')), field(tl('Email'), to)], { text: tl('Send'), cls: 'primary', ok: () => api('/api/mail/test', { to: to.value }).then(() => toast(tl('Sent. Check that it arrived.'))) });
+  };
+  return [settingsCard(tl('Mail server'), tl('For sign-in links and warnings. A password is only sent over an encrypted connection.'), group('mail'), button(tl('Send a test'), test))];
+}
+
+// ---- Backups ----
+
+type Backup = { name: string; size: number; at: number; kind: string };
+const KIND: Record<string, () => string> = { daily: () => tl('On schedule'), manual: () => tl('By hand'), 'before-restore': () => tl('Before a restore') };
+const size = (n: number) => (n < 1e6 ? tl('{n} kB', { n: num(Math.ceil(n / 1000)) }) : tl('{n} MB', { n: num(Math.round(n / 1e5) / 10) }));
+function backups(): Kid[] {
+  const get = async (b: Backup) => {
+    const r = await fetch(`./api/backups/file?name=${encodeURIComponent(b.name)}`);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? tl('Something went wrong. The container’s log says what.'));
+    saveFile(b.name, await r.blob());
+  };
+  return [h('p', { class: 'muted' }, tl('A backup holds everything except keys, passwords and who is signed in, so nobody can get in with one. It does hold email and network addresses: keep it private.')), h('br'),
+    later<{ problem: string; backups: Backup[] }>('/api/backups', (d, again) => [
+      !!d.problem && h('div', { class: 'card notice bad' }, h('strong', {}, tl('The last backup failed: {details}', { details: tlog(d.problem) }))),
+      h('div', { class: 'bar' }, button(tl('Back up now'), () => api('/api/backups/make', {}).then(() => { toast(tl('Backup made.')); again(); }, say), 'primary')),
+      table([tl('When'), tl('Why'), tl('Size'), ''], d.backups.map((b) => h('tr', {}, h('td', {}, when(b.at)), h('td', { 'data-l': tl('Why') }, KIND[b.kind]()), h('td', { 'data-l': tl('Size') }, size(b.size)), h('td', { class: 'act' }, h('div', {},
+        button(tl('Download'), () => get(b).catch(say), 'sm'),
+        button(tl('Restore'), () => dialog(tl('Go back to {date}?', { date: when(b.at) }), [h('p', {}, tl('Everything changed since then is replaced. Saved keys and the passwords of people who are still here stay. Everyone is signed out. A backup of how it is now is made first.'))], { text: tl('Restore'), cls: 'danger', ok: () => api('/api/backups/restore', { name: b.name }).then(() => location.reload()) }), 'sm'),
+        button(tl('Remove'), () => dialog(tl('Remove this backup?'), [h('p', {}, tl('This can’t be undone.'))], { text: tl('Remove'), cls: 'danger', ok: () => api('/api/backups/remove', { name: b.name }).then(again) }), 'sm'))))), tl('No backups yet.'))]),
+    h('h2', {}, tl('Schedule')), settingsCard(tl('When and how many'), null, group('backup'))];
+}
+
+// ---- Env file ----
+
+type EnvRow = { name: string; value: string; secret: boolean; status: 'same' | 'differs' | 'app' | 'env' };
+const STATUS: Record<EnvRow['status'], () => string> = { same: () => tl('Same in .env and the app'), differs: () => tl('Different in the app, .env wins'), app: () => tl('Saved in the app only'), env: () => tl('In .env only') };
+function envFile(): Kid[] {
+  return [h('p', { class: 'muted' }, tl('Everything NotTonight runs with now, as a .env file. Use it to move to another server, or to keep the settings with your compose file.')), h('br'),
+    later<{ allowed: boolean; on: boolean; rows: EnvRow[] }>('/api/env', (d, again) => [
+      h('div', { class: 'card ticks' }, h('strong', {}, tl('Download with every secret in it')), h('p', { class: 'muted small' }, !d.allowed ? tl('Locked by ALLOW_ENV_EXPORT in .env.') : tl('Off until you allow it, and off again after one download. You need to have signed in within the last 5 minutes. APP_SECRET_KEY is not in the file.')),
+        d.allowed && h('div', { class: 'row' }, d.on ? [button(tl('Download nottonight.env'), () => api<{ text: string }>('/api/env/file', {}).then((r) => { saveFile('nottonight.env', new Blob([r.text], { type: 'text/plain' })); again(); }, say), 'primary'), button(tl('Switch off'), () => api('/api/env/allow', { on: false }).then(again, say))]
+          : button(tl('Allow one download'), () => api('/api/env/allow', { on: true }).then(again, say)))), h('br'),
+      table([tl('Variable'), tl('Value'), tl('Where it is set')], d.rows.map((r) => h('tr', {}, h('td', { class: 'mono' }, r.name), h('td', { class: r.secret ? 'muted' : 'mono', 'data-l': tl('Value') }, r.secret ? tl('Set, not shown') : r.value || tl('Empty')), h('td', { class: r.status === 'differs' ? 'bad' : '', 'data-l': tl('Where it is set') }, STATUS[r.status]()))), tl('Nothing is set yet.'))])];
+}
+
 // ---- The page and its tabs ----
 
-const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel } };
+const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel }, email: { name: () => tl('Email'), page: email }, backups: { name: () => tl('Backups'), page: backups }, env: { name: () => tl('Env file'), page: envFile } };
 export function settingsPage(): Kid[] {
   const hash = location.hash.split('/')[1] ?? '', id = hash in TABS ? hash : 'general';
+  requestAnimationFrame(() => document.querySelector('.tabs [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })); // on a phone the tabs scroll
   return [head(tl('Settings'), tl('Version {version}', { version: st.version })), h('div', { class: 'tabs', role: 'navigation', 'aria-label': tl('Settings') }, Object.entries(TABS).map(([k, t]) => h('a', { href: `#settings/${k}`, 'aria-current': k === id && 'page' }, t.name()))), ...TABS[id].page()];
 }

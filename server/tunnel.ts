@@ -7,7 +7,7 @@ import { type Net, parseNet } from '../lib/net.ts';
 import { log } from './bans.ts';
 import { cloudflare, type Made, PUBLIC_PATHS, setUp } from './cloudflare.ts';
 import { tokenChecker } from './jwt.ts';
-import { envBool, type Settings } from './settings.ts';
+import { basePath, envBool, type Settings } from './settings.ts';
 
 /** Runs cloudflared, and starts it again when it stops: after 5 seconds, then longer each time, up to 5 minutes. */
 export function runner(bin = process.env.CLOUDFLARED || 'cloudflared', first = 5000) {
@@ -78,7 +78,7 @@ export function createTunnel(db: DatabaseSync, settings: Settings, { doFetch = f
   };
 
   let problem = '', done = '', retry = 0, queue: Promise<void> = Promise.resolve(), busy = 0;
-  const wanted = () => ({ account: get('CLOUDFLARE_ACCOUNT_ID'), name: get('TUNNEL_NAME'), host: get('APP_HOSTNAME').toLowerCase(), service, access: on('TUNNEL_ACCESS'), allow: on('TUNNEL_ACCESS') ? allow() : [] });
+  const wanted = () => ({ account: get('CLOUDFLARE_ACCOUNT_ID'), name: get('TUNNEL_NAME'), host: get('APP_HOSTNAME').toLowerCase(), service, base: basePath(settings.env.BASE_URL), access: on('TUNNEL_ACCESS'), allow: on('TUNNEL_ACCESS') ? allow() : [] });
   async function once(force: boolean): Promise<void> {
     if (!enabled()) { run.stop(); problem = ''; done = ''; return; }
     if (!managed()) { problem = ''; run.start(get('TUNNEL_TOKEN')); return; }

@@ -41,7 +41,7 @@ All of these, not a subset:
 - **README screenshots** show the home page and the screens people use most often, never rare ones such as onboarding, sign-in or setup. Take them from the Pages demo, keep them in `docs/screenshots/`, and retake any that a UI change makes out of date.
 - A new or changed environment variable is added to all of these in the same pull request:
   - the wiki's *Environment variables* page;
-  - `.env.example`;
+  - `.env.example`, and the shorter two when most people need it;
   - the compose files;
   - the env file export.
 

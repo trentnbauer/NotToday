@@ -1,7 +1,7 @@
 import { lang, locale, tl, tlog } from '../../lib/i18n.ts';
 import { ownPage, settingsPage, showKey, themePicker } from './settings.ts';
 import { signIn } from './signin.ts';
-import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, hook, type Kid, type List, live, load, MIN, num, type Preview, redraw, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
+import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, live, load, MIN, num, type Preview, redraw, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
 
 /** The safety stop: a list that grew too fast waits here until someone looks at it. */
 const waiting = () => [st.blockingOff && h('div', { class: 'card notice' }, h('strong', {}, tl('Blocking is switched off by BLOCKING_DISABLE in .env. Every server is in test mode.'))), ...st.servers.filter((s) => s.held).map((s) => h('div', { class: 'card notice', role: 'status' },
@@ -135,7 +135,7 @@ function serversPage(): Kid[] {
     dialog(tl('Add a server'), [h('p', { class: 'muted' }, tl('It starts in test mode with nothing shared to it, so it blocks nobody yet.')), field(tl('Name'), n)], {
       text: tl('Add'), cls: 'primary', ok: async () => {
         const { key } = await change<{ key: string }>('/api/servers/add', { name: n.value });
-        showKey(tl('Connect {server}', { server: n.value.trim() }), tl('Put these lines in the .env file next to the blocker’s compose file on that server. The key is shown only once.'), `NOTTONIGHT_URL=${location.origin}\nNOTTONIGHT_KEY=${key}`);
+        showKey(tl('Connect {server}', { server: n.value.trim() }), tl('Put these lines in the .env file next to the blocker’s compose file on that server. The key is shown only once.'), `NOTTONIGHT_URL=${here()}\nNOTTONIGHT_KEY=${key}`);
       },
     });
   };
@@ -185,7 +185,7 @@ function show(): void {
   scrollTo(0, 0);
   drawLines();
 }
-async function start(): Promise<void> { await load(); signedIn = true; show(); }
+async function start(): Promise<void> { await load(); signedIn = true; show(); if (st.account.id) api('/api/me/lang', {}).catch(() => {}); }
 const leave = (message?: string): void => { signedIn = false; clearLives(); void signIn(start, message); };
 hook(drawLines, leave);
 

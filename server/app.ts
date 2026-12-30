@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { stripTypeScriptTypes } from 'node:module';
 import type { DatabaseSync } from 'node:sqlite';
-import { inLang, langContext, localeFor, resolveLang, tl, tlog, tx } from '../lib/i18n.ts';
+import { inLang, lang, langContext, langOf, locale, localeFor, resolveLang, tl, tlog, tx } from '../lib/i18n.ts';
 import { formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
 import { type Accounts, createAccounts, type Session } from './accounts.ts';
 import { newKey, sha256, visitor } from './auth.ts';
@@ -11,7 +11,11 @@ import { activeBans, actor, block, BY_HAND, listFor, log, type Server, unblock, 
 import { openAlerts, pace } from './alerts.ts';
 import { type Engine, poll } from './engines.ts';
 import { createOidc } from './oidc.ts';
-import { envBool, type Settings } from './settings.ts';
+import { type Backups, createBackups } from './backups.ts';
+import { createEnvFile } from './envfile.ts';
+import { createMail } from './mail.ts';
+import { createReleases } from './releases.ts';
+import { basePath, envBool, type Settings } from './settings.ts';
 import { createTunnel, type Tunnel } from './tunnel.ts';
 import { createTurnstile } from './turnstile.ts';
 import { allLists, preview, PRESETS, refreshLists, saveList, sourceOf } from './lists.ts';
@@ -61,8 +65,9 @@ const count = (v: unknown, max: number): number => {
 };
 const today = () => new Date().toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
 
-export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel }) {
+export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups') }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups }) {
   const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
+  const base = basePath(env.BASE_URL), mail = createMail(settings), envFile = createEnvFile(settings), releases = createReleases(doFetch);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
   const servers = () => db.prepare('SELECT * FROM servers ORDER BY name').all() as Server[];
   const mode = (s: Server) => (blockingOff ? 'test' : s.mode); // BLOCKING_DISABLE, the way back in
@@ -99,7 +104,19 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     history: db.prepare('SELECT at, target, text, who FROM history ORDER BY id DESC LIMIT 200').all(),
   });
 
-  type Handler = (body: Record<string, unknown>, me: Net | null, s: Session, site: { host: string; id: string }) => unknown;
+  /** Emails someone their sign-in link when email works. It is shown either way, so a lost email doesn't matter. */
+  const invited = async (out: { email: string; invite: string }, site: Site) => {
+    if (!mail.ready()) return out;
+    const u = accounts.byEmail(out.email)!, link = `${site.url}/#invite=${out.invite}`;
+    const [l, l2] = u.lang ? langOf(u) : [lang(), locale()];
+    try {
+      await inLang(l, l2, () => mail.send(u.email, tl('Your NotTonight account'), tl('Someone gave you access to NotTonight. Open this link to choose a password. It works once, for 7 days:\n\n{link}\n\nIf you didn’t expect this, you can ignore it.', { link })));
+      return { ...out, emailed: true };
+    } catch (e) { return { ...out, problem: tlog((e as Error).message) }; }
+  };
+
+  type Site = { host: string; id: string; url: string };
+  type Handler = (body: Record<string, unknown>, me: Net | null, s: Session, site: Site) => unknown;
   // The pages' own calls, all behind sign-in.
   const pages = Object.entries<Handler>({
     'GET /api/state': (_, me, s) => state(me, s),
@@ -158,9 +175,9 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       log(db, n, tx('Key added'));
       return { key };
     },
-    'POST /api/people/add': (b, _, s) => { const out = accounts.add(s, b); void tunnel.sync(); return out; },
+    'POST /api/people/add': (b, _, s, site) => { const out = accounts.add(s, b); void tunnel.sync(); return invited(out, site); },
     'POST /api/people/change': (b, _, s) => { accounts.rename(accounts.person(s, b.id), b); void tunnel.sync(); },
-    'POST /api/people/invite': (b, _, s) => accounts.invite(accounts.person(s, b.id)),
+    'POST /api/people/invite': (b, _, s, site) => invited(accounts.invite(accounts.person(s, b.id)), site),
     'POST /api/people/reset': (b, _, s) => accounts.reset(accounts.person(s, b.id)),
     'POST /api/people/remove': (b, _, s) => { accounts.remove(s, accounts.person(s, b.id)); void tunnel.sync(); },
     'POST /api/me/password': (b, _, s) => accounts.password(s, b),
@@ -177,6 +194,21 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       for (const name of settings.save(b)) log(db, name, tx('Setting changed'));
       void tunnel.sync();
     },
+    'POST /api/me/lang': (_b, _, s) => accounts.speaks(s, lang(), locale()),
+    'POST /api/mail/test': async (b, _, s) => {
+      const to = String(b.to ?? '');
+      if (!/^[^\s@<>,;]+@[^\s@<>,;]+$/.test(to)) throw new UserError(tx('That is not an email address.'));
+      accounts.fresh(s);
+      await mail.send(to, tl('NotTonight can send email'), tl('This is the test you asked for. Everything works.'));
+    },
+    'GET /api/releases': () => releases(),
+    'GET /api/backups': () => backups.view(),
+    'POST /api/backups/make': async () => ({ name: await backups.make('manual') }),
+    'POST /api/backups/remove': (b, _, s) => { accounts.fresh(s); backups.remove(b.name); },
+    'POST /api/backups/restore': async (b, _, s) => { accounts.fresh(s); await backups.restore(b.name, s.who); void tunnel.sync(); },
+    'GET /api/env': () => envFile.view(),
+    'POST /api/env/allow': (b, _, s) => { accounts.fresh(s, 5); envFile.allow(b.on === true); log(db, '', b.on === true ? tx('Downloading the env file allowed') : tx('Downloading the env file switched off')); },
+    'POST /api/env/file': (_b, _, s) => { accounts.fresh(s, 5); const text = envFile.file(version); log(db, '', tx('Env file downloaded, secrets included')); return { text }; },
     'POST /api/tunnel/sync': () => { void tunnel.sync(); },
     'POST /api/keys/remove': (b) => { db.prepare('DELETE FROM keys WHERE id = ?').run(count(b.id, Number.MAX_SAFE_INTEGER)); log(db, '', tx('Key removed')); },
   });
@@ -213,8 +245,10 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
   const ENROL = /^(GET \/api\/state|POST \/api\/me\/(totp\/(start|confirm)|passkeys\/(start|add)))$/;
 
   async function answer(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = req.url ?? '/', path = url.split('?')[0], route = `${req.method === 'HEAD' ? 'GET' : req.method} ${path}`;
-    if (path === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }).end('ok'); return; }
+    if (req.url === '/healthz') { res.writeHead(200, { 'content-type': 'text/plain' }).end('ok'); return; } // also with a BASE_URL
+    const full = req.url ?? '/';
+    if (base && !full.startsWith(`${base}/`)) { if (full.split('?')[0] === base) res.writeHead(308, { location: `${base}/` }).end(); else res.writeHead(404, { 'content-type': 'text/plain' }).end(tl('Not found')); return; }
+    const url = full.slice(base.length), path = url.split('?')[0], route = `${req.method === 'HEAD' ? 'GET' : req.method} ${path}`;
     const cf = turnstile.siteKey() ? ' https://challenges.cloudflare.com' : '';
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
@@ -229,7 +263,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       if (far && tunnel.access() && !access && !tunnel.isPublic(path)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Cloudflare Access didn’t vouch for this visit.')); return; }
       if (f) { res.writeHead(200, { 'content-type': f.type }).end(f.body); return; }
       if (path.startsWith('/api/v1/')) { send(200, await v1(req, res, route, me)); return; }
-      const host = String((trustProxy && req.headers['x-forwarded-host']) || req.headers.host || 'localhost').split(',')[0].trim(), site = { host, id: host.replace(/:\d+$/, '') };
+      const host = String((trustProxy && req.headers['x-forwarded-host']) || req.headers.host || 'localhost').split(',')[0].trim(), site = { host, id: host.replace(/:\d+$/, ''), url: `${secure ? 'https' : 'http'}://${host}${base}` };
       const ask = { me, agent: req.headers['user-agent'] ?? '', site }, ip = me ? formatNet(me) : '';
       const enter = (got: ReturnType<Accounts['enter']>) => { if ('token' in got) res.setHeader('set-cookie', accounts.cookie(got.token, secure)); return 'token' in got ? {} : got; };
       switch (route) {
@@ -250,11 +284,11 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
         case 'POST /api/login/invite': send(200, enter(await accounts.invited(await readBody(req), ask))); return;
         case 'POST /api/logout': { const s = accounts.session(req); if (s) accounts.end(s); res.setHeader('set-cookie', accounts.cookie('', secure)); send(200, access ? { next: '/cdn-cgi/access/logout' } : {}); return; }
         case 'GET /auth/start': case 'GET /auth/callback': {
-          const query = new URL(url, 'http://x').searchParams, back = (to: string) => { res.writeHead(303, { location: to }).end(); };
+          const query = new URL(url, 'http://x').searchParams, back = (to: string) => { res.writeHead(303, { location: base + to }).end(); };
           // The state cookie has to come back from the provider's site, so it can't be Strict.
-          const cookie = (v: string) => `nt_state=${v}; Path=/auth/; HttpOnly; SameSite=Lax; Max-Age=${v ? 600 : 0}${secure ? '; Secure' : ''}`;
+          const cookie = (v: string) => `nt_state=${v}; Path=${base}/auth/; HttpOnly; SameSite=Lax; Max-Age=${v ? 600 : 0}${secure ? '; Secure' : ''}`;
           try {
-            if (route === 'GET /auth/start') { const go = await oidc.start(Number(query.get('p')), `${secure ? 'https' : 'http'}://${host}`); res.setHeader('set-cookie', cookie(go.state)); back(go.url); return; }
+            if (route === 'GET /auth/start') { const go = await oidc.start(Number(query.get('p')), site.url); res.setHeader('set-cookie', cookie(go.state)); res.writeHead(303, { location: go.url }).end(); return; }
             const got = accounts.vouched(await oidc.finish(query, /(?:^|; )nt_state=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''), ask);
             res.setHeader('set-cookie', [cookie(''), ...('token' in got ? [accounts.cookie(got.token, secure)] : [])]);
             back('token' in got ? '/' : `/#second=${got.ticket}.${Number(got.code)}${Number(got.passkey)}`);
@@ -265,6 +299,12 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       if (!path.startsWith('/api/')) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Not found')); return; }
       const s = accounts.session(req);
       if (!s) throw new UserError(accounts.configured() ? tx('Sign in first.') : tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 401);
+      if (route === 'GET /api/backups/file' && !s.mustEnrol) {
+        accounts.fresh(s);
+        const name = new URL(url, 'http://x').searchParams.get('name'), { size, stream } = backups.open(name);
+        stream.on('error', () => res.destroy()).pipe(res.writeHead(200, { 'content-type': 'application/gzip', 'content-length': size, 'content-disposition': `attachment; filename="${name}"` }));
+        return;
+      }
       const page = pages.find(([r]) => r === route)?.[1]; // only ever one of the functions above
       if (!page) throw new UserError(tx('Not found'), 404);
       if (s.mustEnrol && !ENROL.test(route)) throw new UserError(tx('Add a second step to your account first.'), 403);
@@ -278,7 +318,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
   }
 
   return (req: IncomingMessage, res: ServerResponse): void => {
-    const langs = acceptLangs(req.headers['accept-language']), l = resolveLang(undefined, langs);
+    // The web app sends the language someone picked, else it is their browser's.
+    const langs = acceptLangs(req.headers['accept-language']), l = resolveLang(String(req.headers['x-lang'] ?? ''), langs);
     inLang(l, localeFor(l, langs), () => { answer(req, res).catch((e) => { console.error(e); res.destroy(); }); });
   };
 }

@@ -47,7 +47,7 @@ export type Made = { tunnel?: string; host?: string; aud?: string; team?: string
 type AccessApp = { id: string; name: string; domain?: string; aud: string };
 
 /** Makes or updates the tunnel, the login in front of it, its route and its DNS record, in that order: the address only works once the login is there. */
-export async function setUp(api: Api, want: { account: string; name: string; host: string; service: string; access: boolean; allow: string[] }, made: Made, note: (made: Made) => void): Promise<string> {
+export async function setUp(api: Api, want: { account: string; name: string; host: string; service: string; access: boolean; allow: string[]; base?: string }, made: Made, note: (made: Made) => void): Promise<string> {
   const a = `/accounts/${encodeURIComponent(want.account)}`, { host } = want;
   if (want.access && !want.allow.length) throw new UserError(tx('Nobody could get past Cloudflare Access yet. Add an account under People first.'), 409); // an empty list is never sent
   const zone = await zoneFor(api, host), dns = `/zones/${zone.id}/dns_records`;
@@ -79,7 +79,7 @@ export async function setUp(api: Api, want: { account: string; name: string; hos
   if (want.access) {
     const include = want.allow.map((x) => (x.startsWith('@') ? { email_domain: { domain: x.slice(1) } } : { email: { email: x } }));
     const main = await app(NAME, host, { decision: 'allow', include });
-    for (const path of PUBLIC_PATHS) await app(`${NAME} ${path}`, `${host}${path}`, { decision: 'bypass', include: [{ everyone: {} }] });
+    for (const path of PUBLIC_PATHS) await app(`${NAME} ${path}`, `${host}${want.base ?? ''}${path}`, { decision: 'bypass', include: [{ everyone: {} }] });
     const team = (await api<{ auth_domain?: string }>('GET', `${a}/access/organizations`)).auth_domain ?? '';
     if (!main.aud || !team) throw new UserError(tx('Cloudflare Access (Zero Trust) is not set up on this account yet. Open it once in the Cloudflare dashboard and choose a team name.'), 409);
     note(made = { ...made, aud: main.aud, team });

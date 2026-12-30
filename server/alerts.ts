@@ -30,8 +30,8 @@ export function problems(db: DatabaseSync, engines: Engine[], started: number, n
 }
 
 /** Compares what is wrong now with a minute ago. Gives back the alerts that are new. */
-export function checkAlerts(db: DatabaseSync, engines: Engine[], started: number, now = Date.now()): Alert[] {
-  const current = problems(db, engines, started, now), keys = new Set(current.map(([k]) => k)), fresh: Alert[] = [];
+export function checkAlerts(db: DatabaseSync, engines: Engine[], started: number, now = Date.now(), more: [string, string][] = []): Alert[] {
+  const current = [...problems(db, engines, started, now), ...more], keys = new Set(current.map(([k]) => k)), fresh: Alert[] = [];
   for (const a of openAlerts(db)) if (!keys.has(a.key)) { db.prepare('DELETE FROM alerts WHERE key = ?').run(a.key); log(db, '', tx('Over: {alert}', { alert: a.text })); }
   for (const [key, text] of current) {
     if (db.prepare('UPDATE alerts SET text = ? WHERE key = ?').run(text, key).changes) continue;
