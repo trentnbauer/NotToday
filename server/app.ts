@@ -266,7 +266,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       const s = accounts.session(req);
       if (!s) throw new UserError(accounts.configured() ? tx('Sign in first.') : tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 401);
       const page = pages.get(route);
-      if (!page) throw new UserError(tx('Not found'), 404);
+      if (typeof page !== 'function') throw new UserError(tx('Not found'), 404);
       if (s.mustEnrol && !ENROL.test(route)) throw new UserError(tx('Add a second step to your account first.'), 403);
       const body = req.method === 'POST' ? await readBody(req, path.startsWith('/api/lists/') ? 5_000_000 : undefined) : {};
       send(200, await actor.run(s.who, () => page(body, me, s, site)));
