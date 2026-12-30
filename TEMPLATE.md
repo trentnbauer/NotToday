@@ -12,15 +12,13 @@ Everything the template repository should contain, gathered from QueueUp, Frames
 - Sign-in (§5): accounts, authenticator codes, passkeys, providers, Turnstile, emergency login. No dependencies, see the wiki's *Signing in* page.
 - The Cloudflare tunnel, Access, and keeping Access in step with the accounts (§5).
 - The settings resolver (§3) and secret encryption with key rotation (§4), in `server/settings.ts`.
+- The rest of §3: the language picker, the env file export, backups, SMTP, "What's new", and `BASE_URL`. See the wiki's *Env file*, *Backups* and *Email* pages.
+- Three `.env` examples (§2).
 - Translation-ready text (§3 *Multiple languages*): `lib/i18n.ts`, the catalogue `lib/locales/en.json` and its test, and each request answered in its browser's language.
 
 **Still to build:**
-- the language picker (§3);
-- the env file export (§3);
 - the Pages demo (§3a);
-- backups, SMTP, "What's new" and the activity log;
-- the CrowdSec/fail2ban overlays (§5);
-- three `.env` examples instead of one.
+- the CrowdSec/fail2ban overlays (§5) and rate limiting.
 
 ## 1. Repository and GitHub setup
 

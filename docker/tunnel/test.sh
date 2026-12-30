@@ -18,9 +18,11 @@ docker exec -d "$name" sh -c 'HOME=/tmp exec cloudflared tunnel --no-autoupdate 
 url=''
 for _ in $(seq 60); do url="$(docker exec "$name" grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/quick.log | head -1 || true)"; [ -n "$url" ] && break; sleep 1; done
 [ -n "$url" ] || fail "no address from trycloudflare.com"
-status() { curl -sS -m 10 -o /dev/null -w '%{http_code}' "$url$1" 2>/dev/null || true; }
+# Asks Cloudflare's own DNS, after a pause: a resolver that is asked before the new name exists remembers "no such name" for half an hour.
+status() { curl -sS -m 10 --doh-url https://1.1.1.1/dns-query -o /dev/null -w '%{http_code}' "$url$1" 2>/tmp/nt-tunnel-curl.log || true; }
+sleep 10
 for _ in $(seq 60); do [ "$(status /healthz)" = 200 ] && break; sleep 2; done
-[ "$(status /healthz)" = 200 ] || fail "/healthz can't be reached through the tunnel"
+[ "$(status /healthz)" = 200 ] || fail "/healthz can't be reached through the tunnel: $(status /healthz) $(cat /tmp/nt-tunnel-curl.log)"
 echo "ok: the app answers through a real tunnel"
 for path in / /api/signin /web/src/main.ts; do [ "$(status $path)" = 403 ] || fail "$path is open without Cloudflare Access: $(status $path)"; done
 echo "ok: without Cloudflare Access's word, visits get nothing"

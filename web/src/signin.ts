@@ -52,6 +52,6 @@ export async function signIn(done: () => Promise<void>, message = ''): Promise<v
     try { return await api<Next>('/api/login', { email: o.email ? email.value : '', password: pw.value, turnstile: widget && window.turnstile?.getResponse(widget) }); } catch (e) { if (widget) window.turnstile?.reset(widget); pw.select(); throw e; }
   }), (o.passkeys && canPasskey() || o.providers.length > 0) && h('div', { class: 'or muted small' }, tl('or')),
     o.passkeys && canPasskey() && withPasskey(tl('Sign in with a passkey')),
-    ...o.providers.map((p) => button(tl('Continue with {name}', { name: p.name }), () => { location.href = `/auth/start?p=${p.n}`; })));
+    ...o.providers.map((p) => button(tl('Continue with {name}', { name: p.name }), () => { location.href = `./auth/start?p=${p.n}`; })));
   if (o.turnstile) document.head.append(h('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', onload: () => { if (box.isConnected && !widget) widget = window.turnstile?.render(box, { sitekey: o.turnstile, theme: document.documentElement.dataset.theme ?? 'auto', size: 'flexible' }); } }));
 }

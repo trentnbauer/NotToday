@@ -1,5 +1,5 @@
 // What every page is built from: elements, dialogs, messages, and talking to the server.
-import { locale, tl } from '../../lib/i18n.ts';
+import { lang, locale, tl } from '../../lib/i18n.ts';
 
 export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string };
 export type Engine = { id: string; name: string; error: string; answered: number | null; reading?: { lines: number; at: number } };
@@ -62,14 +62,20 @@ export function redraw(force = false): void {
 export async function api<T = Record<string, never>>(path: string, body?: unknown): Promise<T> {
   let r: Response;
   try {
-    r = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    r = await fetch(`.${path}`, body === undefined ? { headers: { 'x-lang': lang() } } : { method: 'POST', headers: { 'content-type': 'application/json', 'x-lang': lang() }, body: JSON.stringify(body) }); // relative, so it works under a BASE_URL
   } catch { throw new Error(tl('NotTonight can’t be reached. Check that it is running.')); }
   const out = await r.json().catch(() => ({}));
   if (r.status === 401) needSignIn(out.error);
   if (!r.ok) throw new Error(out.error ?? tl('Something went wrong. The container’s log says what.'));
   return out as T;
 }
-export async function load(): Promise<void> { st = await api<State>('/api/state'); }
+/** Where this app is, without a slash at the end. */
+export const here = () => (location.origin + location.pathname).replace(/\/$/, '');
+export async function load(): Promise<void> {
+  const next = await api<State>('/api/state');
+  if (st && next.version !== st.version) { location.reload(); return; } // the server was updated: get the pages that go with it
+  st = next;
+}
 /** Runs a change, then shows the new state. Errors become a message, unless a dialog shows them itself. */
 export async function change<T>(path: string, body: unknown): Promise<T> {
   const out = await api<T>(path, body);

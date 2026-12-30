@@ -1,11 +1,14 @@
 import { createServer } from 'node:http';
 import { join } from 'node:path';
+import { tx } from '../lib/i18n.ts';
 import { createHandler, version } from './app.ts';
 import { BY_HAND } from './bans.ts';
 import { checkAlerts } from './alerts.ts';
 import { openDb } from './db.ts';
 import { enginesFromEnv, poll, readMetrics } from './engines.ts';
 import { refreshLists } from './lists.ts';
+import { createBackups } from './backups.ts';
+import { alertMail, createMail } from './mail.ts';
 import { createTunnel } from './tunnel.ts';
 import { openSettings, openVault, secretKeys } from './settings.ts';
 
@@ -20,14 +23,16 @@ if (!engines.length) console.log('No engines yet. Add CONFIG_INSTANCES_0_LAPI_UR
 for (const e of engines) if (!e.password) console.log(`${e.name}: ${e.error}`);
 if (env.APP_PASSWORD && env.APP_PASSWORD.length < 12) console.log('APP_PASSWORD is not used: it needs 12 characters or more.');
 
-const tunnel = createTunnel(db, settings);
-const server = createServer(createHandler({ db, engines, settings, tunnel }))
+const tunnel = createTunnel(db, settings), mail = createMail(settings), backups = createBackups(db, settings, env.BACKUP_DIR || join(dataDir, 'backups'));
+const server = createServer(createHandler({ db, engines, settings, tunnel, backups }))
   .listen(port, host, () => { console.log(`Listening on ${host}:${port} (version ${version})`); void tunnel.sync(); });
 
 const started = Date.now();
 const minute = async (): Promise<void> => {
-  await Promise.all([refreshLists(db), tunnel.sync(false), ...engines.map((e) => readMetrics(e))]);
-  for (const a of checkAlerts(db, engines, started)) console.log(a.text);
+  await Promise.all([refreshLists(db), tunnel.sync(false), backups.tick(), ...engines.map((e) => readMetrics(e))]);
+  const problem = backups.view().problem, fresh = checkAlerts(db, engines, started, Date.now(), problem ? [['backup', tx('The last backup failed: {details}', { details: problem })]] : []);
+  for (const a of fresh) console.log(a.text);
+  if (fresh.length) await alertMail(db, settings, mail, fresh.map((a) => a.text));
   db.prepare('DELETE FROM catches WHERE at < ?').run(Date.now() - 400 * 86_400_000);
 };
 const everyMinute = (): void => { minute().catch((err) => console.error(err)).finally(() => setTimeout(everyMinute, 60_000)); };

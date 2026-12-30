@@ -8,9 +8,9 @@ import { formatNet, type Net, parseNet } from '../lib/net.ts';
 import { sha256 } from './auth.ts';
 import { log, UserError } from './bans.ts';
 import { checkPasskey, codeStep, newPasskey, newSecret, type Site } from './factors.ts';
-import { envBool, type Settings } from './settings.ts';
+import { basePath, envBool, type Settings } from './settings.ts';
 
-export type User = { id: number; email: string; name: string; hash: string; totp: number; step: number; codes: string; created: number; seen: number | null; invite: string; until: number };
+export type User = { id: number; email: string; name: string; lang: string; locale: string; hash: string; totp: number; step: number; codes: string; created: number; seen: number | null; invite: string; until: number };
 /** Who is asking. User 0 is whoever signed in with APP_PASSWORD, an emergency code, or not at all (AUTH_DISABLE). */
 export type Session = { id: string; user: User | null; who: string; at: number; how: string; strong: boolean; mustEnrol: boolean };
 type Row = { hash: string; user: number; at: number; until: number; how: string; strong: number; ip: string; agent: string };
@@ -182,7 +182,7 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
       return enter(u, BY_PASSWORD, ask);
     },
     end: (s: Session) => { db.prepare('DELETE FROM sessions WHERE hash = ?').run(s.id); },
-    cookie: (token: string, secure: boolean) => `nt_session=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${token ? settings.num('SESSION_DAYS') * 86_400 : 0}${secure ? '; Secure' : ''}`,
+    cookie: (token: string, secure: boolean) => `nt_session=${token}; Path=${basePath(env.BASE_URL)}/; HttpOnly; SameSite=Strict; Max-Age=${token ? settings.num('SESSION_DAYS') * 86_400 : 0}${secure ? '; Secure' : ''}`,
 
     /** The signed-in person, for the Settings page. */
     account(s: Session) {
@@ -281,6 +281,8 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
       if (required() && !u.totp && passkeys(u.id).length < 2) throw new UserError(tx('A second step is required, and this is your last one. Add another first.'), 409);
       if (db.prepare('DELETE FROM passkeys WHERE id = ? AND user = ?').run(String(b.id), u.id).changes) log(db, u.email, tx('Passkey removed'));
     },
+    /** The language for emails to this person. */
+    speaks: (s: Session, lang: string, locale: string): void => { if (s.user && (s.user.lang !== lang || s.user.locale !== locale)) db.prepare('UPDATE users SET lang = ?, locale = ? WHERE id = ?').run(lang, locale, s.user.id); },
     endSession(s: Session, b: Record<string, unknown>): void { db.prepare('DELETE FROM sessions WHERE user = ? AND substr(hash, 1, 16) = ?').run(s.user?.id ?? 0, String(b.id)); },
     /** Requiring a second step may not lock out the person who turns it on. */
     mayRequire(s: Session): void { if (!s.strong || !s.user || !hasFactor(s.user)) throw new UserError(tx('First add an authenticator app or passkey to your own account, then sign in with it.'), 409); },

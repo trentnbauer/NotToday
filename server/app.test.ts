@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { dicts, LANGS } from '../lib/i18n.ts';
 import { acceptLangs, createHandler } from './app.ts';
@@ -43,7 +45,7 @@ async function app(t: TestContext, engines: { url: string }[] = [], trustProxy =
   const env: Record<string, string> = { APP_PASSWORD: PASSWORD, TRUST_PROXY: String(trustProxy), BLOCKING_DISABLE: String(blockingOff) };
   engines.forEach((e, i) => Object.assign(env, { [`CONFIG_INSTANCES_${i}_LAPI_URL`]: e.url, [`CONFIG_INSTANCES_${i}_ID`]: `e${i}`, [`CONFIG_INSTANCES_${i}_NAME`]: `Engine ${i}`, [`CONFIG_INSTANCES_${i}_LAPI_AUTH_USERNAME`]: 'nt', [`CONFIG_INSTANCES_${i}_LAPI_AUTH_PASSWORD`]: PASSWORD }));
   const db = openDb(':memory:'), list = enginesFromEnv(env);
-  const s = createServer(createHandler({ db, engines: list, settings: openSettings(db, env, openVault(db, 'y'.repeat(32))) }));
+  const s = createServer(createHandler({ db, engines: list, settings: openSettings(db, { BACKUP_DIR: join(tmpdir(), `nt-backups-${process.pid}`), ...env }, openVault(db, 'y'.repeat(32))) }));
   const base = await listen(s);
   t.after(() => s.close());
   const call = async (path: string, body?: unknown, headers: Record<string, string> = {}) => {

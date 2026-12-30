@@ -17,6 +17,8 @@ Put these in `.env` next to `compose.yaml`. Every variable in `.env` reaches the
 | `TZ` | `Etc/UTC` | Time zone, for times in logs and for when "today" starts. |
 | `APP_SECRET_KEY` | empty | Encrypts saved secrets. 32 characters or more, for example from `openssl rand -hex 32`. Empty: a random key is made on first start and kept in the data volume. |
 | `APP_SECRET_KEY_PREVIOUS` | empty | When you change the key, put the old one here for one start, so saved secrets move to the new one. |
+| `BASE_URL` | none | Only when a reverse proxy serves NotTonight under a path: `https://example.com/nottonight`, or just `/nottonight`. The proxy must pass the path on. `/healthz` stays without it. |
+| `ALLOW_ENV_EXPORT` | empty | `false` locks the download of the [env file](Env-file). |
 | `TRUST_PROXY` | `false` | `true` behind a reverse proxy or tunnel, so NotTonight sees each visitor's own address. *Unblock me* and the check that you never block yourself depend on it. Leave it `false` when nothing sits in front: anyone could then make up an address. |
 | `BLOCKING_DISABLE` | `false` | The way back in: `true` puts every server in test mode, so nobody is blocked anywhere. Restart NotTonight after changing it. |
 | `NO_NEW_PRIVILEGES` | `true` | A container hardening setting. `false` only if a container won't start with "operation not permitted". |
@@ -54,6 +56,20 @@ Also under *Settings → Cloudflare tunnel*. See [Cloudflare tunnel](Cloudflare-
 | `TUNNEL_TOKEN` | none | Runs a tunnel you made yourself, instead of the lines above. |
 | `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` | none | With `TUNNEL_TOKEN`: makes NotTonight check that Cloudflare Access let each visitor in. |
 | `TUNNEL_DISABLE` | `false` | `true` keeps the tunnel off, whatever the settings say. |
+
+## Email and backups
+
+Also under *Settings → Email* and *Settings → Backups*. See [Email](Email) and [Backups](Backups).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SMTP_HOST`, `SMTP_PORT` | none, `587` | Your mail server. |
+| `SMTP_SECURE` | `false` | `true` when the server wants encryption from the start, usually on port `465`. |
+| `SMTP_USER`, `SMTP_PASSWORD` | none | The login, if it needs one. |
+| `SMTP_FROM`, `SMTP_FROM_NAME` | none, `NotTonight` | Who emails come from. |
+| `ALERT_EMAILS` | none | Who gets an email when something is wrong, with commas between them. |
+| `BACKUP_EVERY` | `daily` | `daily`, `weekly` or `off`. |
+| `BACKUP_KEEP` | `14` | How many backups of each kind to keep. |
 
 ## The blocker
 
