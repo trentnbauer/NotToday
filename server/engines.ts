@@ -8,7 +8,7 @@ import { type Ban, BY_HAND, log } from './bans.ts';
 import { transaction } from './db.ts';
 import { reason } from './reasons.ts';
 
-export type Engine = { id: string; name: string; url: string; user: string; password: string; error: string; answered: number | null; token?: string; polling?: Promise<void> };
+export type Engine = { id: string; name: string; url: string; user: string; password: string; error: string; answered: number | null; metrics: string; reading?: { lines: number; at: number }; token?: string; polling?: Promise<void> };
 
 /** The engines in the environment: the same CONFIG_INSTANCES_n_… lines the CrowdSec Web UI reads. */
 export function enginesFromEnv(env: NodeJS.ProcessEnv, secrets = '/run/secrets'): Engine[] {
@@ -16,7 +16,7 @@ export function enginesFromEnv(env: NodeJS.ProcessEnv, secrets = '/run/secrets')
   const ids = new Set<string>();
   return found.map((n) => {
     const get = (k: string) => env[`CONFIG_INSTANCES_${n}_${k}`] ?? '';
-    const e: Engine = { id: get('ID') || n, name: get('NAME') || get('ID') || `Engine ${n}`, url: get('LAPI_URL'), user: get('LAPI_AUTH_USERNAME'), password: get('LAPI_AUTH_PASSWORD'), error: tx('Not contacted yet'), answered: null };
+    const e: Engine = { id: get('ID') || n, name: get('NAME') || get('ID') || `Engine ${n}`, url: get('LAPI_URL'), user: get('LAPI_AUTH_USERNAME'), password: get('LAPI_AUTH_PASSWORD'), metrics: get('METRICS_0_URL'), error: tx('Not contacted yet'), answered: null };
     if (ids.has(e.id) || e.id === BY_HAND) throw new Error(`CONFIG_INSTANCES_${n}_ID: "${e.id}" is already used. Give every engine its own ID.`);
     ids.add(e.id);
     if (!/^https?:$/.test(URL.canParse(e.url) ? new URL(e.url).protocol : '')) throw new Error(`CONFIG_INSTANCES_${n}_LAPI_URL must be an address such as http://192.0.2.10:8080`);
@@ -94,6 +94,7 @@ async function read(db: DatabaseSync, e: Engine): Promise<void> {
     const add = db.prepare('INSERT INTO bans VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
     for (const b of bans.values()) {
       add.run(b.source, b.value, b.until, b.since, b.reason, b.scenario, b.attempts, b.country);
+      db.prepare('INSERT OR IGNORE INTO catches VALUES (?, ?, ?, ?, ?)').run(b.since, e.id, b.value, b.country, b.reason);
       if (!known.has(b.value)) log(db, b.value, tx('Caught by {engine}: {reason}', { engine: e.name, reason: b.reason }));
     }
   });
@@ -101,6 +102,21 @@ async function read(db: DatabaseSync, e: Engine): Promise<void> {
     const del = await authed(e, 'DELETE', `/v1/decisions/${id}`);
     if (!del.ok) console.error(`${e.name}: could not remove ban ${id} (HTTP ${del.status}), trying again on the next read`);
   }
+}
+
+/** Whether the engine still reads its logs: CrowdSec counts every line, on its metrics address. */
+export async function readMetrics(e: Engine, now = Date.now()): Promise<void> {
+  if (!URL.canParse(e.metrics)) return;
+  try {
+    const u = new URL(e.metrics);
+    if (u.pathname === '/') u.pathname = '/metrics';
+    const r = await fetch(u, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return;
+    let lines = 0;
+    for (const m of (await r.text()).matchAll(/^cs_\w+_hits_total(?:\{[^}]*\})? ([\d.e+]+)$/gm)) if (/^cs_\w*source_hits_total/.test(m[0])) lines += Number(m[1]);
+    // A lower count is a restart, not a line.
+    e.reading = { lines, at: !e.reading || lines > e.reading.lines ? now : e.reading.at };
+  } catch { /* an engine that doesn't answer has its own alert */ }
 }
 
 /** One read of one engine. Never throws; a read already under way is shared. */

@@ -60,7 +60,7 @@ docker run -d --name "$p-engine" --network "$p" -e DISABLE_ONLINE_API=true -e AG
   -v /var/lib/crowdsec/data -v "$dir/logs:/logs:ro" -v "$dir/acquis.yaml:/etc/crowdsec/acquis.d/honeypot.yaml:ro" -v "$dir/raw.yaml:/etc/crowdsec/parsers/s00-raw/test.yaml:ro" \
   -v "$dir/parser.yaml:/etc/crowdsec/parsers/s01-parse/honeypot.yaml:ro" -v "$dir/scenario.yaml:/etc/crowdsec/scenarios/honeypot.yaml:ro" "$CROWDSEC_IMAGE" >/dev/null
 docker run -d --name "$p-app" --network "$p" --read-only --cap-drop ALL -p 127.0.0.1::3000 -v /data -e APP_PASSWORD="$pw" \
-  -e CONFIG_INSTANCES_0_LAPI_URL="http://$p-engine:8080" -e CONFIG_INSTANCES_0_ID=honeypot -e CONFIG_INSTANCES_0_NAME=Honeypot \
+  -e CONFIG_INSTANCES_0_LAPI_URL="http://$p-engine:8080" -e CONFIG_INSTANCES_0_ID=honeypot -e CONFIG_INSTANCES_0_NAME=Honeypot -e CONFIG_INSTANCES_0_METRICS_0_URL="http://$p-engine:6060/metrics" \
   -e CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME=nottonight -e CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD="$engine_pw" "$APP_IMAGE" >/dev/null
 port="$(docker port "$p-app" 3000 | head -1 | cut -d: -f2)"
 until_ok 60 "the app answers" curl -fsS "http://127.0.0.1:$port/healthz"
@@ -104,6 +104,14 @@ api /api/never/add "{\"target\":\"$BYSTANDER\",\"note\":\"\"}" >/dev/null
 api /api/block '{"target":"203.0.113.64/26","hours":1}' >/dev/null
 until_ok 30 "blocking a whole network blocks the attacker" blocked attacker
 until_ok 1 "but not an address on the never-block list inside it" visits bystander
+until_ok 90 "NotTonight sees that the engine reads its logs" has '.engines[0].reading.lines > 0'
+
+api /api/unblock "{\"target\":\"203.0.113.64/26\"}" >/dev/null
+until_ok 30 "lifting the network lets the attacker back in" visits attacker
+list="$(api /api/lists/save "{\"name\":\"Shared\",\"use\":\"block\",\"typed\":\"$ATTACKER\\n$BYSTANDER\"}" | jq -r .id)"
+api /api/link "{\"source\":\"list:$list\",\"server\":1,\"on\":true}" >/dev/null
+until_ok 30 "a shared list blocks the attacker" blocked attacker
+until_ok 1 "but not an address on the never-block list" visits bystander
 
 docker stop "$p-app" >/dev/null; sleep 12
 until_ok 1 "the list stays while NotTonight is away" blocked attacker

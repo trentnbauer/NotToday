@@ -10,15 +10,15 @@ It started with one wish: anyone who touches the honeypot should be blocked on e
 
 **Where things stand**
 
-- Part 1 (blocking and sharing) is built in this repository. It was written fresh from this plan, because the prototype's files could not be found.
+- Parts 1 and 2 (blocking and sharing, lists and alerts) are built in this repository. They were written fresh from this plan, because the prototype's files could not be found.
 - It works from start to finish with a real CrowdSec engine in a test setup (`docker/crowdsec/test.sh`). It has never run on Trent's servers.
 - Trent approved the design of the Sharing page. The other pages were shown to Trent, without objections.
 
 **Do this next**
 
 1. Finish the repository settings (checklist in [Development](docs/wiki/Development.md)).
-2. Publish the images, then try it on one server in test mode.
-3. Add what the template asks for and part 1 left out: env file export, backups, the Pages demo and the shared sign-in.
+2. Build the shared parts of the template (sign-in, tunnel and Access, env file export, backups, email, the Pages demo) and parts 3 to 5. Trent wants the whole app built before testing starts.
+3. Publish the images, then try it on one server in test mode.
 
 ## Decisions Trent has made
 
@@ -150,12 +150,12 @@ Each part should be useful on its own.
 
 ### Part 2: Lists and alerts
 
-- [ ] Public block lists. Candidates are Spamhaus DROP, IPsum and blocklist.de. Check each one's terms first.
-- [ ] Your own lists, typed in or linked, used either to block or to never block
-- [ ] A preview before a list is used, bad lines pointed out, and the last good copy kept if a link breaks
-- [ ] Engine health alerts, such as an engine that stops answering or stops reading logs
-- [ ] "Am I under attack?" alert
-- [ ] Module tested with long lists. When a server's limit is reached, its own bans go first.
+- [x] Public block lists. Candidates are Spamhaus DROP, IPsum and blocklist.de. Check each one's terms first.
+- [x] Your own lists, typed in or linked, used either to block or to never block
+- [x] A preview before a list is used, bad lines pointed out, and the last good copy kept if a link breaks
+- [x] Engine health alerts, such as an engine that stops answering or stops reading logs
+- [x] "Am I under attack?" alert
+- [x] Module tested with long lists. When a server's limit is reached, its own bans go first.
 
 ### Part 3: Honeypot page
 

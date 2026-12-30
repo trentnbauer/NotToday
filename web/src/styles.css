@@ -23,7 +23,7 @@ a { color: inherit; }
 .bad { color: var(--danger); }
 .mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; overflow-wrap: anywhere; }
 
-button, input, select { font: inherit; color: inherit; }
+button, input, select, textarea { font: inherit; color: inherit; }
 button, select, input:not([type='checkbox']) { height: 40px; padding: 0 14px; border: 1px solid var(--outline); border-radius: 6px; }
 button, select { background: var(--btn-bg); cursor: pointer; white-space: nowrap; }
 input:not([type='checkbox']) { background: var(--surface); width: 100%; min-width: 0; }
@@ -34,6 +34,12 @@ button:disabled { opacity: .5; cursor: default; }
 .sm { height: 32px; padding: 0 10px; font-size: 14px; }
 .lg { height: 48px; padding: 0 20px; }
 .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+textarea { width: 100%; padding: 10px 14px; border: 1px solid var(--outline); border-radius: 6px; background: var(--page); resize: vertical; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; }
+.notice.bad { border-color: var(--danger); }
+.listinfo { margin-top: 14px; overflow-wrap: anywhere; }
+.ticks > .listinfo { display: block; }
+.row { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; }
+.card.ticks + .card.ticks, .card.ticks + button { margin-top: 12px; }
 .danger { background: var(--danger); border-color: var(--danger); color: var(--danger-fg); font-weight: 600; }
 
 .app { display: grid; grid-template-columns: 210px minmax(0, 1fr); min-height: 100vh; }

@@ -26,6 +26,27 @@ Websites behind a Cloudflare tunnel are not covered: their visitors arrive from 
 
 *Unblock me* does this for the address you are visiting from. From home NotTonight usually sees your private address, so find your public one in the list instead.
 
+## Lists
+
+A list is a set of addresses and networks that you didn't catch yourself. Add one on the **Sharing** page to block it, or on the **Never block** page to always let it through.
+
+- Pick a ready-made list, paste a link, or type the addresses in. A link can be plain text, CSV or the JSON that Spamhaus uses.
+- NotTonight shows what it read before you save, and points out lines it can't read.
+- A new block list blocks nobody until you share it with a server.
+- Linked lists are read again once a day. If a link breaks, the last good copy stays in use and you get an alert.
+- When a server's limit is reached, its own bans go first and shared lists fill what is left.
+
+The ready-made lists are [Spamhaus DROP](https://www.spamhaus.org/blocklists/do-not-route-or-peer/), networks run by criminals, and [IPsum](https://github.com/stamparm/ipsum), addresses that five or more public lists name.
+
+## Alerts
+
+The **Blocked** page shows a notice when:
+
+- far more attackers than usual were caught in the last hour: at least 20, and five times the normal hour of the past week;
+- an engine or a blocker has not answered for 5 minutes;
+- an engine has read no log line for 24 hours. This needs the engine's metrics address, see `CONFIG_INSTANCES_0_METRICS_0_URL` in [Environment variables](Environment-variables);
+- a linked list can't be read.
+
 ## Safety rules
 
 - Home and private addresses, and answers to connections the server made itself, are always let through.
@@ -38,4 +59,4 @@ Websites behind a Cloudflare tunnel are not covered: their visitors arrive from 
 - `BLOCKING_DISABLE=true` in NotTonight's `.env` puts every server back in test mode at once.
 - Stopping the blocker lifts every block. If it was killed instead, `sudo nft delete table inet nottonight` does the same.
 
-CrowdSec's community block list is not used, only what your own engines caught.
+CrowdSec's community block list is not used, only what your own engines caught and the lists you add.

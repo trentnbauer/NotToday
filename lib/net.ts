@@ -44,6 +44,23 @@ export function subtract(net: Net, allowed: Net[]): Net[] {
   return [net.start, net.start + half].flatMap((start) => subtract({ v: net.v, start, len }, hit));
 }
 
+/** Allowed networks, sorted and without overlap, so the few that touch a network are found without trying them all. */
+export function allowIndex(allowed: Net[]): (net: Net) => Net[] {
+  const sorted = { 4: [] as Net[], 6: [] as Net[] };
+  for (const n of [...allowed].sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : a.len - b.len))) {
+    const last = sorted[n.v].at(-1);
+    if (!last || !contains(last, n)) sorted[n.v].push(n);
+  }
+  return (net) => {
+    const list = sorted[net.v];
+    let lo = 0, hi = list.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid].start <= net.start) lo = mid + 1; else hi = mid; }
+    const hit = lo && contains(list[lo - 1], net) ? [list[lo - 1]] : lo && list[lo - 1].start === net.start ? [list[lo - 1]] : [];
+    for (let i = lo; i < list.length && contains(net, list[i]); i++) hit.push(list[i]);
+    return hit;
+  };
+}
+
 const nets = (list: string) => list.split(' ').map((x) => parseNet(x)!);
 /** Home, private and other addresses that are never on the internet: always let through. */
 export const PRIVATE = nets('0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 224.0.0.0/3 ::/127 fc00::/7 fe80::/10 ff00::/8');

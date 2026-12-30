@@ -1,7 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { tx } from '../lib/i18n.ts';
-import { contains, formatNet, isPrivate, type Net, parseNet, PRIVATE, subtract, tooBroad } from '../lib/net.ts';
+import { allowIndex, contains, formatNet, isPrivate, type Net, parseNet, PRIVATE, subtract, tooBroad } from '../lib/net.ts';
 import { transaction } from './db.ts';
+import { allLists, netsOf, sourceOf } from './lists.ts';
 
 /** An error whose message is meant for the person who asked. */
 export class UserError extends Error {
@@ -39,13 +40,16 @@ export function activeBans(db: DatabaseSync, server?: number): Row[] {
   return [...rows.values()];
 }
 
-const neverNets = (db: DatabaseSync) => (db.prepare('SELECT target FROM never').all() as { target: string }[]).map((x) => parseNet(x.target)!);
+const neverNets = (db: DatabaseSync) => [...(db.prepare('SELECT target FROM never').all() as { target: string }[]).map((x) => parseNet(x.target)!), ...allLists(db).filter((l) => l.use === 'never').flatMap(netsOf)];
 
 /** What a server should block now. `held` new entries wait for someone to accept them (the safety stop); `over` didn't fit its limit. */
 export function listFor(db: DatabaseSync, server: Server): { entries: string[]; wanted: string[]; held: number; over: number } {
-  const allowed = [...PRIVATE, ...neverNets(db)];
-  const all = [...new Set(activeBans(db, server.id).flatMap((b) => subtract(parseNet(b.value)!, allowed)).map(formatNet))];
-  const wanted = all.slice(0, server.max), over = all.length - wanted.length;
+  const allowed = allowIndex([...PRIVATE, ...neverNets(db)]);
+  const shared = new Set((db.prepare('SELECT source FROM links WHERE server = ?').all(server.id) as { source: string }[]).map((x) => x.source));
+  // What your own engines caught comes first, so a long public list never pushes it out.
+  const nets = [...activeBans(db, server.id).map((b) => parseNet(b.value)!), ...allLists(db).filter((l) => l.use === 'block' && shared.has(sourceOf(l.id))).flatMap(netsOf)];
+  const all = new Set(nets.flatMap((net) => subtract(net, allowed(net))).map(formatNet));
+  const wanted = [...all].slice(0, server.max), over = all.size - wanted.length;
   const served = new Set(JSON.parse(server.served) as string[]);
   if (wanted.length <= 200 || wanted.length <= served.size * 3) return { entries: wanted, wanted, held: 0, over };
   const entries = wanted.filter((x) => served.has(x));
