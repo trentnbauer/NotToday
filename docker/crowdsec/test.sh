@@ -167,8 +167,8 @@ until_ok 1 "and NotTonight keeps blocking them" returner 'length == 1'
 api /api/unblock "{\"target\":\"$RETURNER\"}" >/dev/null
 until_ok 15 "until someone unblocks them" returner 'length == 0'
 
-docker stop "$p-app" >/dev/null; sleep 12
+docker pause "$p-app" >/dev/null; sleep 12 # it takes requests but never answers, so the blocker is waiting when it is told to stop
 until_ok 1 "the list stays while NotTonight is away" blocked attacker
-docker stop "$p-blocker" >/dev/null
+docker stop -t 1 "$p-blocker" >/dev/null
 until_ok 5 "stopping the blocker lifts every block" visits attacker
 echo "All checks passed."
