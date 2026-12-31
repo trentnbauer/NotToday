@@ -13,7 +13,7 @@ export function holesPage(): Kid[] {
   let all: Hole[] | undefined, software: Software[] = [], open = false, limit = 50, read: number | null = null, error = '';
   const sub = h('p', { class: 'muted' }, tl('Known ways in that attackers use')), own = h('div'), body = h('div', {}, h('div', { class: 'card empty' }, tl('Looking it up…')));
   const again = () => { limit = 50; draw(); };
-  const search = h('input', { type: 'search', placeholder: tl('Search name, product or CVE number'), 'aria-label': tl('Search name, product or CVE number'), oninput: again });
+  const search = h('input', { type: 'search', placeholder: tl('Search name, product or CVE number'), 'aria-label': tl('Search name, product or CVE number'), value: /^#holes\/(CVE-[\d-]+)$/.exec(location.hash)?.[1], oninput: again });
   const pick = select({ 'aria-label': tl('Which ones'), onchange: again }, Object.entries(FILTERS).map(([k, f]): [string, string] => [k, f.name()]), 'all');
   const save = (path: string, b: unknown, done?: string) => act(path, b, done).then(reload);
   const add = () => {
@@ -45,7 +45,7 @@ export function holesPage(): Kid[] {
   const reload = () => api<{ read: number | null; error: string; holes: Hole[]; software: Software[] }>('/api/holes').then((d) => {
     const first = !all;
     ({ holes: all, software, read, error } = d);
-    if (first && all.some((x) => x.warn)) pick.value = 'check';
+    if (first && !search.value && all.some((x) => x.warn)) pick.value = 'check';
     sub.textContent = tl('{n} known, {rules} with a CrowdSec rule, {tried} tried here', { n: num(all.length), rules: num(all.filter((x) => x.log || x.waf).length), tried: num(all.filter((x) => x.n).length) });
     keepFocus(draw);
   }, (e: Error) => { body.replaceChildren(h('p', { class: 'bad' }, e.message)); });
