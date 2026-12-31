@@ -49,10 +49,12 @@ const file = (path: string, type: string) => {
   const text = readFileSync(new URL(path, root), 'utf8');
   return { type: `${type}; charset=utf-8`, body: path.endsWith('.ts') ? stripTypeScriptTypes(text) : text };
 };
-const FILES: Record<string, { type: string; body: string }> = {
+const FILES: Record<string, { type: string; body: string | Buffer }> = {
   '/': file('web/index.html', 'text/html'),
   '/web/src/styles.css': file('web/src/styles.css', 'text/css'),
   '/web/src/theme.js': file('web/src/theme.js', 'text/javascript'),
+  '/web/src/logo.svg': file('web/src/logo.svg', 'image/svg+xml'),
+  '/web/src/touch-icon.png': { type: 'image/png', body: readFileSync(new URL('web/src/touch-icon.png', root)) },
   ...Object.fromEntries(readdirSync(new URL('web/src/', root)).filter((f) => /^\w+\.ts$/.test(f)).map((f) => [`/web/src/${f}`, file(`web/src/${f}`, 'text/javascript')])),
   '/lib/i18n.ts': file('lib/i18n.ts', 'text/javascript'),
 };

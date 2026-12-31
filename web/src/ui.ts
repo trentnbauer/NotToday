@@ -48,6 +48,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<s
   el.append(...kids.flat().filter((x): x is Node | string => x != null && x !== false));
   return el;
 }
+export const logo = () => h('img', { src: 'web/src/logo.svg', alt: '' }); // the name is always beside it
 export const button = (text: string, onclick: () => unknown, cls = '', key?: string) => h('button', { type: 'button', class: cls, onclick, 'data-k': key }, text);
 
 // Parts of the page that follow the data. The one with the text box someone is typing in is left alone until they are done.

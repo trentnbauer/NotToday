@@ -1,7 +1,7 @@
 // The sign-in page: first step, second step, and choosing a password from an invitation link.
 import { tl } from '../../lib/i18n.ts';
 import { canPasskey, usePasskey } from './passkey.ts';
-import { api, button, field, h, type Kid } from './ui.ts';
+import { api, button, field, h, logo, type Kid } from './ui.ts';
 
 type Offer = { signedIn?: boolean; person?: string; configured: boolean; email: boolean; passkeys: boolean; view: boolean; providers: { n: number; name: string }[]; turnstile: string; failed: string };
 type Next = { ticket?: string; passkey?: boolean; code?: boolean };
@@ -26,7 +26,7 @@ export async function signIn(done: () => Promise<void>, message = ''): Promise<v
   for (const d of document.querySelectorAll('dialog')) d.close();
   document.title = 'NotToday';
   const err = h('p', { class: 'err', role: 'alert' });
-  const page = (...kids: Kid[]) => { document.body.replaceChildren(h('main', { class: 'signin card' }, h('h1', {}, 'NotToday'), ...kids)); document.querySelector<HTMLElement>('.signin [autofocus]')?.focus(); };
+  const page = (...kids: Kid[]) => { document.body.replaceChildren(h('main', { class: 'signin card' }, h('h1', { class: 'brand' }, logo(), 'NotToday'), ...kids)); document.querySelector<HTMLElement>('.signin [autofocus]')?.focus(); };
   /** A form that says what went wrong under its fields. */
   const form = (kids: Kid[], text: string, send: () => Promise<Next>) => h('form', { onsubmit: async (e: Event) => {
     e.preventDefault();

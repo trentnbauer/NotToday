@@ -18,6 +18,8 @@ const NETWORKS = 3;
 const TYPED = ['username', 'password', 'command', 'detail'];
 /** The periods the pages offer. Others would each be counted afresh, which takes seconds on a big honeypot. */
 const HOURS = [24, 168, 720, 8760, 0];
+/** How long counting for visitors may keep everyone else waiting: this many milliseconds at once, and SHARE of the time after that. */
+const BURST = 3000, SHARE = .1;
 
 const VIEWS = `
   CREATE TEMP TABLE IF NOT EXISTS open_own (ip TEXT PRIMARY KEY) WITHOUT ROWID;
@@ -32,6 +34,7 @@ const VIEWS = `
 export function createOpen(db: DatabaseSync, engines: Engine[]) {
   let allowed: (net: Net) => Net[] = () => [], print = '', next = 0, ready = false;
   const seen = new Map<string, number>();
+  let paths = new Set<string>(), spent = 0, at = Date.now();
   const sources = new Map([[BY_HAND, BY_HAND], ...engines.map((e, i): [string, string] => [e.id, `e${i}`])]); // an engine's ID can be its address
   const text = (v: unknown) => String(v ?? '');
   /** Not the people here: home addresses, the never-block list, every allowlist, and wherever someone is signed in from. */
@@ -55,7 +58,11 @@ export function createOpen(db: DatabaseSync, engines: Engine[]) {
       db.function('open_address', address);
       db.function('open_source', (v) => sources.get(text(v)) ?? '');
       db.function('open_rule', (v) => (RULE.test(text(v)) ? text(v) : ''));
-      db.function('open_reason', (v) => (RULE.test(text(v)) || PLAIN.test(text(v)) ? text(v) : tx('Caught by an engine')));
+      db.function('open_reason', (v) => {
+        const s = text(v), path = /^Asked for ([^]*)$/.exec(s)?.[1];
+        if (path !== undefined) return paths.has(path) ? s : tx('Opened the fake website'); // typed at the honeypot too, so it is covered like the rest
+        return RULE.test(s) || PLAIN.test(s) ? s : tx('Caught by an engine');
+      });
       db.exec(VIEWS);
       ready = true;
     }
@@ -66,6 +73,7 @@ export function createOpen(db: DatabaseSync, engines: Engine[]) {
     db.exec('DELETE FROM open_typed');
     // An address's network, roughly: its /24, or everything before the first colon in IPv6. Too wide only covers more.
     for (const c of TYPED) db.prepare(`INSERT INTO open_typed SELECT '${c}', ${c} FROM main.honeypot WHERE ${c} <> '' AND ip NOT IN (SELECT ip FROM open_own) GROUP BY ${c} HAVING count(DISTINCT iif(instr(ip, ':'), substr(ip, 1, instr(ip, ':')), rtrim(ip, '0123456789'))) >= ${NETWORKS}`).run();
+    paths = new Set((db.prepare("SELECT value FROM open_typed WHERE kind = 'detail'").all() as { value: string }[]).map((x) => x.value.slice(0, 80))); // as long as reasons.ts keeps them
     recount(db, 'open_');
     next = Date.now() + Math.max(5 * 60_000, (Date.now() - began) * 200);
   }
@@ -91,5 +99,14 @@ export function createOpen(db: DatabaseSync, engines: Engine[]) {
       return { ...known(db, b.target, 'open_'), history: [] }; // it says who did what
     },
   };
-  return { answer: (route: string, body: Record<string, unknown>): unknown => { refresh(); return routes[route](body); }, has: (route: string) => Object.hasOwn(routes, route) };
+  /** The Overview and Honeypot keep their answers for a while. The others are counted each time, and nothing else is answered meanwhile, so visitors together get a small share of the time. */
+  function answer(route: string, body: Record<string, unknown>): unknown {
+    refresh();
+    if (route === 'POST /api/overview' || route === 'POST /api/honeypot') return routes[route](body);
+    const began = Date.now();
+    spent = Math.max(0, spent - (began - at) * SHARE); at = began;
+    if (spent > BURST) throw new UserError(tx('Too many people are looking right now. Try again in a minute.'), 429);
+    try { return routes[route](body); } finally { spent += Date.now() - began; }
+  }
+  return { answer, has: (route: string) => Object.hasOwn(routes, route) };
 }

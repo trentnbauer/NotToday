@@ -7,7 +7,7 @@ import { holesPage } from './holes.ts';
 import { ownPage, settingsPage, showKey, themePicker } from './settings.ts';
 import { signIn } from './signin.ts';
 import { trafficPage } from './traffic.ts';
-import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, keepFocus, live, load, MIN, noEngines, num, KINDS, latest, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
+import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, keepFocus, live, load, logo, MIN, noEngines, num, KINDS, latest, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
 
 /** One tap puts every server in test mode, and one puts each back as it was. The same data-k, so the keyboard goes along to the other one. */
 const pauseButton = (on: boolean, cls: string) => button(on ? tl('Pause blocking') : tl('Resume blocking'), () => act('/api/pause', { on }, on ? tl('Blocking is paused. Servers follow on their next check, usually within half a minute.') : tl('Blocking is on again. Servers follow on their next check, usually within half a minute.')), cls, 'pause');
@@ -215,7 +215,7 @@ function show(): void {
   if (st.account.mustEnrol) { document.title = 'NotToday'; document.body.replaceChildren(h('main', { class: 'enrol' }, ownPage())); return; }
   document.title = `${PAGES[id].name()} · NotToday`;
   keepFocus(() => document.body.replaceChildren(h('div', { class: 'app' },
-    h('div', { class: 'side' }, h('div', { class: 'brand' }, 'NotToday'), h('nav', { 'aria-label': tl('Pages') }, pages.map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('div', { class: 'foot' }, live(() => [st.servers.some((s) => s.mode === 'live') && pauseButton(true, '')], { class: 'pause' }), h('label', {}, themePicker()), st.guest ? button(tl('Sign in'), () => leave(), 'sm') : h('a', { class: 'muted small', href: '#settings/account', title: tl('Your account') }, (st.account.id && (st.account.name || st.account.who)) || tl('Your account')))),
+    h('div', { class: 'side' }, h('div', { class: 'brand' }, logo(), 'NotToday'), h('nav', { 'aria-label': tl('Pages') }, pages.map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('div', { class: 'foot' }, live(() => [st.servers.some((s) => s.mode === 'live') && pauseButton(true, '')], { class: 'pause' }), h('label', {}, themePicker()), st.guest ? button(tl('Sign in'), () => leave(), 'sm') : h('a', { class: 'muted small', href: '#settings/account', title: tl('Your account') }, (st.account.id && (st.account.name || st.account.who)) || tl('Your account')))),
     h('main', {}, live(off), PAGES[id].page()))));
   document.querySelector('nav [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); // on a phone the menu scrolls sideways
   shown = at;

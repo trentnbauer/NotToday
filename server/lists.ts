@@ -73,8 +73,9 @@ export function netsOf(l: Pick<List, 'entries'>): Net[] {
 export const allLists = (db: DatabaseSync) => db.prepare('SELECT * FROM lists ORDER BY name').all() as List[];
 export const sourceOf = (id: number) => `list:${id}`;
 
-const store = (db: DatabaseSync, id: number, p: Parsed) =>
-  db.prepare("UPDATE lists SET entries = ?, bad = ?, read = ?, next = ?, error = '' WHERE id = ?").run(JSON.stringify(p.entries), p.badCount, Date.now(), Date.now() + DAY, id);
+/** Only while the list still has the link this was read from: someone can change it in the meantime. */
+const store = (db: DatabaseSync, id: number, url: string, p: Parsed) =>
+  db.prepare("UPDATE lists SET entries = ?, bad = ?, read = ?, next = ?, error = '' WHERE id = ? AND url = ?").run(JSON.stringify(p.entries), p.badCount, Date.now(), Date.now() + DAY, id, url);
 
 /** Adds a list, or changes the one with this id. */
 export async function saveList(db: DatabaseSync, b: Record<string, unknown>): Promise<number> {
@@ -89,7 +90,7 @@ export async function saveList(db: DatabaseSync, b: Record<string, unknown>): Pr
     const id = old ? old.id : Number(db.prepare("INSERT INTO lists (name, use, url, typed) VALUES (?, ?, ?, ?)").run(name, b.use, url, typed).lastInsertRowid);
     if (old) db.prepare('UPDATE lists SET name = ?, use = ?, url = ?, typed = ? WHERE id = ?').run(name, b.use, url, typed, id);
     if (b.use === 'never') db.prepare('DELETE FROM links WHERE source = ?').run(sourceOf(id));
-    store(db, id, p);
+    store(db, id, url, p);
     log(db, name, old ? tx('List changed') : tx('List added'));
     return id;
   } catch (e) {
@@ -102,9 +103,9 @@ export async function saveList(db: DatabaseSync, b: Record<string, unknown>): Pr
 export async function refreshLists(db: DatabaseSync, only?: number): Promise<void> {
   for (const l of allLists(db)) {
     if (!l.url || (only === undefined ? l.next > Date.now() : l.id !== only)) continue;
-    try { store(db, l.id, await preview(l.url, '')); } catch (e) {
+    try { store(db, l.id, l.url, await preview(l.url, '')); } catch (e) {
       if (!(e instanceof UserError)) console.error(e);
-      db.prepare('UPDATE lists SET error = ?, next = ? WHERE id = ?').run(e instanceof UserError ? e.message : String(e), Date.now() + 3_600_000, l.id);
+      db.prepare('UPDATE lists SET error = ?, next = ? WHERE id = ? AND url = ?').run(e instanceof UserError ? e.message : String(e), Date.now() + 3_600_000, l.id, l.url);
       if (!l.error) console.log(`${l.name}: ${(e as Error).message} The last good copy stays in use.`);
     }
   }

@@ -46,7 +46,9 @@ textarea { width: 100%; padding: 10px 14px; border: 1px solid var(--outline); bo
 
 .app { display: grid; grid-template-columns: 210px minmax(0, 1fr); min-height: 100vh; }
 .side { border-right: 1px solid var(--outline); padding: 24px 14px; display: flex; flex-direction: column; gap: 24px; position: sticky; top: 0; height: 100vh; }
-.brand { font-size: 20px; font-weight: 700; padding: 0 10px; }
+.brand { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 700; padding: 0 10px; }
+.brand img { width: 28px; height: 28px; }
+.signin .brand { padding: 0; font-size: 25px; }
 nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
 nav a { padding: 9px 10px; border-radius: 6px; color: var(--muted); text-decoration: none; }
 nav a:hover { color: var(--text); }
@@ -195,8 +197,9 @@ pre { background: var(--page); border: 1px solid var(--outline); border-radius: 
   .brand { padding: 0; }
   .side .brand { position: absolute; top: 14px; }
   .side .brand { left: 16px; line-height: 32px; }
-  .side .foot { position: absolute; top: 14px; right: 16px; display: flex; gap: 6px; max-width: calc(100vw - 128px); }
-  .side:has(.pause button) .brand { font-size: 16px; }
+  .side .foot { position: absolute; top: 14px; right: 16px; display: flex; gap: 6px; max-width: calc(100vw - 142px); }
+  .side:has(.pause button) .brand { font-size: 16px; gap: 6px; }
+  .side:has(.pause button) .brand img { width: 20px; height: 20px; }
   .foot label, .foot select { min-width: 0; max-width: 100%; }
   .foot :is(select, .pause button) { height: 32px; padding: 0 8px; font-size: 14px; }
   .side .foot a { display: none; }
