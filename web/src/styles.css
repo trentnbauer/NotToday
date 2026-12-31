@@ -22,6 +22,7 @@ a { color: inherit; }
 .ok { color: var(--ok); }
 .bad { color: var(--danger); }
 .mono { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+td .plain.mono { overflow-wrap: break-word; } /* an address stays whole while another column can still wrap */
 
 button, input, select, textarea { font: inherit; color: inherit; }
 button, select, input:not([type='checkbox']) { height: 40px; padding: 0 14px; border: 1px solid var(--outline); border-radius: 6px; }

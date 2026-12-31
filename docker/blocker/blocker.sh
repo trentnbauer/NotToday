@@ -17,7 +17,8 @@ clear_rules() { nft delete table inet nottonight 2>/dev/null; loaded=no; }
 finish() { clear_rules; say "Stopped. All blocks are lifted."; exit 0; }
 trap finish TERM INT
 
-ask() { curl -sS --max-time 15 -K "$dir/auth" "$@" 2>"$dir/error"; }
+# Puts the answer's HTTP code in $code. In the background, so a stop is handled at once: Docker kills this after 10 seconds, and then the blocks would stay.
+ask() { curl -sS --max-time 15 -K "$dir/auth" -w '%{http_code}' "$@" >"$dir/code" 2>"$dir/error" & wait $!; code=$(cat "$dir/code"); }
 # Adds what the firewall has counted since last time to $stopped, and sets its counter back to 0.
 count() {
   [ "$loaded" = yes ] || return 0
@@ -40,7 +41,8 @@ send_seen() {
   collect; counted=$now
   [ -s "$dir/seen" ] || return 0
   awk 'BEGIN { printf "{\"visitors\":[" } { printf "%s[\"%s\",%d,%d]", (NR > 1 ? "," : ""), $1, $2, $3 } END { print "]}" }' "$dir/seen" > "$dir/seen.json"
-  [ "$(ask -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "@$dir/seen.json" "$NOTTONIGHT_URL/api/v1/traffic")" = 200 ] && : > "$dir/seen"
+  ask -o /dev/null -H 'Content-Type: application/json' -d "@$dir/seen.json" "$NOTTONIGHT_URL/api/v1/traffic"
+  [ "$code" = 200 ] && : > "$dir/seen"
 }
 set_of() { # name, type, file
   printf 'set %s { type %s; flags interval; auto-merge;' "$1" "$2"
@@ -96,7 +98,7 @@ EOF
 say "Started. Asking $NOTTONIGHT_URL for this server's list every 10 seconds."
 while :; do
   touch /tmp/alive   # for the health check
-  code=$(ask -D "$dir/headers" -o "$dir/body" -w '%{http_code}' "$NOTTONIGHT_URL/api/v1/blocklist")
+  ask -D "$dir/headers" -o "$dir/body" "$NOTTONIGHT_URL/api/v1/blocklist"
   now=$(date +%s)
   if [ "$code" = 200 ]; then
     last_ok=$now
@@ -115,7 +117,8 @@ while :; do
     count
     if [ "$loaded" = yes ]; then
       sent=$stopped
-      [ "$(ask -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "{\"applied\":$(wc -l < "$dir/current"),\"stopped\":$sent}" "$NOTTONIGHT_URL/api/v1/status")" = 200 ] && stopped=$((stopped - sent))
+      ask -o /dev/null -H 'Content-Type: application/json' -d "{\"applied\":$(wc -l < "$dir/current"),\"stopped\":$sent}" "$NOTTONIGHT_URL/api/v1/status"
+      [ "$code" = 200 ] && stopped=$((stopped - sent))
       [ "$traffic" = on ] && [ $((now - counted)) -ge 60 ] && send_seen
     fi
   elif [ "$code" = 401 ]; then

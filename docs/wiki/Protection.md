@@ -27,7 +27,7 @@ An engine called **NotTonight** appears on the Sharing page. Draw a line from it
 
 ## What gets an address banned
 
-For 4 hours:
+For 4 hours, and [longer for who comes back](Blocking#who-comes-back):
 
 - more than five wrong sign-ins in a short time;
 - one request that the web firewall knows as an attack;

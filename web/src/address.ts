@@ -13,7 +13,7 @@ export async function openEntry(b: Row, block: (address: string) => void, unbloc
   const facts = h('dl', { class: 'meta' }), more = h('div', {}, h('p', { class: 'muted' }, tl('Looking it up…')));
   const fill = (k?: Known) => facts.replaceChildren(...[
     ...fact(tl('What they did'), `${b.reasons.map((r) => tlog(r)).join(', ')}${b.attempts ? ` (${tries(b.attempts)})` : ''}`), ...fact(tl('Caught by'), b.sources.map(sourceName).join(', ')), ...fact(tl('Rule'), b.scenarios.filter(Boolean).join(', ')),
-    ...fact(tl('Country'), country(b.country)), ...fact(tl('Network'), k?.network ?? ''), ...fact(tl('Blocked since'), when(b.since)), ...fact(tl('Ends in'), span(b.until - st.now)), ...(k && k.blocked > 1 ? fact(tl('Times blocked'), num(k.blocked)) : []),
+    ...fact(tl('Country'), country(b.country)), ...fact(tl('Network'), k?.network ?? ''), ...fact(tl('Blocked since'), when(b.since)), ...fact(tl('Ends in'), span(b.until - st.now)), ...(b.times > 1 ? fact(tl('Came back after a block'), num(b.times - 1)) : []), ...(k && k.blocked > 1 ? fact(tl('Times blocked'), num(k.blocked)) : []),
     ...(k?.last ? [...fact(tl('Honeypot visits'), num(k.visits)), ...fact(tl('First seen there'), when(k.first!)), ...fact(tl('Last seen there'), when(k.last))] : [])] as Node[]);
   fill();
   dialog(b.value, [h('div', { class: 'entry' }, facts, more)], st.guest ? undefined : { text: tl('Unblock'), cls: 'primary', ok: async () => { await unblock(b.value); }, cancel: tl('Close') });

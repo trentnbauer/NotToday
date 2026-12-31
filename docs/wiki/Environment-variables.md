@@ -66,6 +66,8 @@ Also under *Settings → Honeypot*. See [Honeypot](Honeypot).
 |---|---|---|
 | `HONEYPOT_SSH` | none | The honeypot's login and address, such as `root@192.0.2.10` or `root@192.0.2.10:2222`. Empty: no honeypot is read. |
 | `HONEYPOT_LOGS` | `/var/lib/docker/volumes/honeypot_logs/_data` | The folder on the honeypot with `cowrie.json` and `opencanary.json`. |
+| `ABUSEIPDB_KEY` | none | Your AbuseIPDB key, to [report attackers](Honeypot#report-attackers). |
+| `ABUSEIPDB_REPORT` | `false` | `true` reports who attacks the honeypot, in public. Needs the key. |
 
 ## Protection
 
@@ -73,6 +75,7 @@ See [Protection](Protection).
 
 | Variable | Default | What it does |
 |---|---|---|
+| `REPEAT_MAX_DAYS` | `30` | The longest [block for someone who keeps coming back](Blocking#who-comes-back), in days. `0`: never longer than the engine says. |
 | `RATE_LIMIT` | `300` | Requests one address may make in a minute. `0` is no limit. |
 | `PROTECT_ALL` | `false` | `true` also keeps everyone out of NotTonight that your other engines banned. |
 | `PROTECT_CHALLENGE` | `false` | `true` lets someone who is kept out of NotTonight show they are a person instead. Needs the two `TURNSTILE_` keys. |

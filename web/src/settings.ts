@@ -38,6 +38,7 @@ function general(): Kid[] {
   };
   const remove = (k: State['keys'][number]) => dialog(tl('Remove the key {name}?', { name: k.name }), [h('p', {}, tl('Whatever uses it stops working. This can’t be undone.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/keys/remove', { id: k.id }) });
   return [h('div', { class: 'card form' }, field(tl('Theme'), themePicker('')), field(tl('Language'), languagePicker()), h('div', { class: 'row' }, button(tl('What’s new'), news))),
+    h('h2', {}, tl('Who keeps coming back')), settingsCard(tl('Longer blocks'), tl('The first time, an engine decides how long someone is blocked. If they come back after that, it is at least 1 day, then 7 days, then 30 days, then the longest block below. Unblocking someone starts their count again.'), group('repeat')),
     h('h2', {}, tl('Keys for other apps')), h('div', { class: 'bar' }, button(tl('Add a key'), add)),
     live(() => [table([tl('Name'), tl('What it can do'), ''], st.keys.map((k) => h('tr', {}, h('td', {}, k.name), h('td', {}, k.scope === 'write' ? tl('See bans, block and unblock') : tl('See bans')), h('td', { class: 'act' }, h('div', {}, button(tl('Remove'), () => remove(k), 'sm', `k${k.id}`))))), tl('No keys yet.'))])];
 }
