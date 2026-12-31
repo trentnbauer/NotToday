@@ -126,4 +126,4 @@ The **Blocked** page shows a notice when:
 - `BLOCKING_DISABLE=true` in NotTonight's `.env` puts every server back in test mode at once.
 - Stopping a blocker lifts every block. If the Linux one was killed instead, `sudo nft delete table inet nottonight` does the same.
 
-CrowdSec's community block list is not used, only what your own engines caught and the lists you add.
+CrowdSec's community block list is not used, only what your own engines caught and the lists you add. Lists that were loaded into an engine, with `cscli decisions import` or crowdsec-blocklist-import, are left out too: they would fill every server's list. Add such a list on the Sharing page instead.

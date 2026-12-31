@@ -98,7 +98,7 @@ test('only plain JSON objects get in', async (t) => {
 test('one row per attacker, and only what the engines caught themselves', async (t) => {
   const a = await pretend(t), b = await pretend(t);
   a.ban('203.0.113.7'); b.ban('203.0.113.7', { duration: '9h' });
-  a.ban('198.51.100.1', { origin: 'CAPI' }); a.ban('198.51.100.2', { origin: 'lists:x' }); a.ban('198.51.100.3', { type: 'captcha' }); a.ban('198.51.100.4', { duration: '-5s' }); a.ban('192.168.1.5'); a.ban('0.0.0.0/0');
+  a.ban('198.51.100.1', { origin: 'CAPI' }); a.ban('198.51.100.2', { origin: 'lists:x' }); a.ban('198.51.100.5', { origin: 'cscli-import' }); a.ban('198.51.100.6', { origin: 'blocklist-import' }); a.ban('198.51.100.3', { type: 'captcha' }); a.ban('198.51.100.4', { duration: '-5s' }); a.ban('192.168.1.5'); a.ban('0.0.0.0/0');
   const { read } = await app(t, [a, b]);
   const { bans } = await read();
   assert.equal(bans.length, 1);

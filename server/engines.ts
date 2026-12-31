@@ -47,6 +47,9 @@ export function goDuration(s: string): number {
   return (m[1] ? -1 : 1) * (Number(m[2] ?? 0) * 3_600_000 + Number(m[3] ?? 0) * 60_000 + Number(m[4] ?? 0) * 1000);
 }
 
+/** A ban that came from a list somebody else keeps: CrowdSec's community list, or one loaded into the engine (cscli decisions import, crowdsec-blocklist-import). */
+export const fromList = (origin: unknown) => /^(CAPI$|lists|cscli-import$|blocklist-import$)/.test(String(origin));
+
 type Decision = { id: number; origin: string; type: string; value: string; duration: string; simulated?: boolean };
 export type Alert = { id?: number; created_at: string; start_at?: string; stop_at?: string; message?: string; scenario?: string; events_count?: number; source?: { cn?: string; value?: string; ip?: string; as_name?: string }; decisions?: Decision[] | null; events?: { timestamp?: string; meta?: { key: string; value: string }[] | null }[] | null };
 
@@ -95,8 +98,7 @@ async function read(db: DatabaseSync, e: Engine): Promise<void> {
     const since = Date.parse(a.created_at) - skew;
     for (const d of a.decisions ?? []) {
       const net = parseNet(String(d.value)), left = goDuration(String(d.duration));
-      // CAPI and lists are CrowdSec's community list, not something this engine caught.
-      if (!net || d.type !== 'ban' || d.simulated || left <= 0 || d.origin === 'CAPI' || d.origin.startsWith('lists') || tooBroad(net) || isPrivate(net)) continue;
+      if (!net || d.type !== 'ban' || d.simulated || left <= 0 || fromList(d.origin) || tooBroad(net) || isPrivate(net)) continue;
       const value = formatNet(net);
       if (since <= (unblocks.get(value) ?? -Infinity) + 1000) { lifted.push(d.id); continue; } // CrowdSec's times are whole seconds
       const b = bans.get(value), attempts = a.events_count ?? 0;
