@@ -1,0 +1,38 @@
+# Protects NotTonight's own sign-in with fail2ban. Its bans only apply to NotTonight. To share them, use compose.crowdsec.yaml.
+# docker compose -f compose.yaml -f compose.fail2ban.yaml up -d
+# Use this or compose.crowdsec.yaml, not both. PROTECTION_DISABLE=true in .env is the way back in.
+services:
+  app:
+    environment:
+      PROTECTION: fail2ban
+    volumes:
+      - protection:/protection
+
+  fail2ban:
+    image: crazymax/fail2ban:1.1.0
+    restart: unless-stopped
+    # NotTonight puts the log and this start script in the shared volume, so it has to be there first.
+    depends_on:
+      app:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/protection/config/start.sh"]
+    # It only reads a file and writes files, so it gets no network and no firewall.
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [DAC_OVERRIDE]
+    security_opt: ["no-new-privileges:${NO_NEW_PRIVILEGES:-true}"]
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - protection:/protection
+      - fail2ban:/var/lib/fail2ban
+    healthcheck:
+      test: ["CMD", "fail2ban-client", "ping"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+volumes:
+  protection:
+  fail2ban:

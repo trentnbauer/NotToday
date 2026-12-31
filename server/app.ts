@@ -17,6 +17,7 @@ import { type Backups, createBackups } from './backups.ts';
 import { createEnvFile } from './envfile.ts';
 import { createMail } from './mail.ts';
 import { createReleases } from './releases.ts';
+import { createProtect, isProbe, type Protect } from './protect.ts';
 import { basePath, envBool, type Settings } from './settings.ts';
 import { createTunnel, type Tunnel } from './tunnel.ts';
 import { createTurnstile } from './turnstile.ts';
@@ -67,7 +68,7 @@ const count = (v: unknown, max: number): number => {
 };
 const today = () => new Date().toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
 
-export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups') }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups }) {
+export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect }) {
   const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
   const base = basePath(env.BASE_URL), mail = createMail(settings), envFile = createEnvFile(settings), releases = createReleases(doFetch);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
@@ -211,6 +212,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/backups/make': async () => ({ name: await backups.make('manual') }),
     'POST /api/backups/remove': (b, _, s) => { accounts.fresh(s); backups.remove(b.name); },
     'POST /api/backups/restore': async (b, _, s) => { accounts.fresh(s); await backups.restore(b.name, s.who); for (const e of engines) e.lastRead = undefined; void tunnel.sync(); },
+    'GET /api/protection': () => protect.view(),
+    'POST /api/protection/lift': (b) => { protect.lift(b.address); log(db, String(b.address), tx('Unblocked')); },
     'GET /api/env': () => envFile.view(),
     'POST /api/env/allow': (b, _, s) => { accounts.fresh(s, 5); envFile.allow(b.on === true); log(db, '', b.on === true ? tx('Downloading the env file allowed') : tx('Downloading the env file switched off')); },
     'POST /api/env/file': (_b, _, s) => { accounts.fresh(s, 5); const text = envFile.file(version); log(db, '', tx('Env file downloaded, secrets included')); return { text }; },
@@ -261,8 +264,13 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     res.setHeader('content-security-policy', `default-src 'none'; script-src 'self'${cf}; frame-src${cf || " 'none'"}; style-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`);
     const f = Object.hasOwn(FILES, path) && route.startsWith('GET ') ? FILES[path] : undefined;
     const send = (status: number, body: unknown) => { if (!res.headersSent) res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? {})); };
+    let me: Net | null = null;
     try {
-      const far = tunnel.through(req), me = far ?? visitor(req, trustProxy), secure = (trustProxy || !!far) && String(req.headers['x-forwarded-proto']).split(',')[0] === 'https';
+      const far = tunnel.through(req), secure = (trustProxy || !!far) && String(req.headers['x-forwarded-proto']).split(',')[0] === 'https';
+      me = far ?? visitor(req, trustProxy);
+      if (protect.limited(me)) { res.setHeader('retry-after', '60'); send(429, { error: tl('Too many requests. Wait a minute.') }); return; }
+      // Other servers and apps come with a key of their own, which can't be guessed.
+      if (!path.startsWith('/api/v1/') && protect.keepOut(me, () => !!accounts.session(req))) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Your address is blocked, because of what was tried from it. It ends by itself after a few hours.')); return; }
       // Behind Cloudflare Access, NotTonight checks for itself that Access let this visit in. No valid proof: nothing to see.
       const access = far && tunnel.access() ? await tunnel.who(req) : null;
       if (far && tunnel.access() && !access && !tunnel.isPublic(path)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Cloudflare Access didn’t vouch for this visit.')); return; }
@@ -301,7 +309,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
           return;
         }
       }
-      if (!path.startsWith('/api/')) { res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Not found')); return; }
+      if (!path.startsWith('/api/')) { if (isProbe(path)) protect.event(me, 'probe'); res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Not found')); return; }
       const s = accounts.session(req);
       if (!s) throw new UserError(accounts.configured() ? tx('Sign in first.') : tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 401);
       if (route === 'GET /api/backups/file' && !s.mustEnrol) {
@@ -316,7 +324,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       const body = req.method === 'POST' ? await readBody(req, path.startsWith('/api/lists/') ? 5_000_000 : undefined) : {};
       send(200, await actor.run(s.who, () => page(body, me, s, site)));
     } catch (e) {
-      if (e instanceof UserError) { send(e.status, { error: tlog(e.message) }); return; }
+      if (e instanceof UserError) { if (path.startsWith('/api/login') && (e.status === 403 || e.status === 429)) protect.event(me, 'auth'); send(e.status, { error: tlog(e.message) }); return; }
       console.error(e);
       send(500, { error: tl('Something went wrong. The container’s log says what.') });
     }

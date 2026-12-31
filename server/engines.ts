@@ -8,20 +8,24 @@ import { type Ban, BY_HAND, log } from './bans.ts';
 import { transaction } from './db.ts';
 import { reason } from './reasons.ts';
 
-export type Engine = { id: string; name: string; url: string; user: string; password: string; error: string; answered: number | null; metrics: string; reading?: { lines: number; at: number }; token?: string; polling?: Promise<void>; lastRead?: number; deepRead?: number; behind?: string };
+export type Engine = { id: string; name: string; url: string; user: string; password: string; error: string; answered: number | null; metrics: string; reading?: { lines: number; at: number }; file?: string; token?: string; polling?: Promise<void>; lastRead?: number; deepRead?: number; behind?: string };
+
+/** The engine that guards NotTonight itself. */
+export const OWN = 'nottonight';
 
 /** The engines in the environment: the same CONFIG_INSTANCES_n_… lines the CrowdSec Web UI reads. */
 export function enginesFromEnv(env: NodeJS.ProcessEnv, secrets = '/run/secrets'): Engine[] {
   const found = Object.keys(env).map((k) => /^CONFIG_INSTANCES_(\d+)_LAPI_URL$/.exec(k)?.[1]).filter((n) => n !== undefined && env[`CONFIG_INSTANCES_${n}_LAPI_URL`]).sort((a, b) => Number(a) - Number(b)) as string[];
-  const ids = new Set<string>();
-  return found.map((n) => {
+  const ids = new Set<string>(env.PROTECTION?.trim().toLowerCase() === 'crowdsec' ? [OWN] : []);
+  const listed = found.map((n) => {
     const get = (k: string) => env[`CONFIG_INSTANCES_${n}_${k}`] ?? '';
     const e: Engine = { id: get('ID') || n, name: get('NAME') || get('ID') || `Engine ${n}`, url: get('LAPI_URL'), user: get('LAPI_AUTH_USERNAME'), password: get('LAPI_AUTH_PASSWORD'), metrics: get('METRICS_0_URL'), error: tx('Not contacted yet'), answered: null };
     if (ids.has(e.id) || e.id === BY_HAND) throw new Error(`CONFIG_INSTANCES_${n}_ID: "${e.id}" is already used. Give every engine its own ID.`);
     ids.add(e.id);
     if (!/^https?:$/.test(URL.canParse(e.url) ? new URL(e.url).protocol : '')) throw new Error(`CONFIG_INSTANCES_${n}_LAPI_URL must be an address such as http://192.0.2.10:8080`);
     try {
-      if (!e.password && get('LAPI_AUTH_PASSWORD_FILE')) e.password = readFileSync(get('LAPI_AUTH_PASSWORD_FILE'), 'utf8').trim();
+      if (!e.password) e.file = get('LAPI_AUTH_PASSWORD_FILE');
+      if (e.file) e.password = readFileSync(e.file, 'utf8').trim();
       // The login the CrowdSec Web UI stack saved for this engine: its name and password, one per line.
       if (!e.password) [e.user, e.password] = readFileSync(join(secrets, `lapi-${createHash('sha256').update(e.url).digest('hex').slice(0, 16)}`), 'utf8').split('\n');
     } catch (err) {
@@ -31,6 +35,9 @@ export function enginesFromEnv(env: NodeJS.ProcessEnv, secrets = '/run/secrets')
     }
     return e;
   });
+  // The engine that compose.crowdsec.yaml puts next to the app. It makes this login itself, once it runs.
+  const own: Engine = { id: OWN, name: 'NotTonight', url: 'http://crowdsec:8080', user: 'nottonight', password: '', file: join(env.PROTECTION_DIR || '/protection', 'machine'), metrics: 'http://crowdsec:6060/metrics', error: tx('Not contacted yet'), answered: null };
+  return ids.has(OWN) && !listed.some((e) => e.id === OWN) ? [...listed, own] : listed;
 }
 
 /** Milliseconds in a Go duration such as "3h59m58.2s" or "-5s". */
@@ -130,6 +137,7 @@ export async function readMetrics(e: Engine, now = Date.now()): Promise<void> {
 
 /** One read of one engine. Never throws; a read already under way is shared. */
 export function poll(db: DatabaseSync, e: Engine): Promise<void> {
+  if (e.file) try { e.password = readFileSync(e.file, 'utf8').trim(); } catch { /* not made yet, or gone for now */ }
   if (!e.password) return Promise.resolve();
   return e.polling ??= (async () => {
     const before = e.error;
