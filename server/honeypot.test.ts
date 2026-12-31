@@ -58,6 +58,11 @@ test('counts for the pages: every line once, per period, with the country the en
   const o = overviewPage(db, 24);
   assert.deepEqual([o.addresses, o.commands, o.typed[0].value, o.reasons[0].n], [3, 1, 'uname -a', 2]);
   assert.equal(o.countries.find((c) => c.country === 'NL')!.n, 2);
+  // Holes they tried: the most tried first, by the name people know, and only in the period.
+  const now = Date.now(), tried = db.prepare("INSERT INTO attacks (source, alert, at, value, raised, cve) VALUES ('e0', ?, ?, ?, '', ?)");
+  db.exec("INSERT INTO cves VALUES ('CVE-2026-142748', 'Code Injection', '', '', 0)");
+  for (const [i, [at, ip, cve]] of ([[now - 9000, '203.0.113.7', 'CVE-2020-0001'], [now - 5000, '203.0.113.7', 'CVE-2026-142748'], [now - 3000, '203.0.113.8', 'CVE-2026-142748'], [old, '203.0.113.9', 'CVE-2020-0001'], [now, '203.0.113.9', '']] as const).entries()) tried.run(i, at, ip, cve);
+  assert.deepEqual(overviewPage(db, 24).holes, [{ id: 'CVE-2026-142748', name: 'NemesIIS: Code Injection', n: 2, addresses: 2, last: now - 3000 }, { id: 'CVE-2020-0001', name: 'CVE-2020-0001', n: 1, addresses: 1, last: now - 9000 }]);
   trim(db, 4);
   assert.equal(honeypotPage(db, 24).visits, 2); // the oldest went
   assert.equal((db.prepare('SELECT count(*) AS n FROM honeypot').get() as { n: number }).n, 4);
