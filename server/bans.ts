@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { DatabaseSync } from 'node:sqlite';
 import { tx } from '../lib/i18n.ts';
-import { allowIndex, contains, formatNet, isPrivate, type Net, parseNet, PRIVATE, subtract, tooBroad } from '../lib/net.ts';
+import { allowIndex, contains, formatNet, isPrivate, type Net, parseNet, PRIVATE, sizeOf, subtract, tooBroad } from '../lib/net.ts';
 import { transaction } from './db.ts';
 import { allowlistNets } from './allowlists.ts';
 import { allLists, netsOf, sourceOf } from './lists.ts';
@@ -48,6 +48,9 @@ export function activeBans(db: DatabaseSync, server?: number): Row[] {
 
 export const neverNets = (db: DatabaseSync) => [...(db.prepare('SELECT target FROM never').all() as { target: string }[]).map((x) => parseNet(x.target)!), ...allLists(db).filter((l) => l.use === 'never').flatMap(netsOf), ...allowlistNets(db)];
 
+/** The safety stop for size: a list may hold this much without asking (four /8 networks, 2% of the internet). Past that, new networks of WIDE or bigger wait. */
+const MOST = 4, WIDE = 2 ** -8; // a /16, or a /24 for IPv6
+
 /** What a server should block now. `held` new entries wait for someone to accept them (the safety stop); `over` didn't fit its limit. */
 export function listFor(db: DatabaseSync, server: Server): { entries: string[]; wanted: string[]; held: number; over: number } {
   const allowed = allowIndex([...PRIVATE, ...neverNets(db)]);
@@ -57,8 +60,9 @@ export function listFor(db: DatabaseSync, server: Server): { entries: string[]; 
   const all = new Set(nets.flatMap((net) => subtract(net, allowed(net))).map(formatNet));
   const wanted = [...all].slice(0, server.max), over = all.size - wanted.length;
   const served = new Set(JSON.parse(server.served) as string[]);
-  if (wanted.length <= 200 || wanted.length <= served.size * 3) return { entries: wanted, wanted, held: 0, over };
-  const entries = wanted.filter((x) => served.has(x));
+  const many = wanted.length > 200 && wanted.length > served.size * 3, big = wanted.reduce((n, x) => n + sizeOf(x), 0) > MOST;
+  if (!many && !big) return { entries: wanted, wanted, held: 0, over };
+  const entries = wanted.filter((x) => served.has(x) || (!many && sizeOf(x) < WIDE));
   return { entries, wanted, held: wanted.length - entries.length, over };
 }
 
