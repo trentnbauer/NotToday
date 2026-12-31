@@ -35,6 +35,7 @@ test('alerts are kept once each, with or without a ban, and without the communit
   add(1, '203.0.113.7', now - 2 * HOUR);
   add(2, '203.0.113.8', now - HOUR, { decisions: null });
   add(3, '203.0.113.9', now - HOUR, { decisions: [{ id: 3, origin: 'CAPI', type: 'ban', value: '203.0.113.9', duration: '1h' }] });
+  add(4, '203.0.113.10', now - HOUR, { decisions: [{ id: 4, origin: 'blocklist-import', type: 'ban', value: '203.0.113.10', duration: '1h' }] });
   on.alerts.push({ id: 'x' }, { id: 5, created_at: 'never' });
   await readAttacks(db, e);
   // The engine forgets that a decision existed: the alert still led to a ban. Its clock is a minute off now: still the same alert.

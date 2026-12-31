@@ -3,7 +3,7 @@ import { locale, tx } from '../lib/i18n.ts';
 import { formatNet, parseNet } from '../lib/net.ts';
 import { UserError } from './bans.ts';
 import { transaction } from './db.ts';
-import { type Alert, authed, clockOff, type Engine, explain } from './engines.ts';
+import { type Alert, authed, clockOff, type Engine, explain, fromList } from './engines.ts';
 import { reason } from './reasons.ts';
 
 // CrowdSec's alerts, one per time an engine caught someone, whether or not it led to a ban. NotTonight keeps them longer than an engine
@@ -28,7 +28,7 @@ export async function readAttacks(db: DatabaseSync, e: Engine, now = Date.now())
     for (const a of alerts) {
       const raised = Date.parse(a?.created_at), at = raised - (Math.abs(skew) > 5000 ? skew : 0), decisions = a?.decisions ?? [];
       if (!Number.isSafeInteger(a?.id) || !Number.isFinite(at) || at < now - KEEP) continue;
-      if (decisions.some((d) => d.origin === 'CAPI' || String(d.origin).startsWith('lists'))) continue; // the community list, not something this engine caught
+      if (decisions.some((d) => fromList(d.origin))) continue; // a list, not something this engine caught
       const value = text(a.source?.value || a.source?.ip), net = parseNet(value);
       // The engine's own time is part of the key: numbers start again when it is installed again, and our corrected time differs a little on every read.
       add.run(e.id, a.id!, Math.round(at), net ? formatNet(net) : value, text(a.source?.cn, 2), text(a.source?.as_name), reason(a, decisions[0]?.origin ?? ''), text(a.scenario), Math.max(0, Math.trunc(Number(a.events_count)) || 0),
