@@ -7,7 +7,7 @@ import { inLang, lang, langContext, langOf, locale, localeFor, resolveLang, tl, 
 import { formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
 import { type Accounts, createAccounts, type Session } from './accounts.ts';
 import { newKey, sha256, visitor } from './auth.ts';
-import { activeBans, actor, block, BY_HAND, CAN_ASK, KINDS, listFor, log, type Server, unblock, UserError } from './bans.ts';
+import { activeBans, actor, block, BY_HAND, CAN_ASK, KINDS, listFor, log, pause, pausedSince, type Server, unblock, UserError } from './bans.ts';
 import { allowlists, useAllowlist } from './allowlists.ts';
 import { attack, attacks } from './attacks.ts';
 import { type Countries, createCountries } from './countries.ts';
@@ -88,7 +88,9 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
   const base = basePath(env.BASE_URL), mail = createMail(settings), weekly = createWeekly(db, settings, mail), envFile = createEnvFile(settings), releases = createReleases(doFetch);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
   const servers = () => db.prepare('SELECT * FROM servers ORDER BY name').all() as Server[];
-  const mode = (s: Server) => (blockingOff ? 'test' : s.mode); // BLOCKING_DISABLE, the way back in
+  const mode = (s: Server) => (blockingOff || pausedSince(db) ? 'test' : s.mode); // BLOCKING_DISABLE, the way back in, and the pause button
+  /** Blocks again when blocking is resumed. */
+  const isPaused = (s: Server) => !blockingOff && s.mode === 'live' && !!pausedSince(db);
   const server = (id: unknown): Server => {
     const s = db.prepare('SELECT * FROM servers WHERE id = ?').get(count(id, Number.MAX_SAFE_INTEGER)) as Server | undefined;
     if (!s) throw new UserError(tx('That server no longer exists.'), 404);
@@ -105,13 +107,13 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
 
   const state = (me: Net | null, s: Session) => (s.mustEnrol ? { version, now: Date.now(), account: accounts.account(s) } : {
     account: accounts.account(s), people: accounts.people(), settings: settings.view(), tunnel: tunnel.view(), honeypot: honeypot.view(), reports: reports.view(),
-    version, now: Date.now(), blockingOff,
+    version, now: Date.now(), blockingOff, paused: pausedSince(db),
     me: me && formatNet(me), meHome: !!me && isPrivate(me),
     engines: engines.map(({ id, name, error, answered, reading, behind }) => ({ id, name, error, answered, reading, behind })),
     bans: activeBans(db),
     servers: servers().map((s) => {
       const { entries, held, over } = listFor(db, s);
-      return { id: s.id, name: s.name, mode: mode(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem, traffic: !!s.traffic, challenge: !!s.challenge, ...countries.view(s) };
+      return { id: s.id, name: s.name, mode: mode(s), paused: isPaused(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem, traffic: !!s.traffic, challenge: !!s.challenge, ...countries.view(s) };
     }),
     lists: allLists(db).map(({ entries, ...l }) => ({ ...l, source: sourceOf(l.id), count: (JSON.parse(entries) as string[]).length })),
     presets: PRESETS, allowlists: allowlists(db),
@@ -151,9 +153,14 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       log(db, n, tx('Server added'));
       return { key };
     },
+    'POST /api/pause': (b) => {
+      if (typeof b.on !== 'boolean') throw new UserError(tx('Say whether to pause or to resume.'));
+      pause(db, b.on);
+    },
     'POST /api/servers/mode': (b) => {
       const s = server(b.id), to = b.live === true ? 'live' : 'test';
       if (blockingOff) throw new UserError(tx('Blocking is switched off by BLOCKING_DISABLE in .env.'), 409);
+      if (to === 'live' && pausedSince(db)) throw new UserError(tx('Blocking is paused. Resume it first.'), 409);
       db.prepare('UPDATE servers SET mode = ? WHERE id = ?').run(to, s.id);
       log(db, s.name, to === 'live' ? tx('Started blocking') : tx('Back to test mode'));
     },
@@ -290,7 +297,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
         const b = await readBody(req), applied = count(b.applied, 1e9), counts = b.stopped !== undefined, stopped = counts ? count(b.stopped, 1e12) : 0, lands = b.countries === undefined ? null : count(b.countries, 1e9), day = today(), now = Date.now();
         if (b.problem !== undefined && (typeof b.problem !== 'string' || b.problem.length > 300)) throw new UserError(tx('Keep the problem under 300 characters.'));
         const problem = String(b.problem ?? '').replace(/[\0-\x1f\x7f-\x9f]/g, ' ').trim(); // it is also written to the log
-        db.prepare("UPDATE servers SET seen = ?, applied = ?, stopped = min(CASE WHEN day = ? THEN stopped ELSE 0 END + ?, 9007199254740991), day = ?, counts = ?, lands = ?, problem = ?, trouble = CASE WHEN ? = '' THEN NULL ELSE coalesce(trouble, ?) END WHERE id = ?").run(now, applied, day, stopped, day, Number(counts), lands, problem, problem, now, module!.id);
+        db.prepare("UPDATE servers SET seen = ?, applied = ?, stopped = min(CASE WHEN day = ? THEN stopped ELSE 0 END + ?, 9007199254740991), day = ?, counts = ?, lands = ?, problem = ?, trouble = CASE WHEN ? = '' THEN NULL ELSE coalesce(trouble, ?) END WHERE id = ?").run(now, applied, day, isPaused(module!) ? 0 : stopped, day, Number(counts), lands, problem, problem, now, module!.id);
         if (stopped && mode(module!) === 'live') db.prepare('INSERT INTO stopped VALUES (?, ?, ?) ON CONFLICT (day, server) DO UPDATE SET n = min(n + excluded.n, 9007199254740991)').run(day, module!.id, stopped); // for the weekly summary
         return {};
       }

@@ -27,7 +27,7 @@ export function countriesDialog(s: Server): void {
           : null;
       dialog(tl('Block these countries on {server}?', { server: s.name }), [h('p', {}, named(countries)), own,
         h('p', { class: 'muted' }, tl('That is {percent} of all IPv4 addresses, in {n} networks. Services you use from there, such as monitoring or certificate checks, can’t reach {server} either.', { percent: look.v4.toLocaleString(locale(), { style: 'percent', maximumSignificantDigits: 2 }), n: num(look.networks), server: s.name })),
-        h('p', { class: 'muted' }, s.mode === 'live' ? tl('It starts within a minute.') : tl('{server} is in test mode, so it only counts them for now.', { server: s.name }))],
+        h('p', { class: 'muted' }, s.mode === 'live' ? tl('It starts within a minute.') : s.paused ? tl('Blocking is paused. It starts when you resume.') : tl('{server} is in test mode, so it only counts them for now.', { server: s.name }))],
       { text: tl('Block these countries'), cls: 'primary', ok: save });
     },
   });

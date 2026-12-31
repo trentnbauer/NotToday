@@ -187,6 +187,27 @@ test('BLOCKING_DISABLE puts every server in test mode', async (t) => {
   assert.equal((await ui('/api/servers/mode', { id: s.id, live: true })).status, 409);
 });
 
+test('pausing puts every server in test mode, and resuming puts each back as it was', async (t) => {
+  const { server, ui, call, read, db } = await app(t), live = await server('Latte'), test = await server('Mocha'), other = await server('Decaf');
+  for (const s of [live, other]) await ui('/api/servers/mode', { id: s.id, live: true });
+  const modes = async () => Promise.all([live, test, other].map(async (s) => (await s.list()).mode)), pause = (on: unknown) => ui('/api/pause', { on });
+  await live.report({ applied: 1, stopped: 4 });
+  assert.equal((await call('/api/pause', { on: true })).status, 401);
+  assert.equal((await pause('yes')).status, 400);
+  await pause(true); await pause(true); // a second tap changes nothing
+  assert.deepEqual(await modes(), ['test', 'test', 'test']);
+  const s = await read();
+  assert.ok(Date.now() - s.paused < 60_000);
+  assert.deepEqual(s.servers.map((x: Record<string, unknown>) => [x.name, x.mode, x.paused]), [['Decaf', 'test', true], ['Latte', 'test', true], ['Mocha', 'test', false]]);
+  await live.report({ applied: 1, stopped: 3 }); // these got through
+  assert.equal((await read()).servers[1].stopped, 4);
+  assert.equal((await ui('/api/servers/mode', { id: test.id, live: true })).status, 409);
+  await ui('/api/servers/mode', { id: other.id, live: false }); // stays in test mode afterwards
+  await pause(false);
+  assert.deepEqual([await modes(), (await read()).paused], [['live', 'test', 'test'], 0]);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM history WHERE text IN ('Blocking paused on every server', 'Blocking resumed')").get()!.n, 2);
+});
+
 test('the never-block list wins, even against a network that contains the address', async (t) => {
   const a = await pretend(t);
   a.ban('203.0.113.0/30'); a.ban('198.51.100.9');

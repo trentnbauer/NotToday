@@ -58,7 +58,13 @@ export function createDemo({ made, answers, attacks }: Demo, start = Date.now())
     '/api/unblock': (b) => lift(String(b.target)),
     '/api/unblock-me': () => ({ lifted: [] }),
     '/api/link': (b) => { state.links = state.links.filter((l) => l.source !== b.source || l.server !== b.server); if (b.on === true) state.links.push({ source: String(b.source), server: Number(b.server) }); },
-    '/api/servers/mode': (b) => { const s = server(b.id); s.mode = b.live === true ? 'live' : 'test'; note(s.name, s.mode === 'live' ? 'Started blocking' : 'Back to test mode'); },
+    '/api/pause': (b) => {
+      const on = b.on === true;
+      for (const s of state.servers) if (on ? s.mode === 'live' : s.paused) { s.mode = on ? 'test' : 'live'; s.paused = on; }
+      state.paused = on ? Date.now() : 0;
+      note('', on ? 'Blocking paused on every server' : 'Blocking resumed');
+    },
+    '/api/servers/mode': (b) => { const s = server(b.id); s.paused = false; s.mode = b.live === true ? 'live' : 'test'; note(s.name, s.mode === 'live' ? 'Started blocking' : 'Back to test mode'); },
     '/api/servers/challenge': (b) => { const s = server(b.id); s.challenge = b.on === true; note(s.name, s.challenge ? 'Now checks for a person instead of blocking' : 'Blocks again, without a check for a person'); },
     '/api/servers/countries/look': (b) => ({ networks: (b.countries as string[]).length * 3000, v4: Math.min(.9, (b.countries as string[]).length * .012), own: '' }),
     '/api/servers/countries': (b) => { const s = server(b.id); s.countries = b.countries as string[]; s.networks = s.lands = s.countries.length * 3000; note(s.name, s.countries.length ? `Countries it blocks: ${s.countries.map(country).join(', ')}` : 'No longer blocks any country'); },

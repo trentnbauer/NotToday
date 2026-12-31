@@ -158,6 +158,7 @@ Each part should be useful on its own.
 - [x] "Am I under attack?" alert
 - [x] The same alerts on a phone, through ntfy, Discord or Telegram, asked for by Trent
 - [x] A weekly summary by email, asked for by Trent
+- [x] A pause button, asked for by Trent: one tap puts every server in test mode, another puts each back as it was
 - [x] Module tested with long lists. When a server's limit is reached, its own bans go first.
 
 ### Part 3: Honeypot page
