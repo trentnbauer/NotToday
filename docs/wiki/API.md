@@ -4,7 +4,7 @@ Every call needs `Authorization: Bearer <key>`. Make a key for an app under **Se
 
 | Call | Key | What it does |
 |---|---|---|
-| `GET /api/v1/bans` | see bans, or block | Every active ban, one per attacker, as JSON. |
+| `GET /api/v1/bans` | see bans, or block | Every active ban, one per attacker, as JSON. `times` is how often they were caught again after an earlier block, counting the first. |
 | `POST /api/v1/block` | block | Bans `target` for `hours` (up to 8760), with an optional `reason`. |
 | `POST /api/v1/unblock` | block | Lifts every ban that covers `target`, everywhere. Answers with the list, `lifted`. |
 | `GET /api/v1/blocklist` | blocker | What this server should block: one address or network per line, IPv4 and IPv6. The `X-Mode` header is `test` or `live`. With `X-Traffic: on`, someone wants this server's visitors counted. With `X-Action: challenge`, visitors should get a check that they are a person instead of a block. Only a Cloudflare blocker is ever sent that. |

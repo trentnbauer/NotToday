@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { createHandler } from '../server/app.ts';
 import type { Attack } from '../server/attacks.ts';
+import { lasts } from '../server/bans.ts';
 import { openDb } from '../server/db.ts';
 import type { Engine } from '../server/engines.ts';
 import { openSettings, openVault } from '../server/settings.ts';
@@ -52,6 +53,12 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
     ban.run(engine, value, since + 4 * HOUR, since, reason, scenario, n + (i % 3), country);
     if (i % 6 === 1) ban.run('wings', value, since + 4 * HOUR + 60_000, since + 60_000, 'Looked for weak spots on a website', 'crowdsecurity/http-probing', 4, country);
     past.run(since, value, `Caught by ${names[engine]}: ${reason}`, '');
+  }
+  // Some came back after an earlier block, so theirs lasts longer.
+  for (const [i, { value, since }] of (db.prepare("SELECT value, since FROM bans WHERE source = 'honeypot' ORDER BY since DESC LIMIT 12").all() as { value: string; since: number }[]).entries()) if (i % 4 === 1) {
+    const times = 2 + (i % 3), until = since + lasts(times, 30);
+    db.prepare("INSERT INTO repeats VALUES (?, 'honeypot', ?, ?, ?)").run(value, times, until, since + 4 * HOUR);
+    db.prepare("UPDATE bans SET until = ? WHERE value = ? AND source = 'honeypot'").run(until, value);
   }
   db.exec('UPDATE servers SET traffic = 1 WHERE id = 2');
   const visit = db.prepare('INSERT INTO traffic VALUES (?, ?, ?, ?, ?, ?)'), day = new Date().toLocaleDateString('sv');

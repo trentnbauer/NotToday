@@ -6,7 +6,7 @@ set -euo pipefail
 : "${APP_IMAGE:?set APP_IMAGE}" "${BLOCKER_IMAGE:?set BLOCKER_IMAGE}"
 CROWDSEC_IMAGE="${CROWDSEC_IMAGE:-crowdsecurity/crowdsec:v1.8.3}"
 p="nt-test-$$" dir="$(mktemp -d)"
-ATTACKER=203.0.113.66 BYSTANDER=203.0.113.77 SERVER=203.0.113.10
+RETURNER=203.0.113.99 ATTACKER=203.0.113.66 BYSTANDER=203.0.113.77 SERVER=203.0.113.10
 pw="$(openssl rand -hex 16)" engine_pw="$(openssl rand -hex 16)"
 
 cleanup() {
@@ -56,10 +56,16 @@ filter: evt.Meta.log_type == 'honeypot'
 groupby: evt.Meta.source_ip
 labels: {remediation: true}
 EOF
+cat > "$dir/profiles.yaml" <<EOF
+name: short
+filters: [Alert.GetValue() == '$RETURNER']
+decisions: [{type: ban, duration: 25s}]
+on_success: break
+EOF
 mkdir "$dir/logs"; touch "$dir/logs/honeypot.json" "$dir/logs/nginx.log"; chmod -R a+rX "$dir"
 docker run -d --name "$p-engine" --network "$p" -e DISABLE_ONLINE_API=true -e COLLECTIONS=crowdsecurity/nginx -e AGENT_USERNAME=nottonight -e AGENT_PASSWORD="$engine_pw" \
   -v /var/lib/crowdsec/data -v "$dir/logs:/logs:ro" -v "$dir/acquis.yaml:/etc/crowdsec/acquis.d/honeypot.yaml:ro" -v "$dir/raw.yaml:/etc/crowdsec/parsers/s00-raw/test.yaml:ro" \
-  -v "$dir/parser.yaml:/etc/crowdsec/parsers/s01-parse/honeypot.yaml:ro" -v "$dir/scenario.yaml:/etc/crowdsec/scenarios/honeypot.yaml:ro" -v "$dir/nemesiis.yaml:/etc/crowdsec/scenarios/nemesiis.yaml:ro" "$CROWDSEC_IMAGE" >/dev/null
+  -v "$dir/profiles.yaml:/etc/crowdsec/profiles.yaml.local:ro" -v "$dir/parser.yaml:/etc/crowdsec/parsers/s01-parse/honeypot.yaml:ro" -v "$dir/scenario.yaml:/etc/crowdsec/scenarios/honeypot.yaml:ro" -v "$dir/nemesiis.yaml:/etc/crowdsec/scenarios/nemesiis.yaml:ro" "$CROWDSEC_IMAGE" >/dev/null
 docker run -d --name "$p-app" --network "$p" --read-only --cap-drop ALL -p 127.0.0.1::3000 -v /data -e APP_PASSWORD="$pw" \
   -e CONFIG_INSTANCES_0_LAPI_URL="http://$p-engine:8080" -e CONFIG_INSTANCES_0_ID=honeypot -e CONFIG_INSTANCES_0_NAME=Honeypot -e CONFIG_INSTANCES_0_METRICS_0_URL="http://$p-engine:6060/metrics" \
   -e CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME=nottonight -e CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD="$engine_pw" "$APP_IMAGE" >/dev/null
@@ -151,8 +157,23 @@ has '[.bans[] | select(.value == "203.0.113.87")] == []' >/dev/null || { echo "F
 tried() { api /api/holes | jq -e '.holes[0] | .id == "CVE-2026-142748" and .n > 0'; }
 until_ok 80 "the Security holes page says it was tried here" tried
 
-docker stop "$p-app" >/dev/null; sleep 12
+# Someone whose bans last 25 seconds on the engine comes back after the first one.
+touch_again() { echo "{\"src_host\":\"$RETURNER\",\"dst_port\":22,\"n\":$RANDOM}" >> "$dir/logs/honeypot.json"; }
+returner() { has "[.bans[] | select(.value == \"$RETURNER\")] | $1"; }
+touch_again
+until_ok 30 "the first ban is as short as the engine says" returner 'length == 1 and .[0].times == 1 and .[0].until - .[0].since < 60000'
+until_ok 60 "and ends" returner 'length == 0'
+touch_again
+until_ok 30 "the second lasts a day" returner '.[0].times == 2 and .[0].until - .[0].since >= 86400000'
+engine_done() { ! docker exec "$p-engine" cscli decisions list -o json | grep -q "$RETURNER"; }
+until_ok 60 "the engine's own ban ends" engine_done
+sleep 12
+until_ok 1 "and NotTonight keeps blocking them" returner 'length == 1'
+api /api/unblock "{\"target\":\"$RETURNER\"}" >/dev/null
+until_ok 15 "until someone unblocks them" returner 'length == 0'
+
+docker pause "$p-app" >/dev/null; sleep 12 # it takes requests but never answers, so the blocker is waiting when it is told to stop
 until_ok 1 "the list stays while NotTonight is away" blocked attacker
-docker stop "$p-blocker" >/dev/null
+docker stop -t 1 "$p-blocker" >/dev/null
 until_ok 5 "stopping the blocker lifts every block" visits attacker
 echo "All checks passed."
