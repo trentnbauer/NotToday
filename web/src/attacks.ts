@@ -104,8 +104,8 @@ export function attacksPage(block: (address: string) => void, unblock: (address:
           st.engines.length > 1 && !from.value && top(tl('Engines'), d.top.source, sourceName, (k) => { from.value = k; again(); })),
         table([tl('When'), tl('Address'), tl('What they did'), tl('Caught by'), ''], d.rows.map((a) => h('tr', {},
           h('td', { class: 'muted' }, when(a.at)),
-          h('td', {}, h('div', { class: 'mono' }, a.value), h('div', { class: 'muted small' }, [country(a.country), a.network].filter(Boolean).join(' · '))),
-          h('td', { title: a.scenario || null }, h('div', {}, tlog(a.reason)), h('div', { class: 'muted small' }, [a.attempts ? tries(a.attempts) : '', a.banned ? '' : tl('not banned')].filter(Boolean).join(' · '))),
+          h('td', {}, h('div', { class: 'mono' }, a.value), h('div', { class: 'muted small' }, [country(a.country), a.network].filter(Boolean).join(', '))),
+          h('td', { title: a.scenario || null }, h('div', {}, tlog(a.reason)), h('div', { class: 'muted small' }, [a.attempts ? tries(a.attempts) : '', a.banned ? '' : tl('not banned')].filter(Boolean).join(', '))),
           h('td', { 'data-l': tl('Caught by') }, sourceName(a.source)),
           h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `a${a.id}`, 'aria-label': tl('Details of {address}', { address: a.value }), onclick: () => attackDetails(a, block, unblock) }, tl('Details')))))),
         search.value || from.value ? tl('Nothing matches.') : st.engines.length ? tl('No alerts in this period.') : tl('No engines yet. Add them to .env, as the Installation page of the wiki shows.')),
@@ -118,5 +118,5 @@ export function attacksPage(block: (address: string) => void, unblock: (address:
   const timer = setInterval(() => { if (!body.isConnected) clearInterval(timer); else if (!document.hidden && !body.contains(document.activeElement) && !body.matches(':hover') && !document.querySelector('dialog')) void draw(); }, MIN);
   return [head(tl('Alerts'), sub),
     live(() => st.engines.filter((e) => e.behind && !e.error).map((e) => h('div', { class: 'card notice' }, h('div', {}, h('strong', {}, tl('New alerts from {engine} can’t be read', { engine: e.name })), h('p', { class: 'muted small' }, tlog(e.behind!)))))),
-    h('div', { class: 'bar' }, dates, from, search), body];
+    h('div', { class: 'bar' }, search, dates, from), body];
 }

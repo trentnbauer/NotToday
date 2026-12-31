@@ -88,7 +88,7 @@ Usernames and commands come from the honeypot. For an address only another engin
 
 ## Unblock someone
 
-*Unblock* lifts a ban on every engine and server. If an engine is offline, it is told once it answers. A new attack after that bans the address again. Unblocking one address also lifts a banned network that contains it.
+*Unblock* lifts a ban on every engine and server. If an engine is offline, it is told once it answers. A new attack after that bans the address again, as soon as the engine reports it. Some scenarios wait before they report the same address again: the [ComposeFiles](https://github.com/trentnbauer/ComposeFiles) honeypot waits an hour. Unblocking one address also lifts a banned network that contains it.
 
 *Unblock me* does this for the address you are visiting from. From home NotTonight usually sees your private address, so find your public one in the list instead.
 
@@ -126,4 +126,4 @@ The **Blocked** page shows a notice when:
 - `BLOCKING_DISABLE=true` in NotTonight's `.env` puts every server back in test mode at once.
 - Stopping a blocker lifts every block. If the Linux one was killed instead, `sudo nft delete table inet nottonight` does the same.
 
-CrowdSec's community block list is not used, only what your own engines caught and the lists you add.
+CrowdSec's community block list is not used, only what your own engines caught and the lists you add. Lists that were loaded into an engine, with `cscli decisions import` or crowdsec-blocklist-import, are left out too: they would fill every server's list. Add such a list on the Sharing page instead.

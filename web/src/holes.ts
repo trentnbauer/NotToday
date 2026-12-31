@@ -4,7 +4,7 @@ import type { Hole } from '../../server/cves.ts';
 import { when } from './attacks.ts';
 import { api, button, h, head, type Kid, num, select, table } from './ui.ts';
 
-const rule = (x: Hole): Kid => (x.log || x.waf ? h('div', {}, [x.log ? tl('In logs') : '', x.waf ? tl('With the web firewall (AppSec)') : ''].filter(Boolean).join(' · ')) : h('span', { class: 'muted' }, tl('No rule yet')));
+const rule = (x: Hole): Kid => (x.log || x.waf ? h('div', {}, [x.log ? tl('In logs') : '', x.waf ? tl('With the web firewall (AppSec)') : ''].filter(Boolean).join(', ')) : h('span', { class: 'muted' }, tl('No rule yet')));
 const FILTERS: Record<string, { name: () => string; fits: (x: Hole) => unknown }> = {
   all: { name: () => tl('All of them'), fits: () => true }, tried: { name: () => tl('Tried here'), fits: (x) => x.n }, rule: { name: () => tl('With a rule'), fits: (x) => x.log || x.waf }, none: { name: () => tl('Without a rule'), fits: (x) => !x.log && !x.waf },
 };
@@ -21,7 +21,7 @@ export function holesPage(): Kid[] {
     body.replaceChildren(...[
       !!error && h('div', { class: 'card notice', role: 'status' }, h('div', {}, h('strong', {}, tl('The lists can’t be read right now')), h('p', { class: 'muted small' }, tlog(error)))),
       table([tl('Security hole'), tl('How CrowdSec spots it'), tl('Tried here')], found.slice(0, limit).map((x) => h('tr', {},
-        h('td', {}, h('div', {}, x.name || x.id), h('div', { class: 'muted small' }, h('a', { href: `https://nvd.nist.gov/vuln/detail/${x.id}`, target: '_blank', rel: 'noreferrer' }, x.id), x.added ? ` · ${tl('on CISA’s list since {date}', { date: when(Date.parse(`${x.added}T12:00`), { dateStyle: 'medium' }) })}` : '', x.ransom ? ` · ${tl('used for ransomware')}` : '')),
+        h('td', {}, h('div', {}, x.name || x.id), h('div', { class: 'muted small' }, h('a', { href: `https://nvd.nist.gov/vuln/detail/${x.id}`, target: '_blank', rel: 'noreferrer' }, x.id), x.added ? `, ${tl('on CISA’s list since {date}', { date: when(Date.parse(`${x.added}T12:00`), { dateStyle: 'medium' }) })}` : '', x.ransom ? `, ${tl('used for ransomware')}` : '')),
         h('td', { 'data-l': tl('How CrowdSec spots it') }, rule(x)),
         h('td', { 'data-l': tl('Tried here') }, x.n ? [h('div', {}, x.n === 1 ? tl('1 alert') : tl('{n} alerts', { n: num(x.n) })), h('div', { class: 'muted small' }, when(x.last!))] : h('span', { class: 'muted' }, tl('Never'))))),
       all.length ? tl('Nothing matches.') : tl('The lists haven’t been read yet. That happens within a minute of the start, and then every day.')),

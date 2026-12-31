@@ -15,7 +15,7 @@ const waiting = () => [st.blockingOff && h('div', { class: 'card notice' }, h('s
 
 /** Everything that needs attention now. */
 const notices = (): Kid[] => [...waiting(), ...st.alerts.filter((a) => !a.key.startsWith('engine:')).map((a) => h('div', { class: `card notice${a.key === 'attack' ? ' bad' : ''}`, role: 'status' }, h('div', {}, h('strong', {}, tlog(a.text)), h('p', { class: 'muted small' }, a.key === 'attack' ? tl('A normal hour has about {n}. They are being blocked as usual.', { n: num(Math.round(st.pace.normal)) }) : tl('For {time}', { time: span(st.now - a.since) }))))), ...st.engines.filter((e) => e.error).map((e) => h('div', { class: 'card notice' }, h('div', {}, h('strong', {}, tl('{engine} isn’t answering', { engine: e.name })), h('p', { class: 'muted small' }, tlog(e.error)))))];
-const serverStrip = (): Kid => !!st.servers.length && h('div', { class: 'card strip' }, st.servers.map((s) => h('div', {}, s.name, h('div', { class: 'small' }, status(s), !silent(s) && s.counts && h('span', { class: 'muted' }, ' · ', s.mode === 'live' ? tl('{n} stopped today', { n: num(s.stopped) }) : tl('{n} would be stopped today', { n: num(s.stopped) }))))));
+const serverStrip = (): Kid => !!st.servers.length && h('div', { class: 'card strip' }, st.servers.map((s) => h('div', {}, s.name, h('div', { class: 'small' }, status(s), !silent(s) && s.counts && h('span', { class: 'muted' }, ', ', s.mode === 'live' ? tl('{n} stopped today', { n: num(s.stopped) }) : tl('{n} would be stopped today', { n: num(s.stopped) }))))));
 
 function lifted(values: string[], none: string): void {
   if (!values.length) return toast(none);
@@ -147,7 +147,7 @@ function serversPage(): Kid[] {
     dialog(tl('Add a server'), [h('p', { class: 'muted' }, tl('It starts in test mode with nothing shared to it, so it blocks nobody yet.')), field(tl('Name'), n), field(tl('What does the blocking'), kind)], {
       text: tl('Add'), cls: 'primary', ok: async () => {
         const { key } = await change<{ key: string }>('/api/servers/add', { name: n.value, kind: kind.value });
-        showKey(tl('Connect {server}', { server: n.value.trim() }), kind.value === 'linux' ? tl('Put these lines in the .env file next to the blocker’s compose file on that server. The key is shown only once.') : tl('Put these lines in the .env file next to {file}, and fill in the empty ones. The Blocking page of the wiki shows where they come from. The key is shown only once.', { file: `compose.${kind.value}.yaml` }), `NOTTONIGHT_URL=${here()}\nNOTTONIGHT_KEY=${key}${EXTRA[kind.value] ?? ''}`);
+        showKey(tl('Connect {server}', { server: n.value.trim() }), [kind.value === 'linux' ? tl('Put these lines in the .env file next to the blocker’s compose file on that server. The key is shown only once.') : tl('Put these lines in the .env file next to {file}, and fill in the empty ones. The Blocking page of the wiki shows where they come from. The key is shown only once.', { file: `compose.${kind.value}.yaml` }), ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? tl('Replace {host} with the address of the machine NotTonight runs on, or that server can’t find it.', { host: location.hostname }) : ''].filter(Boolean).join(' '), `NOTTONIGHT_URL=${here()}\nNOTTONIGHT_KEY=${key}${EXTRA[kind.value] ?? ''}`);
       },
     });
   };

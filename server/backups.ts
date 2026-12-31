@@ -56,8 +56,9 @@ export function createBackups(db: DatabaseSync, settings: Settings, dir: string)
     /** Puts a backup back. Secrets stay as they are here, and everyone signs in again. */
     async restore(name: unknown, who: string): Promise<void> {
       const from = path(name), tmp = join(dir, `.restore-${process.pid}`);
-      let raw: Buffer;
-      try { raw = gunzipSync(readFileSync(from), { maxOutputLength: MOST }); } catch { throw new UserError(tx('That backup is damaged.')); }
+      let file: Buffer, raw: Buffer;
+      try { file = readFileSync(from); } catch { throw new UserError(tx('NotTonight can’t read that backup file. The Backups page of the wiki shows how to copy one in.')); }
+      try { raw = gunzipSync(file, { maxOutputLength: MOST }); } catch { throw new UserError(tx('That backup is damaged.')); }
       await make('before-restore');
       busy = true;
       try {
