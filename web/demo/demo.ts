@@ -8,6 +8,9 @@ export type Demo = { made: number; answers: Record<string, unknown>; attacks: At
 type Reply = { status: number; body: unknown };
 type Body = Record<string, unknown>;
 
+/** What a page asks with a question in it: the answer is kept under the path and the question. */
+export const asked = (path: string, body: unknown) => `${path} ${JSON.stringify(body)}`;
+
 /** Moves every time along, so "2 hours ago" stays two hours ago however old the demo is. */
 export function shift<T>(data: T, by: number): T {
   const move = (v: unknown): unknown => (typeof v === 'number' ? (v > 1.6e12 && v < 2.2e12 ? v + by : v) : Array.isArray(v) ? v.map(move) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, move(x)])) : v);
@@ -58,6 +61,8 @@ export function createDemo({ made, answers, attacks }: Demo, start = Date.now())
   return (url: string, body?: Body): Reply => {
     const path = url.split('?')[0];
     if (body === undefined && url in all) { state.now = Date.now(); return { status: 200, body: all[url] }; }
+    if (body !== undefined && asked(path, body) in all) return { status: 200, body: all[asked(path, body)] };
+    if (path === '/api/address') return { status: 200, body: { blocked: 1, network: '', visits: 0, first: null, last: null, usernames: [], passwords: [], commands: [], asked: [], alerts: [], alertCount: 0, history: [] } }; // blocked by the visitor just now
     if (body !== undefined && Object.hasOwn(edits, path)) try { return { status: 200, body: edits[path](body) ?? {} }; } catch (e) { return { status: 400, body: { error: (e as Error).message } }; }
     return { status: 403, body: { error: tl('This is a demo, so that part is switched off.') } };
   };

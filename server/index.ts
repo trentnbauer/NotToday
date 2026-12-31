@@ -11,6 +11,7 @@ import { enginesFromEnv, poll, readMetrics } from './engines.ts';
 import { refreshLists } from './lists.ts';
 import { createBackups } from './backups.ts';
 import { alertMail, createMail } from './mail.ts';
+import { createHoneypot } from './honeypot-live.ts';
 import { createProtect } from './protect.ts';
 import { createTunnel } from './tunnel.ts';
 import { openSettings, openVault, secretKeys } from './settings.ts';
@@ -27,10 +28,10 @@ if (!engines.length) console.log('No engines yet. Add CONFIG_INSTANCES_0_LAPI_UR
 for (const e of engines) if (!e.password) console.log(`${e.name}: ${e.error}`);
 if (env.APP_PASSWORD && env.APP_PASSWORD.length < 12) console.log('APP_PASSWORD is not used: it needs 12 characters or more.');
 
-const tunnel = createTunnel(db, settings), mail = createMail(settings), backups = createBackups(db, settings, env.BACKUP_DIR || join(dataDir, 'backups'));
+const tunnel = createTunnel(db, settings), honeypot = createHoneypot(db, settings), mail = createMail(settings), backups = createBackups(db, settings, env.BACKUP_DIR || join(dataDir, 'backups'));
 const protect = createProtect(db, settings, engines);
-const server = createServer(createHandler({ db, engines, settings, tunnel, backups, protect }))
-  .listen(port, host, () => { console.log(`Listening on ${host}:${port} (version ${version})`); void tunnel.sync(); });
+const server = createServer(createHandler({ db, engines, settings, tunnel, backups, protect, honeypot }))
+  .listen(port, host, () => { console.log(`Listening on ${host}:${port} (version ${version})`); void tunnel.sync(); honeypot.sync(); });
 
 const started = Date.now();
 const minute = async (): Promise<void> => {
@@ -38,6 +39,7 @@ const minute = async (): Promise<void> => {
   const problem = backups.view().problem, open = Date.now() - started > 120_000 ? protect.problem() : '', fresh = checkAlerts(db, engines, started, Date.now(), [...(problem ? [['backup', tx('The last backup failed: {details}', { details: problem })] as [string, string]] : []), ...(open ? [['protect', open] as [string, string]] : [])]);
   for (const a of fresh) console.log(a.text);
   if (fresh.length) await alertMail(db, settings, mail, fresh.map((a) => a.text));
+  honeypot.tick();
   forgetAttacks(db);
   db.prepare('DELETE FROM catches WHERE at < ?').run(Date.now() - 400 * 86_400_000);
 };
@@ -54,4 +56,4 @@ const slowLoop = (e: (typeof engines)[number]): void => {
 engines.forEach(slowLoop);
 
 // docker stop sends SIGTERM: finish open requests, then exit.
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { tunnel.stop(); server.close(() => process.exit(0)); server.closeIdleConnections(); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { tunnel.stop(); honeypot.stop(); server.close(() => process.exit(0)); server.closeIdleConnections(); });
