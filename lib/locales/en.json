@@ -469,6 +469,7 @@
  "Signed in as {email}": "Signed in as {email}",
  "Signed in with {how}": "Signed in with {how}",
  "Signing in": "Signing in",
+ "Signing in is switched off by AUTH_DISABLE in .env, so the file can’t be downloaded.": "Signing in is switched off by AUTH_DISABLE in .env, so the file can’t be downloaded.",
  "Signs in with": "Signs in with",
  "Since": "Since",
  "Site key": "Site key",

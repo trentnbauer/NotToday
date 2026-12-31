@@ -121,6 +121,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     } catch (e) { return { ...out, problem: tlog((e as Error).message) }; }
   };
 
+  /** With sign-in switched off nobody knows who is asking, so the secrets stay here. */
+  const mayExport = (s: Session) => { if (accounts.openDoor) throw new UserError(tx('Signing in is switched off by AUTH_DISABLE in .env, so the file can’t be downloaded.'), 403); accounts.fresh(s, 5); };
   type Site = { host: string; id: string; url: string };
   type Handler = (body: Record<string, unknown>, me: Net | null, s: Session, site: Site) => unknown;
   // The pages' own calls, all behind sign-in.
@@ -219,8 +221,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/backups/restore': async (b, _, s) => { accounts.fresh(s); await backups.restore(b.name, s.who); for (const e of engines) e.lastRead = undefined; void tunnel.sync(); },
     'GET /api/protection': () => protect.view(),
     'GET /api/env': () => envFile.view(),
-    'POST /api/env/allow': (b, _, s) => { accounts.fresh(s, 5); envFile.allow(b.on === true); log(db, '', b.on === true ? tx('Downloading the env file allowed') : tx('Downloading the env file switched off')); },
-    'POST /api/env/file': (_b, _, s) => { accounts.fresh(s, 5); const text = envFile.file(version); log(db, '', tx('Env file downloaded, secrets included')); return { text }; },
+    'POST /api/env/allow': (b, _, s) => { mayExport(s); envFile.allow(b.on === true); log(db, '', b.on === true ? tx('Downloading the env file allowed') : tx('Downloading the env file switched off')); },
+    'POST /api/env/file': (_b, _, s) => { mayExport(s); const text = envFile.file(version); log(db, '', tx('Env file downloaded, secrets included')); return { text }; },
     'POST /api/address': (b) => known(db, b.target),
     'POST /api/overview': (b) => overviewPage(db, count(b.hours, 100_000)),
     'POST /api/honeypot': (b) => honeypotPage(db, count(b.hours, 100_000)),

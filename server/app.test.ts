@@ -87,6 +87,13 @@ test('stops password guessing, per address', async (t) => {
   assert.equal((await from('203.0.113.8', PASSWORD)).status, 200);
 });
 
+test('many guesses at the same moment count one by one', async (t) => {
+  const { call } = await app(t, [], true);
+  const got = await Promise.all(Array.from({ length: 30 }, () => call('/api/login', { password: 'wrong' }, { 'x-forwarded-for': '203.0.113.9' })));
+  assert.equal(got.filter((r) => r.status === 403).length, 10);
+  assert.equal(got.filter((r) => r.status === 429).length, 20);
+});
+
 test('only plain JSON objects get in', async (t) => {
   const { ui } = await app(t);
   for (const body of [[], null, 'x', 5]) assert.equal((await ui('/api/block', body)).status, 400);
