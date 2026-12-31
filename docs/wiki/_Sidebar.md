@@ -2,6 +2,7 @@
 
 - [Installation](Installation)
 - [Blocking](Blocking)
+- [Alerts](Alerts)
 - [Signing in](Sign-in)
 - [Cloudflare tunnel](Cloudflare-tunnel)
 - [Protection](Protection)
@@ -12,4 +13,5 @@
 - [Environment variables](Environment-variables)
 - [Versions and releases](Versions-and-releases)
 - [Translating](Translating)
+- [Demo pages](Demo-pages)
 - [Development](Development)

@@ -21,12 +21,21 @@ for _ in $(seq 60); do url="$(docker exec "$name" grep -oE 'https://[a-z0-9-]+\.
 # Goes to Cloudflare's address for all these tunnels, so no resolver can remember the name as missing.
 # Cloudflare sometimes publishes a new name 5 to 20 minutes late (github.com/cloudflare/cloudflared/issues/1835), hence the long wait.
 host="${url#https://}"
-status() { curl -sS -m 10 --connect-to "$host:443:trycloudflare.com:443" -o /dev/null -w '%{http_code}' "$url$1" 2>/tmp/nt-tunnel-curl.log || true; }
-for _ in $(seq 300); do [ "$(status /healthz)" = 200 ] && break; sleep 5; done
-[ "$(status /healthz)" = 200 ] || fail "/healthz can't be reached through the tunnel: $(status /healthz) $(cat /tmp/nt-tunnel-curl.log) DNS: $(curl -sS -m 10 -H 'accept: application/dns-json' "https://1.1.1.1/dns-query?name=$host" 2>&1 || true)"
+# 530 is Cloudflare not knowing the name (yet): its servers learn it one by one, so any request can still get it after another got through.
+deadline=$(($(date +%s) + 1500))
+status() {
+  local code
+  while code="$(curl -sS -m 10 --connect-to "$host:443:trycloudflare.com:443" -o /dev/null -w '%{http_code}' "$url$1" 2>/tmp/nt-tunnel-curl.log || true)"; [ "$code" = 530 ] || [ "$code" = 000 ]; do
+    [ "$(date +%s)" -lt "$deadline" ] || break
+    sleep 5
+  done
+  echo "$code"
+}
+code="$(status /healthz)"
+[ "$code" = 200 ] || fail "/healthz can't be reached through the tunnel: $code $(cat /tmp/nt-tunnel-curl.log) DNS: $(curl -sS -m 10 -H 'accept: application/dns-json' "https://1.1.1.1/dns-query?name=$host" 2>&1 || true)"
 echo "ok: the app answers through a real tunnel"
-for path in / /api/signin /web/src/main.ts; do [ "$(status $path)" = 403 ] || fail "$path is open without Cloudflare Access: $(status $path)"; done
+for path in / /api/signin /web/src/main.ts; do code="$(status $path)"; [ "$code" = 403 ] || fail "$path should be refused without Cloudflare Access: $code"; done
 echo "ok: without Cloudflare Access's word, visits get nothing"
-[ "$(status /api/v1/bans)" = 401 ] || fail "/api/v1 should ask for a key: $(status /api/v1/bans)"
+code="$(status /api/v1/bans)"; [ "$code" = 401 ] || fail "/api/v1 should ask for a key: $code"
 echo "ok: blockers and other apps are asked for their key"
 echo "All checks passed."
