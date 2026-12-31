@@ -1,0 +1,28 @@
+# More than five wrong sign-ins, with one forgiven every five minutes.
+type: leaky
+name: nottonight/sign-in
+description: Guessed at the NotTonight sign-in
+filter: evt.Meta.log_type == 'nottonight_auth'
+groupby: evt.Meta.source_ip
+capacity: 5
+leakspeed: 5m
+blackhole: 1m
+labels: {service: nottonight, remediation: true}
+---
+type: leaky
+name: nottonight/probe
+description: Asked NotTonight for files that attackers look for
+filter: evt.Meta.log_type == 'nottonight_probe'
+groupby: evt.Meta.source_ip
+capacity: 2
+leakspeed: 20m
+blackhole: 1m
+labels: {service: nottonight, remediation: true}
+---
+type: trigger
+name: nottonight/flood
+description: Flooded NotTonight with requests
+filter: evt.Meta.log_type == 'nottonight_flood'
+groupby: evt.Meta.source_ip
+blackhole: 1m
+labels: {service: nottonight, remediation: true}

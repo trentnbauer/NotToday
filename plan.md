@@ -10,14 +10,14 @@ It started with one wish: anyone who touches the honeypot should be blocked on e
 
 **Where things stand**
 
-- Parts 1 and 2 (blocking and sharing, lists and alerts) are built in this repository. They were written fresh from this plan, because the prototype's files could not be found. So are sign-in, the Cloudflare tunnel, email, backups and the env file export from the template.
+- Parts 1 and 2 (blocking and sharing, lists and alerts) are built in this repository. They were written fresh from this plan, because the prototype's files could not be found. So are sign-in, the Cloudflare tunnel, email, backups, the env file export and protection of the app itself from the template.
 - It works from start to finish with a real CrowdSec engine in a test setup (`docker/crowdsec/test.sh`). It has never run on Trent's servers.
 - Trent approved the design of the Sharing page. The other pages were shown to Trent, without objections.
 
 **Do this next**
 
 1. Finish the repository settings (checklist in [Development](docs/wiki/Development.md)).
-2. Build the shared parts of the template (the Pages demo, and protection for the app itself) and parts 3 to 5. Trent wants the whole app built before testing starts.
+2. Build the shared parts of the template (the Pages demo) and parts 3 to 5. Trent wants the whole app built before testing starts.
 3. Publish the images, then try it on one server in test mode.
 
 ## Decisions Trent has made

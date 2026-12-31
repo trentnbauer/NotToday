@@ -3,7 +3,8 @@ import { tx } from '../lib/i18n.ts';
 import { UserError } from './bans.ts';
 import { ENV_ONLY, envBool, SETTINGS, type Settings } from './settings.ts';
 
-const ENGINE = /^CONFIG_INSTANCES_\d+_\w+$/, SECRET = /PASSWORD$|SECRET|TOKEN|_KEY$/;
+// 99 comes from compose.crowdsec.yaml, not from .env.
+const ENGINE = /^CONFIG_INSTANCES_(?!99_)\d+_\w+$/, SECRET = /PASSWORD$|SECRET|TOKEN|_KEY$/;
 /** Belongs to setting the tunnel up at Cloudflare from this server, so a file for elsewhere only has it when .env does already (TEMPLATE.md, section 3). */
 const SETUP = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'TUNNEL_NAME'];
 /** One KEY=value line that Docker Compose reads back as the same value. */
@@ -16,7 +17,7 @@ export function envLine(name: string, value: string): string {
 export function createEnvFile(settings: Settings) {
   const { env, vault } = settings, allowed = env.ALLOW_ENV_EXPORT === undefined || !env.ALLOW_ENV_EXPORT.trim() || envBool(env.ALLOW_ENV_EXPORT);
   let on = false; // switched on in the app, and off again by the download or a restart
-  const known = new Set([...SETTINGS.map((x) => x.name), ...ENV_ONLY, 'ALLOW_ENV_EXPORT', 'APP_SECRET_KEY', 'APP_SECRET_KEY_PREVIOUS', 'EMERGENCY_LOGIN']);
+  const known = new Set([...SETTINGS.map((x) => x.name), ...ENV_ONLY, 'ALLOW_ENV_EXPORT', 'APP_SECRET_KEY', 'APP_SECRET_KEY_PREVIOUS', 'EMERGENCY_LOGIN', 'BACKUP_DIR']);
   const unknown = Object.keys(env).filter((k) => /^(AUTH|TUNNEL|TURNSTILE|ACCESS|SMTP|BACKUP|ALERT)_/.test(k) && !known.has(k));
   if (unknown.length) console.log(`Not a setting, so ignored: ${unknown.join(', ')}`);
 

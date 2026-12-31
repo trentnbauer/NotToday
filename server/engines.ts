@@ -8,7 +8,7 @@ import { type Ban, BY_HAND, log } from './bans.ts';
 import { transaction } from './db.ts';
 import { reason } from './reasons.ts';
 
-export type Engine = { id: string; name: string; url: string; user: string; password: string; error: string; answered: number | null; metrics: string; reading?: { lines: number; at: number }; token?: string; polling?: Promise<void> };
+export type Engine = { id: string; name: string; url: string; user: string; password: string; error: string; answered: number | null; metrics: string; reading?: { lines: number; at: number }; file?: string; token?: string; polling?: Promise<void> };
 
 /** The engines in the environment: the same CONFIG_INSTANCES_n_… lines the CrowdSec Web UI reads. */
 export function enginesFromEnv(env: NodeJS.ProcessEnv, secrets = '/run/secrets'): Engine[] {
@@ -21,7 +21,8 @@ export function enginesFromEnv(env: NodeJS.ProcessEnv, secrets = '/run/secrets')
     ids.add(e.id);
     if (!/^https?:$/.test(URL.canParse(e.url) ? new URL(e.url).protocol : '')) throw new Error(`CONFIG_INSTANCES_${n}_LAPI_URL must be an address such as http://192.0.2.10:8080`);
     try {
-      if (!e.password && get('LAPI_AUTH_PASSWORD_FILE')) e.password = readFileSync(get('LAPI_AUTH_PASSWORD_FILE'), 'utf8').trim();
+      if (!e.password) e.file = get('LAPI_AUTH_PASSWORD_FILE');
+      if (e.file) e.password = readFileSync(e.file, 'utf8').trim();
       // The login the CrowdSec Web UI stack saved for this engine: its name and password, one per line.
       if (!e.password) [e.user, e.password] = readFileSync(join(secrets, `lapi-${createHash('sha256').update(e.url).digest('hex').slice(0, 16)}`), 'utf8').split('\n');
     } catch (err) {
@@ -121,6 +122,7 @@ export async function readMetrics(e: Engine, now = Date.now()): Promise<void> {
 
 /** One read of one engine. Never throws; a read already under way is shared. */
 export function poll(db: DatabaseSync, e: Engine): Promise<void> {
+  if (e.file) try { e.password = readFileSync(e.file, 'utf8').trim(); } catch { /* not made yet, or gone for now */ }
   if (!e.password) return Promise.resolve();
   return e.polling ??= (async () => {
     const before = e.error;

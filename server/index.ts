@@ -9,6 +9,7 @@ import { enginesFromEnv, poll, readMetrics } from './engines.ts';
 import { refreshLists } from './lists.ts';
 import { createBackups } from './backups.ts';
 import { alertMail, createMail } from './mail.ts';
+import { createProtect } from './protect.ts';
 import { createTunnel } from './tunnel.ts';
 import { openSettings, openVault, secretKeys } from './settings.ts';
 
@@ -24,13 +25,14 @@ for (const e of engines) if (!e.password) console.log(`${e.name}: ${e.error}`);
 if (env.APP_PASSWORD && env.APP_PASSWORD.length < 12) console.log('APP_PASSWORD is not used: it needs 12 characters or more.');
 
 const tunnel = createTunnel(db, settings), mail = createMail(settings), backups = createBackups(db, settings, env.BACKUP_DIR || join(dataDir, 'backups'));
-const server = createServer(createHandler({ db, engines, settings, tunnel, backups }))
+const protect = createProtect(db, settings, engines);
+const server = createServer(createHandler({ db, engines, settings, tunnel, backups, protect }))
   .listen(port, host, () => { console.log(`Listening on ${host}:${port} (version ${version})`); void tunnel.sync(); });
 
 const started = Date.now();
 const minute = async (): Promise<void> => {
   await Promise.all([refreshLists(db), tunnel.sync(false), backups.tick(), ...engines.map((e) => readMetrics(e))]);
-  const problem = backups.view().problem, fresh = checkAlerts(db, engines, started, Date.now(), problem ? [['backup', tx('The last backup failed: {details}', { details: problem })]] : []);
+  const problem = backups.view().problem, open = Date.now() - started > 120_000 ? protect.problem() : '', fresh = checkAlerts(db, engines, started, Date.now(), [...(problem ? [['backup', tx('The last backup failed: {details}', { details: problem })] as [string, string]] : []), ...(open ? [['protect', open] as [string, string]] : [])]);
   for (const a of fresh) console.log(a.text);
   if (fresh.length) await alertMail(db, settings, mail, fresh.map((a) => a.text));
   db.prepare('DELETE FROM catches WHERE at < ?').run(Date.now() - 400 * 86_400_000);
