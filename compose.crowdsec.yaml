@@ -1,6 +1,6 @@
 # Protects NotTonight's own sign-in with a small CrowdSec engine next to it. Its bans are shared like those of any other engine.
 # docker compose -f compose.yaml -f compose.crowdsec.yaml up -d
-# Use this or compose.fail2ban.yaml, not both. PROTECTION_DISABLE=true in .env is the way back in.
+# PROTECTION_DISABLE=true in .env is the way back in.
 services:
   app:
     environment:
