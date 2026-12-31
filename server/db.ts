@@ -9,6 +9,7 @@ export function openDb(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS bans (source TEXT, value TEXT, until INTEGER, since INTEGER, reason TEXT, scenario TEXT, attempts INTEGER, country TEXT, PRIMARY KEY (source, value));
     CREATE TABLE IF NOT EXISTS servers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, hash TEXT UNIQUE, mode TEXT DEFAULT 'test', max INTEGER DEFAULT 5000,
       served TEXT DEFAULT '[]', seen INTEGER, applied INTEGER, stopped INTEGER DEFAULT 0, day TEXT);
+    CREATE TABLE IF NOT EXISTS stopped (day TEXT, server INTEGER REFERENCES servers(id) ON DELETE CASCADE, n INTEGER, PRIMARY KEY (day, server));
     CREATE TABLE IF NOT EXISTS links (source TEXT, server INTEGER REFERENCES servers(id) ON DELETE CASCADE, PRIMARY KEY (source, server));
     CREATE TABLE IF NOT EXISTS never (target TEXT PRIMARY KEY, note TEXT);
     CREATE TABLE IF NOT EXISTS unblocks (target TEXT PRIMARY KEY, at INTEGER);

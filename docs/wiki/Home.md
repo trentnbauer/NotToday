@@ -16,7 +16,8 @@ It does not replace the CrowdSec engines that find attackers. It reads their ban
 - [Signing in](Sign-in): accounts, passkeys, providers, and what to do when locked out.
 - [Cloudflare tunnel](Cloudflare-tunnel): reach NotTonight from anywhere, with a login in front.
 - [Protection](Protection): keep password guessers away from NotTonight itself.
-- [Email](Email): sign-in links and warnings by email.
+- [Phone alerts](Phone-alerts): warnings through ntfy, Discord or Telegram.
+- [Email](Email): sign-in links, warnings and a weekly summary by email.
 - [Backups](Backups): what is in them, and going back to one.
 - [Env file](Env-file): every setting in one file, to move or keep.
 - [API](API): for other apps.

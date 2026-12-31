@@ -6,7 +6,7 @@ import { holesPage } from './holes.ts';
 import { ownPage, settingsPage, showKey, themePicker } from './settings.ts';
 import { signIn } from './signin.ts';
 import { trafficPage } from './traffic.ts';
-import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, live, load, MIN, num, KINDS, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
+import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, keepFocus, live, load, MIN, noEngines, num, KINDS, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
 
 /** The safety stop: a list that grew too fast waits here until someone looks at it. */
 const waiting = () => [st.blockingOff && h('div', { class: 'card notice' }, h('strong', {}, tl('Blocking is switched off by BLOCKING_DISABLE in .env. Every server is in test mode.'))), ...st.servers.filter((s) => s.held).map((s) => h('div', { class: 'card notice', role: 'status' },
@@ -44,7 +44,7 @@ function blocked(): Kid[] {
       h('td', { 'data-l': tl('Caught by') }, b.sources.map(sourceName).join(', ')),
       h('td', { 'data-l': tl('Ends in') }, span(b.until - st.now)),
       h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `u${b.value}`, 'aria-label': tl('Unblock {address}', { address: b.value }), onclick: () => unblock(b.value) }, tl('Unblock')))))),
-    st.bans.length ? tl('Nothing matches.') : st.engines.length ? tl('Nobody is blocked right now.') : tl('No engines yet. Add them to .env, as the Installation page of the wiki shows.')),
+    st.bans.length ? tl('Nothing matches.') : st.engines.length ? tl('Nobody is blocked right now.') : noEngines()),
     rows.length > 200 && h('p', { class: 'muted small' }, tl('Showing 200 of {n}. Search to find the rest.', { n: num(rows.length) }))];
   });
   const search = h('input', { type: 'search', placeholder: tl('Search address, country or engine'), 'aria-label': tl('Search address, country or engine'), oninput: () => { query = search.value.trim().toLowerCase(); redraw(); } });
@@ -105,7 +105,7 @@ function sharing(): Kid[] {
   const sources = () => [...st.engines.map((e) => e.id), HAND, ...st.lists.filter((l) => l.use === 'block').map((l) => l.source)];
   const to = (id: string) => st.servers.filter((s) => st.links.some((l) => l.source === id && l.server === s.id));
   const ticks = (cls: string) => h('div', { class: `card ticks ${cls}` }, h('strong', {}, tl('{source} shares its bans with', { source: sourceName(picked) })),
-    st.servers.length ? h('div', {}, st.servers.map((s) => { const box = h('input', { type: 'checkbox', 'data-k': `${cls}${s.id}`, checked: to(picked).includes(s), onchange: () => act('/api/link', { source: picked, server: s.id, on: box.checked }) }); return h('label', {}, box, s.name); })) : h('p', { class: 'muted' }, tl('No servers yet. Add one on the Servers page.')), st.lists.filter((l) => l.source === picked).map(listInfo));
+    st.servers.length ? h('div', {}, st.servers.map((s) => { const box = h('input', { type: 'checkbox', 'data-k': `${cls}${s.id}`, checked: to(picked).includes(s), onchange: () => act('/api/link', { source: picked, server: s.id, on: box.checked }) }); return h('label', {}, box, s.name); })) : h('p', { class: 'muted' }, tl('No servers yet.'), ' ', h('a', { href: '#servers' }, tl('Add a server'))), st.lists.filter((l) => l.source === picked).map(listInfo));
   const size = (id: string) => {
     const list = st.lists.find((l) => l.source === id);
     if (list) return list.url ? tl('list, {n} entries', { n: num(list.count) }) : tl('typed in, {n} entries', { n: num(list.count) });
@@ -163,7 +163,7 @@ function serversPage(): Kid[] {
       const own = st.bans.filter((b) => b.sources.includes(e.id)), last = Math.max(...own.map((b) => b.since));
       return h('tr', {}, h('td', {}, e.name), h('td', {}, e.error ? h('span', { class: 'bad' }, tlog(e.error)) : h('span', { class: 'ok' }, tl('Connected')), !!e.error && !!e.answered && h('div', { class: 'muted small' }, tl('Last answered {time} ago', { time: span(st.now - e.answered) })), !!e.reading && h('div', { class: 'muted small' }, tl('Last read a log line {time} ago', { time: span(st.now - e.reading.at) }))),
         h('td', { 'data-l': tl('Latest ban') }, own.length ? tl('{time} ago', { time: span(st.now - last) }) : '–'), h('td', { 'data-l': tl('Bans') }, num(own.length)));
-    }), tl('No engines yet. Add them to .env, as the Installation page of the wiki shows.'))])];
+    }), noEngines())])];
 }
 
 function never(): Kid[] {
@@ -173,7 +173,7 @@ function never(): Kid[] {
   };
   return [head(tl('Never block'), tl('These always win, even against a blocked network that contains them'), button(tl('Add an address'), add, 'primary')),
     h('p', { class: 'muted' }, tl('Home and private addresses are never blocked, so they don’t need to be here. Your own public address does.')), h('br'),
-    live(() => [table([tl('Address'), tl('Note'), ''], st.never.map((n) => h('tr', {}, h('td', { class: 'mono' }, n.target), h('td', {}, n.note), h('td', { class: 'act' }, h('div', {}, button(tl('Remove'), () => act('/api/never/remove', { target: n.target }), 'sm', `n${n.target}`))))), tl('The list is empty.')),
+    live(() => [table([tl('Address'), tl('Note'), ''], st.never.map((n) => h('tr', {}, h('td', { class: 'mono' }, n.target), h('td', {}, n.note), h('td', { class: 'act' }, h('div', {}, button(tl('Remove'), () => dialog(tl('Remove {name}?', { name: n.target }), [h('p', {}, tl('It can be blocked again from now on. You can add it back later.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/never/remove', { target: n.target }) }), 'sm', `n${n.target}`))))), tl('The list is empty.')),
       h('h2', {}, tl('Lists that are never blocked')), h('p', { class: 'muted' }, tl('For example the addresses of a service you use.')), h('br'), ...st.lists.filter((l) => l.use === 'never').map((l) => h('div', { class: 'card ticks' }, h('strong', {}, l.name), listInfo(l))), button(tl('Add a list'), () => listDialog('never'), '', 'addlist'), ...engineLists()])];
 }
 
@@ -183,7 +183,7 @@ const engineLists = (): Kid[] => [h('h2', {}, tl('Allowlists on your engines')),
   ...st.allowlists.map((l) => {
     const box = h('input', { type: 'checkbox', 'data-k': `al${l.source}/${l.name}`, checked: l.used, onchange: () => act('/api/allowlists/use', { source: l.source, name: l.name, on: box.checked }) });
     return h('div', { class: 'card ticks' }, h('strong', {}, l.name), h('p', { class: 'muted small' }, l.note ? tl('On {engine}. {note}', { engine: sourceName(l.source), note: l.note }) : tl('On {engine}', { engine: sourceName(l.source) })),
-      l.entries.length ? h('ul', { class: 'entries' }, l.entries.slice(0, 50).map((x) => h('li', {}, h('span', { class: 'mono' }, x.value), !!x.note && h('span', { class: 'muted small' }, ' ', x.note), !!x.until && h('span', { class: 'muted small' }, ' ', tl('Ends in {time}', { time: span(x.until - st.now) })))), l.entries.length > 50 && h('li', { class: 'muted small' }, tl('Showing 50 of {n}.', { n: num(l.entries.length) }))) : h('p', { class: 'muted' }, tl('The list is empty.')),
+      l.entries.length ? h('ul', { class: 'entries' }, l.entries.slice(0, 50).map((x) => h('li', {}, h('span', { class: 'mono' }, x.value), h('span', { class: 'muted small' }, ' ', [x.note, x.until ? tl('ends in {time}', { time: span(x.until - st.now) }) : ''].filter(Boolean).join(', ')))), l.entries.length > 50 && h('li', { class: 'muted small' }, tl('Showing 50 of {n}.', { n: num(l.entries.length) }))) : h('p', { class: 'muted' }, tl('The list is empty.')),
       h('div', {}, h('label', {}, box, tl('Never block these on any server'))));
   }), !st.allowlists.length && h('div', { class: 'card empty' }, tl('Your engines have no allowlists.'))];
 
@@ -193,23 +193,27 @@ const PAGES: Record<string, { name: () => string; page: () => Kid[] }> = {
   overview: { name: () => tl('Overview'), page: () => overviewPage(notices, serverStrip, entry) }, blocked: { name: () => tl('Blocked'), page: blocked }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock) }, holes: { name: () => tl('Security holes'), page: holesPage }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage }, history: { name: () => tl('History'), page: historyPage }, traffic: { name: () => tl('Traffic'), page: () => trafficPage(blockDialog) }, sharing: { name: () => tl('Sharing'), page: sharing },
   servers: { name: () => tl('Servers'), page: serversPage }, never: { name: () => tl('Never block'), page: never }, settings: { name: () => tl('Settings'), page: settingsPage },
 };
-let signedIn = false;
+let signedIn = false, shown = ''; // the page and tab on the screen
 function show(): void {
   if (!signedIn) return;
   const hash = location.hash.slice(1).split('/')[0], id = hash in PAGES ? hash : 'overview';
+  const at = `${id}/${location.hash.split('/')[1] ?? ''}`, before = shown, y = at === before ? scrollY : 0;
   clearLives(); lineBox = null;
   for (const d of document.querySelectorAll('dialog')) d.close();
   if (st.account.mustEnrol) { document.title = 'NotTonight'; document.body.replaceChildren(h('main', { class: 'enrol' }, ownPage())); return; }
   document.title = `${PAGES[id].name()} · NotTonight`;
-  document.body.replaceChildren(h('div', { class: 'app' },
-    h('div', { class: 'side' }, h('div', { class: 'brand' }, 'NotTonight'), h('nav', { 'aria-label': tl('Pages') }, Object.entries(PAGES).map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('div', { class: 'foot' }, h('label', {}, themePicker()), h('a', { class: 'muted small', href: '#settings/account', title: tl('Your account') }, st.account.name || st.account.who))),
-    h('main', {}, PAGES[id].page())));
+  keepFocus(() => document.body.replaceChildren(h('div', { class: 'app' },
+    h('div', { class: 'side' }, h('div', { class: 'brand' }, 'NotTonight'), h('nav', { 'aria-label': tl('Pages') }, Object.entries(PAGES).map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('div', { class: 'foot' }, h('label', {}, themePicker()), h('a', { class: 'muted small', href: '#settings/account', title: tl('Your account') }, (st.account.id && (st.account.name || st.account.who)) || tl('Your account')))),
+    h('main', {}, PAGES[id].page()))));
   document.querySelector('nav [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); // on a phone the menu scrolls sideways
-  scrollTo(0, 0);
+  shown = at;
+  // A new page starts at its heading and a new tab at the tab, for the keyboard and screen readers. A page that is only built again stays where it was.
+  if (before && before !== at) document.querySelector<HTMLElement>(before.split('/')[0] === id ? '.tabs [aria-current]' : 'h1')?.focus({ preventScroll: true });
+  scrollTo(0, y);
   drawLines();
 }
 async function start(): Promise<void> { await load(); signedIn = true; show(); if (st.account.id) api('/api/me/lang', {}).catch(() => {}); }
-const leave = (message?: string): void => { signedIn = false; clearLives(); void signIn(start, message); };
+const leave = (message?: string): void => { signedIn = false; shown = ''; clearLives(); void signIn(start, message); };
 hook(drawLines, leave);
 
 document.documentElement.lang = lang();

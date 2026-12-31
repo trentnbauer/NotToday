@@ -11,7 +11,7 @@ Press **Add software** on the Security holes page and name the products you run.
 - attackers start using a hole in one of them, which means that CISA put it on its list. A hole that was listed up to 30 days before you added the software counts too;
 - someone tries such a hole on you, however old it is.
 
-The warning is on the Overview and the Blocked page, and is emailed to whoever gets [warnings](Email). It stays until you press **I've checked this** next to the hole.
+The warning is on the Overview and the Blocked page, and goes out by [email](Email) and to your [phone](Phone-alerts) if you set those up. It stays until you press **I've checked this** next to the hole.
 
 **A match is a reason to look, not proof.** Only names are compared. The lists don't say which versions are at risk in a way NotTonight can use, and it doesn't know yours. Open the CVE number to see which versions have the hole, and compare.
 
@@ -21,7 +21,7 @@ The warning is on the Overview and the Blocked page, and is emailed to whoever g
 - leave the version out;
 - *No known hole has this name* is normal for software that was never on the list.
 
-**The list is private.** It tells an attacker what to try. It is only shown to people who are signed in, it is never sent anywhere, and warnings in emails and in the container's log don't name the software. It is in NotTonight's [backups](Backups) and in the History page, so keep those private too.
+**The list is private.** It tells an attacker what to try. It is only shown to people who are signed in, it is never sent anywhere, and warnings by email, on your phone and in the container's log don't name the software. It is in NotTonight's [backups](Backups) and in the History page, so keep those private too.
 
 ## The list
 

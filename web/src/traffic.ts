@@ -28,7 +28,7 @@ function visitors(block: Block): Kid[] {
   const linux = () => st.servers.filter((s) => s.kind === 'linux');
   get().catch(say);
   return [h('div', { class: 'bar' }, search, when), live(() => {
-    if (!data) return [h('div', { class: 'card empty' }, tl('Loading'))];
+    if (!data) return [h('div', { class: 'card empty' }, tl('Loading…'))];
     const on = linux().some((s) => s.traffic) || data.sites.length > 0, most = data.sites.filter((s) => s.full).map((s) => s.domain);
     return [
       data.totals.length > 0 && h('div', { class: 'card strip' }, data.totals.slice(0, 8).map((t) => h('button', { type: 'button', class: 'pick', 'data-k': t.source, 'aria-pressed': String(t.source === source), onclick: () => { source = source === t.source ? '' : t.source; get().catch(say); } }, place(t.source),
@@ -44,7 +44,7 @@ function visitors(block: Block): Kid[] {
       ...data.sites.filter((s) => s.problem).map((s) => h('p', { class: 'bad small' }, `${s.domain}: `, tlog(s.problem)))];
   }),
   h('h2', {}, tl('What is counted')), h('p', { class: 'muted' }, tl('Off until you switch it on. Addresses and how often they came are kept for 7 days, and are left out of backups.')), h('br'),
-  live(() => [h('div', { class: 'card ticks' }, h('strong', {}, tl('New connections on a Linux server')), linux().length ? h('div', {}, linux().map((s) => { const box = h('input', { type: 'checkbox', 'data-k': `t${s.id}`, checked: s.traffic, onchange: () => act('/api/servers/traffic', { id: s.id, on: box.checked }) }); return h('label', {}, box, s.name); })) : h('p', { class: 'muted' }, tl('No Linux servers yet. Add one on the Servers page.')))]), h('br'),
+  live(() => [h('div', { class: 'card ticks' }, h('strong', {}, tl('New connections on a Linux server')), linux().length ? h('div', {}, linux().map((s) => { const box = h('input', { type: 'checkbox', 'data-k': `t${s.id}`, checked: s.traffic, onchange: () => act('/api/servers/traffic', { id: s.id, on: box.checked }) }); return h('label', {}, box, s.name); })) : h('p', { class: 'muted' }, tl('No Linux servers yet.'), ' ', h('a', { href: '#servers' }, tl('Add a server'))))]), h('br'),
   settingsCard(tl('Visitors of websites behind Cloudflare'), [tl('Read from Cloudflare every 5 minutes. The numbers are its estimates. The API token in Settings needs the permissions Zone (Read) and Analytics (Read).'), ' ', h('a', { href: '#settings/tunnel' }, tl('Go to the token'))], group('traffic'))];
 }
 
@@ -53,7 +53,7 @@ function expected(block: Block): Kid[] {
   api<Forecast>('/api/forecast').then((x) => { f = x; redraw(); }, say);
   const hour = (x: number) => new Date(2000, 0, 1, x).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
   return [live(() => {
-    if (!f) return [h('div', { class: 'card empty' }, tl('Loading'))];
+    if (!f) return [h('div', { class: 'card empty' }, tl('Loading…'))];
     if (!f.ready) return [h('div', { class: 'card empty' }, tl('A forecast needs a week of bans. There are {n} days so far.', { n: f.days }))];
     const { next, before, peak } = f, more = before && Math.round((before.week / (before.last || 1) - 1) * 100), weeks = f.weeks;
     return [h('div', { class: 'card strip' },

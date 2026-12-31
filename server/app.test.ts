@@ -116,7 +116,7 @@ test('one row per attacker, and only what the engines caught themselves', async 
 test('a server starts in test mode with nothing shared, and gets only what is shared with it', async (t) => {
   const a = await pretend(t), b = await pretend(t);
   a.ban('203.0.113.7'); b.ban('198.51.100.1');
-  const { read, server, ui } = await app(t, [a, b]);
+  const { db, read, server, ui } = await app(t, [a, b]);
   await read();
   const s = await server('Latte');
   assert.deepEqual(await s.list(), { mode: 'test', entries: [] });
@@ -125,6 +125,7 @@ test('a server starts in test mode with nothing shared, and gets only what is sh
   assert.deepEqual(await s.list(), { mode: 'live', entries: ['203.0.113.7'] });
   await s.report({ applied: 1, stopped: 4 }); await s.report({ applied: 1, stopped: 3 });
   assert.equal((await read()).servers[0].stopped, 7);
+  assert.deepEqual(db.prepare('SELECT n FROM stopped').all().map((x) => x.n), [7]); // kept per day for the weekly summary
   assert.equal((await s.report({ applied: -1, stopped: 0 })).status, 400);
   await ui('/api/servers/remove', { id: s.id });
   assert.equal((await s.report({ applied: 1, stopped: 0 })).status, 401);
