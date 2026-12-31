@@ -25,9 +25,9 @@ export async function openEntry(b: Row, block: (address: string) => void, unbloc
       !!k.usernames.length && part(tl('Usernames tried'), bars(k.usernames, '')), !!k.passwords.length && part(tl('Passwords tried'), bars(k.passwords, '')),
       !!k.asked.length && part(tl('What they asked for'), lines(k.asked)),
       !k.last && h('p', { class: 'muted' }, st.honeypot.set || st.honeypot.last ? tl('Never seen on the honeypot, so there are no usernames or commands from there.') : tl('Usernames and commands come from a honeypot, and none is connected.')),
-      !!k.alerts.length && part(tl('Alerts from your engines'), h('ul', { class: 'lines-list' }, k.alerts.map((a) => h('li', { class: 'split' }, h('div', {}, tlog(a.reason), h('div', { class: 'muted small' }, [a.value === b.value ? '' : a.value, sourceName(a.source), when(a.at), a.attempts ? tries(a.attempts) : ''].filter(Boolean).join(' · '))), button(tl('Log lines'), () => { void attackDetails(a, block, unblock); }, 'sm')))),
+      !!k.alerts.length && part(tl('Alerts from your engines'), h('ul', { class: 'lines-list' }, k.alerts.map((a) => h('li', { class: 'split' }, h('div', {}, tlog(a.reason), h('div', { class: 'muted small' }, [a.value === b.value ? '' : a.value, sourceName(a.source), when(a.at), a.attempts ? tries(a.attempts) : ''].filter(Boolean).join(', '))), button(tl('Log lines'), () => { void attackDetails(a, block, unblock); }, 'sm')))),
         k.alertCount > k.alerts.length && h('p', { class: 'muted small' }, tl('{n} more are not shown.', { n: num(k.alertCount - k.alerts.length) }))),
-      !!k.history.length && part(tl('History'), h('ul', { class: 'lines-list' }, k.history.map((x) => h('li', {}, tlog(x.text), h('div', { class: 'muted small' }, [when(x.at), x.who].filter(Boolean).join(' · ')))))),
+      !!k.history.length && part(tl('History'), h('ul', { class: 'lines-list' }, k.history.map((x) => h('li', {}, tlog(x.text), h('div', { class: 'muted small' }, [when(x.at), x.who].filter(Boolean).join(', ')))))),
     ].filter((x) => x !== false) as Node[]);
   } catch (e) { more.replaceChildren(h('p', { class: 'bad' }, (e as Error).message)); }
 }

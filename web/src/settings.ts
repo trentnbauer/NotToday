@@ -5,7 +5,7 @@ import { canPasskey, newPasskey } from './passkey.ts';
 import { qr } from './qr.ts';
 import { act, api, button, change, dialog, field, h, head, here, type Kid, live, load, num, redraw, select, type Setting, span, st, type State, table, toast } from './ui.ts';
 
-export const themePicker = () => { const s = select({ class: 'sm', 'aria-label': tl('Theme'), onchange: () => { window.theme.set(s.value); for (const o of document.querySelectorAll<HTMLSelectElement>('[data-theme-pick]')) o.value = s.value; }, 'data-theme-pick': true }, [['system', tl('System theme')], ['light', tl('Light')], ['dark', tl('Dark')]], window.theme.get()); return s; };
+export const themePicker = (cls = 'sm') => { const s = select({ class: cls, 'aria-label': tl('Theme'), onchange: () => { window.theme.set(s.value); for (const o of document.querySelectorAll<HTMLSelectElement>('[data-theme-pick]')) o.value = s.value; }, 'data-theme-pick': true }, [['system', tl('System theme')], ['light', tl('Light')], ['dark', tl('Dark')]], window.theme.get()); return s; };
 export function showKey(title: string, text: string, value: string): void {
   dialog(title, [h('p', { class: 'muted' }, text), h('pre', { tabindex: 0 }, value)]);
 }
@@ -37,7 +37,7 @@ function general(): Kid[] {
     dialog(tl('Add a key'), [field(tl('Name'), n), field(tl('What it can do'), scope)], { text: tl('Add'), cls: 'primary', ok: async () => { const { key } = await change<{ key: string }>('/api/keys/add', { name: n.value, scope: scope.value }); showKey(tl('Key for {name}', { name: n.value.trim() }), tl('Copy it now, it is shown only once.'), key); } });
   };
   const remove = (k: State['keys'][number]) => dialog(tl('Remove the key {name}?', { name: k.name }), [h('p', {}, tl('Whatever uses it stops working. This can’t be undone.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/keys/remove', { id: k.id }) });
-  return [h('div', { class: 'row' }, h('label', {}, tl('Theme'), ' ', themePicker()), h('label', {}, tl('Language'), ' ', languagePicker()), button(tl('What’s new'), news)),
+  return [h('div', { class: 'card form' }, field(tl('Theme'), themePicker('')), field(tl('Language'), languagePicker()), h('div', { class: 'row' }, button(tl('What’s new'), news))),
     h('h2', {}, tl('Keys for other apps')), h('div', { class: 'bar' }, button(tl('Add a key'), add)),
     live(() => [table([tl('Name'), tl('What it can do'), ''], st.keys.map((k) => h('tr', {}, h('td', {}, k.name), h('td', {}, k.scope === 'write' ? tl('See bans, block and unblock') : tl('See bans')), h('td', { class: 'act' }, h('div', {}, button(tl('Remove'), () => remove(k), 'sm', `k${k.id}`))))), tl('No keys yet.'))])];
 }
@@ -173,7 +173,7 @@ const TUNNEL: Record<State['tunnel']['status'], () => string> = { off: () => tl(
 function tunnel(): Kid[] {
   const outside = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noreferrer' }, text);
   return [h('p', { class: 'muted' }, tl('Reach NotTonight from anywhere without opening a port.')), h('br'),
-    live(() => { const t = st.tunnel; return [h('div', { class: 'card ticks' }, h('strong', { class: t.status === 'connected' ? 'ok' : t.status === 'broken' ? 'bad' : '' }, t.busy ? tl('Setting it up at Cloudflare') : TUNNEL[t.status]()),
+    live(() => { const t = st.tunnel; return [h('div', { class: 'card ticks form' }, h('strong', { class: t.status === 'connected' ? 'ok' : t.status === 'broken' ? 'bad' : '' }, t.busy ? tl('Setting it up at Cloudflare') : TUNNEL[t.status]()),
       !!t.error && h('p', { class: 'bad small' }, tlog(t.error)), !!t.problem && h('p', { class: 'bad small' }, tlog(t.problem)),
       !!t.host && t.status === 'connected' && h('p', {}, outside(`https://${t.host}/`, t.host)),
       t.enabled && h('p', { class: 'muted small' }, !t.access ? tl('No Cloudflare Access in front: anyone can reach the sign-in page.') : t.managed ? tl('Cloudflare Access lets in: {list}', { list: t.allow.join(', ') || tl('nobody yet') }) : tl('NotTonight checks that Cloudflare Access let each visitor in.')),
@@ -190,7 +190,7 @@ function protection(): Kid[] {
   const state = (p: Protection) => (p.disabled ? tl('Switched off by PROTECTION_DISABLE in .env') : p.mode === 'off' ? tl('No bans yet, only the limit below') : p.problem ? tl('Not working') : p.mode === 'crowdsec' ? tl('CrowdSec is watching') : tl('fail2ban is watching'));
   return [h('p', { class: 'muted' }, tl('Keeps out whoever guesses at the sign-in of NotTonight itself. Home addresses, the never-block list and people who are signed in are always let through.')), h('br'),
     later<Protection>('/api/protection', (p, again) => [
-      h('div', { class: 'card ticks' }, h('strong', { class: p.mode === 'off' || p.disabled ? '' : p.problem ? 'bad' : 'ok' }, state(p)), p.mode === 'off'
+      h('div', { class: 'card ticks form' }, h('strong', { class: p.mode === 'off' || p.disabled ? '' : p.problem ? 'bad' : 'ok' }, state(p)), p.mode === 'off'
         ? [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)), h('p', { class: 'muted small' }, tl('Start NotTonight with compose.crowdsec.yaml or compose.fail2ban.yaml to ban addresses that keep trying. The Protection page of the wiki shows how.'))]
         : [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)),
           h('p', { class: 'muted small' }, p.last ? tl('Last bad visit: {kind} from {address}, {time} ago', { kind: KINDS[p.last.kind](), address: p.last.address, time: span(Date.now() - p.last.at) }) : tl('No bad visits since the last start.')),
@@ -238,7 +238,7 @@ const STATUS: Record<EnvRow['status'], () => string> = { same: () => tl('Same in
 function envFile(): Kid[] {
   return [h('p', { class: 'muted' }, tl('Everything NotTonight runs with now, as a .env file. Use it to move to another server, or to keep the settings with your compose file.')), h('br'),
     later<{ allowed: boolean; on: boolean; rows: EnvRow[] }>('/api/env', (d, again) => [
-      h('div', { class: 'card ticks' }, h('strong', {}, tl('Download with every secret in it')), h('p', { class: 'muted small' }, !d.allowed ? tl('Locked by ALLOW_ENV_EXPORT in .env.') : tl('Off until you allow it, and off again after one download. You need to have signed in within the last 5 minutes. APP_SECRET_KEY is not in the file.')),
+      h('div', { class: 'card ticks form' }, h('strong', {}, tl('Download with every secret in it')), h('p', { class: 'muted small' }, !d.allowed ? tl('Locked by ALLOW_ENV_EXPORT in .env.') : tl('Off until you allow it, and off again after one download. You need to have signed in within the last 5 minutes. APP_SECRET_KEY is not in the file.')),
         d.allowed && h('div', { class: 'row' }, d.on ? [button(tl('Download nottonight.env'), () => api<{ text: string }>('/api/env/file', {}).then((r) => { saveFile('nottonight.env', new Blob([r.text], { type: 'text/plain' })); again(); }, say), 'primary'), button(tl('Switch off'), () => api('/api/env/allow', { on: false }).then(again, say))]
           : button(tl('Allow one download'), () => api('/api/env/allow', { on: true }).then(again, say)))), h('br'),
       table([tl('Variable'), tl('Value'), tl('Where it is set')], d.rows.map((r) => h('tr', {}, h('td', { class: 'mono' }, r.name), h('td', { class: r.secret ? 'muted' : 'mono', 'data-l': tl('Value') }, r.secret ? tl('Set, not shown') : r.value || tl('Empty')), h('td', { class: r.status === 'differs' ? 'bad' : '', 'data-l': tl('Where it is set') }, STATUS[r.status]()))), tl('Nothing is set yet.'))])];
