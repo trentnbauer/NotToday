@@ -86,3 +86,9 @@ test('someone who stayed away for 90 days starts over', async (t) => {
   wait(92 * DAY); forgetRepeats(db); await read(); ban(); await read();
   assert.deepEqual(left(), [1, 4]);
 });
+
+test('coming back in the very second a block ends counts, though the engine’s clock only shows whole seconds', async (t) => {
+  const { read, left, wait, ban } = await pretend(t);
+  ban(); await read(); wait(4 * HOUR - 1000); ban(); await read(); await read();
+  assert.deepEqual(left(), [2, 24]);
+});

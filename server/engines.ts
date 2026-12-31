@@ -121,7 +121,7 @@ async function read(db: DatabaseSync, e: Engine, longest: number): Promise<void>
     for (const b of bans.values()) {
       const since = Math.min(b.since, now);
       if (!caught.has(b.value) || !alone(b.value) || !Number.isFinite(since)) continue;
-      const p = past.get(b.value) as { times: number | null; until: number | null }, back = p.times !== null && since > p.until!, times = (p.times ?? 1) + Number(back), own = b.until;
+      const p = past.get(b.value) as { times: number | null; until: number | null }, back = p.times !== null && since + 2000 > p.until!, /* CrowdSec's times are whole seconds */ times = (p.times ?? 1) + Number(back), own = b.until;
       b.until = Math.max(own, since + lasts(times, longest)); // counted once: from now on the block lasts past `since`
       remember.run(b.value, e.id, times, b.until, own);
       if (back) log(db, b.value, tx('Came back after a block ended. Caught {n} times now', { n: times }));
