@@ -37,7 +37,9 @@ Visitors don't see:
 - log lines, and notes someone typed with a ban;
 - anything from your own addresses: home addresses, everything on the never-block list or an engine's allowlist, and wherever someone is signed in from.
 
-**The honeypot.** A password you typed there during a test could be a real one. So usernames, passwords, commands and requests show as `•••` until the same text has come from three different networks. Attackers share their lists, so the common ones do show. Put your public address on the never-block list before you turn this on. Then your own tests are left out altogether.
+**The honeypot.** A password you typed there during a test could be a real one. So usernames, passwords, commands and requests show as `•••` until the same text has come from three different networks. Attackers share their lists, so the common ones do show. Put your public address on the never-block list before you turn this on. Then your own tests are left out altogether. The same goes for the reason of a ban: a page only a few asked the honeypot for shows as *Opened the fake website*.
+
+**Busy visitors.** Counting alerts takes work. When visitors ask for too much of it, they have to wait a minute. Who is signed in, and your servers, are not held up.
 
 **Cloudflare Access.** With [Access in front](Cloudflare-tunnel), people still have to sign in there first, so this changes nothing for visits through the tunnel. To open the pages to everyone, turn Access off under *Settings → Cloudflare tunnel*. The sign-in page is then open to everyone too, so use a second step and Turnstile.
 

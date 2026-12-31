@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { test, type TestContext } from 'node:test';
 import { allowlists, readAllowlists } from './allowlists.ts';
-import { attack, attacks, pollAttacks, readAttacks } from './attacks.ts';
+import { attack, attacks, forgetAttacks, pollAttacks, readAttacks } from './attacks.ts';
 import { block, listFor, type Server as Blocker } from './bans.ts';
 import { openDb } from './db.ts';
 import { enginesFromEnv } from './engines.ts';
@@ -122,4 +122,18 @@ test('an engine’s allowlist counts everywhere only when it is ticked', async (
   await readAllowlists(db, e);
   assert.deepEqual([allowlists(db), list()], [[], ['203.0.113.7']]);
   assert.throws(() => useAllowlist(db, { source: 'pot', name: 'home', on: true }), /no longer exists/);
+});
+
+test('an engine that sends rubbish without end can’t fill the disk', () => {
+  const db = openDb(':memory:'), now = Date.now();
+  for (let i = 0; i < 5; i++) {
+    db.prepare("INSERT INTO attacks (source, alert, at, value, raised) VALUES ('e0', ?, ?, 'x', '')").run(i, now + i);
+    db.prepare("INSERT INTO catches VALUES (?, 'e0', 'x', '', '')").run(now + i);
+    db.prepare("INSERT INTO places VALUES (?, 'NL')").run(`192.0.2.${i}`);
+  }
+  forgetAttacks(db, 5);
+  const left = () => ['attacks', 'catches', 'places'].map((t) => (db.prepare(`SELECT count(*) AS n FROM ${t}`).get() as { n: number }).n);
+  assert.deepEqual(left(), [5, 5, 5]);
+  forgetAttacks(db, 2);
+  assert.deepEqual([left(), db.prepare('SELECT alert FROM attacks ORDER BY id').all().map((x) => x.alert)], [[2, 2, 2], [3, 4]]); // the newest stay
 });

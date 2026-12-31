@@ -47,7 +47,12 @@ export async function pollAttacks(db: DatabaseSync, e: Engine): Promise<void> {
   try { await readAttacks(db, e); e.behind = ''; } catch (err) { e.behind = explain(err, 60); }
   if (e.behind && e.behind !== before && !e.error) console.log(`${e.name}: its alerts can't be read. ${e.behind}`);
 }
-export const forgetAttacks = (db: DatabaseSync) => db.prepare('DELETE FROM attacks WHERE at < ?').run(Date.now() - KEEP);
+/** The most rows kept of what engines send, so one that was broken into can't fill the disk. The oldest go first. */
+const MOST = 1_000_000;
+export function forgetAttacks(db: DatabaseSync, most = MOST): void {
+  for (const t of ['attacks', 'catches']) db.prepare(`DELETE FROM ${t} WHERE at < ?`).run(Date.now() - KEEP);
+  for (const t of ['attacks', 'catches', 'places']) db.prepare(`DELETE FROM ${t} WHERE rowid IN (SELECT rowid FROM ${t} ORDER BY rowid LIMIT max(0, (SELECT count(*) FROM ${t}) - ?))`).run(most);
+}
 
 type Count = { key: string; n: number };
 /** What the Alerts page shows. `starts` are when the chart's columns begin, in the reader's own time zone: everything is counted from the first one on. */

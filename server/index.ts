@@ -51,7 +51,6 @@ const minute = async (): Promise<void> => {
   forgetRepeats(db);
   void reports.tick();
   db.prepare("DELETE FROM stopped WHERE day < date('now', '-30 days')").run();
-  db.prepare('DELETE FROM catches WHERE at < ?').run(Date.now() - 400 * 86_400_000);
 };
 const everyMinute = (): void => { minute().catch((err) => console.error(err)).finally(() => setTimeout(everyMinute, 60_000)); };
 setTimeout(everyMinute, 5000);

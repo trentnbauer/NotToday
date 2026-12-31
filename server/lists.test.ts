@@ -49,6 +49,22 @@ test('lists are used where they are shared, never-block lists win, and own bans 
   assert.deepEqual([list().entries, list().over], [['203.0.113.200', '198.51.100.1', '198.51.100.3'], 1]);
 });
 
+test('a list that is changed while its old link is being read keeps the new one', async (t) => {
+  const db = openDb(':memory:');
+  let asked = () => {}, answer = () => {}, slow = false;
+  const s = createServer((req, res) => { if (req.url === '/new') res.end('198.51.100.2'); else if (!slow) res.end('198.51.100.1'); else { answer = () => { res.end('198.51.100.1'); }; asked(); } });
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+  t.after(() => s.close());
+  const url = `http://127.0.0.1:${(s.address() as { port: number }).port}`, id = await saveList(db, { name: 'A', use: 'block', url: `${url}/old` });
+  slow = true;
+  const waits = new Promise<void>((r) => { asked = r; }), reading = refreshLists(db, id);
+  await waits;
+  await saveList(db, { id, name: 'A', use: 'never', url: `${url}/new` });
+  answer();
+  await reading;
+  assert.equal(allLists(db)[0].entries, '["198.51.100.2"]');
+});
+
 test('raises each alert once, and takes it back when it is over', async (t) => {
   const db = openDb(':memory:'), HOUR = 3_600_000, now = Date.now(), add = db.prepare('INSERT INTO catches VALUES (?, ?, ?, ?, ?)');
   let lines = 5;
