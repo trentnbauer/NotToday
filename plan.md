@@ -69,6 +69,7 @@ Every call sends `Authorization: Bearer <key>`. Keys are stored only as hashes.
 | Call | Key | What it does |
 |---|---|---|
 | `GET /api/v1/blocklist` | module | One address or network per line. The `X-Mode` header is `test` or `live`. |
+| `GET /api/v1/countries` | module | The countries to block, when the list came with an `X-Countries` header. |
 | `POST /api/v1/status` | module | Reports `{"applied": 6, "stopped": 41, "problem": ""}`. |
 | `GET /api/v1/bans` | read or write | Every active ban as JSON. |
 | `POST /api/v1/block` | write | Blocks `target` for `hours`, with a `reason`. |
@@ -186,6 +187,7 @@ Each part should be useful on its own.
 - [x] Cloudflare module, because websites behind the tunnel are not covered by a server's firewall. Not yet tried on a real account.
 - [x] Proxmox module. One covers every virtual machine. Its safety test runs against a pretend Proxmox only: Trent chose to leave a real one for later.
 - [x] A check that a visitor is a person instead of a ban, asked for by Trent as an option: Cloudflare's own check for websites behind it, Turnstile for NotTonight itself. The Cloudflare one is not yet tried on a real account.
+- [x] Blocking whole countries for each server, asked for by Trent: on Linux with the registries' networks, at Cloudflare in the same rule. Proxmox can't. The Cloudflare side is not yet tried on a real account.
 - [x] Forecasts, such as which networks attack most
 - [x] A short guide to writing a module
 

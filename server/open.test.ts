@@ -37,8 +37,8 @@ async function app(t: TestContext, env: Record<string, string> = {}) {
   await owner('/api/software/add', { name: 'canary software' });
   await owner('/api/block', { target: '192.0.2.50', hours: 24, reason: 'my neighbour canary' });
   db.prepare("INSERT INTO allowlists (source, name, note, entries) VALUES ('e9-canary', 'canary', '', ?)").run(JSON.stringify([{ value: '203.0.113.97', note: 'canary', until: 0 }]));
-  db.prepare("INSERT INTO alerts VALUES ('engine:canary', 'canary has stopped answering', ?), ('tried:1', 'canary software', ?), ('attack', 'You are under attack: 30 new bans in the last hour', ?)").run(now, now, now);
-  db.exec("UPDATE servers SET problem = 'canary', stopped = 7, mode = 'live', day = date('now', 'localtime')");
+  db.prepare("INSERT INTO alerts VALUES ('engine:canary', 'canary has stopped answering', ?), ('tried:1', 'canary software', ?), ('country:NL', 'canary country', ?), ('attack', 'You are under attack: 30 new bans in the last hour', ?)").run(now, now, now, now);
+  db.exec("UPDATE servers SET problem = 'canary', countries = 'CANARY', stopped = 7, mode = 'live', day = date('now', 'localtime')");
   const ban = db.prepare('INSERT INTO bans VALUES (?, ?, ?, ?, ?, ?, 3, ?)'), caught = db.prepare('INSERT INTO catches VALUES (?, ?, ?, ?, ?)');
   const attack = db.prepare("INSERT INTO attacks (source, alert, at, value, country, network, reason, scenario, attempts, banned, raised) VALUES (?, ?, ?, ?, 'NL', 'Example Hosting', ?, ?, 3, 1, '')");
   for (const [i, [value, reason, scenario]] of ([['192.0.2.1', 'Scanned for open ports', 'crowdsecurity/iptables-scan'], ['192.0.2.2', 'Blocked by hand on the engine', 'the canary next door'], ['192.0.2.3', 'canary note', 'canary note'],
