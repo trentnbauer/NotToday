@@ -26,6 +26,8 @@ test('the demo builds, holds nothing private, and its few changes work', async (
   assert.ok(seen.total > 200 && seen.rows.length === 25 && seen.counts.every((n) => n > 10) && seen.counts.reduce((a, b) => a + b) === seen.total);
   assert.ok(look('ssh').total > 0 && look('ssh').total < seen.total && look('Brazil').top.country.length === 1);
   assert.ok((ask('/api/attacks/one', { id: seen.rows[0].id }).body as Detail).events.length > 0);
+  ask('/api/allowlists/use', { source: 'wings', name: 'friends', on: true });
+  assert.equal(state().allowlists[0].used, true);
   const first = state().bans[0].value;
   assert.deepEqual(ask('/api/unblock', { target: first }).body, { lifted: [first] });
   assert.ok(!state().bans.some((b) => b.value === first));

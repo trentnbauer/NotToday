@@ -52,6 +52,7 @@ export function createDemo({ made, answers, attacks }: Demo, start = Date.now())
     '/api/servers/max': (b) => { server(b.id).max = Number(b.max); },
     '/api/servers/accept': (b) => { const s = server(b.id); s.size += s.held; s.held = 0; note(s.name, 'Waiting entries accepted'); },
     '/api/never/add': (b) => { state.never = [...state.never.filter((n) => n.target !== b.target), { target: String(b.target), note: String(b.note) }]; note(String(b.target), 'Added to the never-block list'); },
+    '/api/allowlists/use': (b) => { state.allowlists.find((l) => l.source === b.source && l.name === b.name)!.used = b.on === true; },
     '/api/never/remove': (b) => { state.never = state.never.filter((n) => n.target !== b.target); note(String(b.target), 'Taken off the never-block list'); },
   };
   return (url: string, body?: Body): Reply => {
