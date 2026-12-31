@@ -15,7 +15,7 @@ export class UserError extends Error {
 /** The source of bans made in NotTonight itself, next to the engines. */
 export const BY_HAND = '@hand';
 export type Ban = { source: string; value: string; until: number; since: number; reason: string; scenario: string; attempts: number; country: string };
-export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string };
+export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string; times: number };
 export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; served: string; seen: number | null; applied: number | null; stopped: number; day: string | null; kind: string; counts: number; problem: string; trouble: number | null; traffic: number; challenge: number };
 /** What can do the blocking: a server's own firewall, or a service with a blocker of its own (modules/). */
 export const KINDS = ['linux', 'cloudflare', 'proxmox'];
@@ -29,15 +29,22 @@ export function log(db: DatabaseSync, target: string, text: string, who = actor.
   db.exec('DELETE FROM history WHERE id <= (SELECT max(id) FROM history) - 5000');
 }
 
+const DAY = 24 * 3_600_000, STEPS = [1, 7, 30];
+/** How long someone is blocked at least, the nth time they are caught. The first time the engine decides alone. `longest` is REPEAT_MAX_DAYS. */
+export const lasts = (times: number, longest: number): number => (times < 2 ? 0 : Math.min(STEPS[times - 2] ?? longest, longest) * DAY);
+/** Someone who stayed away this long after their last block starts over: by then the address may belong to someone else. */
+export const forgetRepeats = (db: DatabaseSync, now = Date.now()) => db.prepare('DELETE FROM repeats WHERE until < ?').run(now - 90 * DAY);
+
 /** Active bans, one row per attacker, newest first. With a server, only from the sources shared with it. */
 export function activeBans(db: DatabaseSync, server?: number): Row[] {
+  const SELECT = 'SELECT *, coalesce((SELECT max(times) FROM repeats WHERE value = bans.value), 1) AS times FROM bans';
   const bans = (server === undefined
-    ? db.prepare('SELECT * FROM bans WHERE until > ? ORDER BY since DESC, value').all(Date.now())
-    : db.prepare('SELECT * FROM bans WHERE until > ? AND source IN (SELECT source FROM links WHERE server = ?) ORDER BY since DESC, value').all(Date.now(), server)) as Ban[];
+    ? db.prepare(`${SELECT} WHERE until > ? ORDER BY since DESC, value`).all(Date.now())
+    : db.prepare(`${SELECT} WHERE until > ? AND source IN (SELECT source FROM links WHERE server = ?) ORDER BY since DESC, value`).all(Date.now(), server)) as (Ban & { times: number })[];
   const rows = new Map<string, Row>();
   for (const b of bans) {
     const r = rows.get(b.value);
-    if (!r) { rows.set(b.value, { value: b.value, until: b.until, since: b.since, reasons: [b.reason], scenarios: [b.scenario], sources: [b.source], attempts: b.attempts, country: b.country }); continue; }
+    if (!r) { rows.set(b.value, { value: b.value, until: b.until, since: b.since, reasons: [b.reason], scenarios: [b.scenario], sources: [b.source], attempts: b.attempts, country: b.country, times: b.times }); continue; }
     r.until = Math.max(r.until, b.until);
     r.attempts += b.attempts;
     r.country ||= b.country;
@@ -94,7 +101,10 @@ export function unblock(db: DatabaseSync, target: unknown): string[] {
   return transaction(db, () => {
     const hit = activeBans(db).map((b) => b.value).filter((v) => contains(parseNet(v)!, net));
     // The target itself is always kept too: an engine that is offline may hold a ban that was never read.
-    for (const v of new Set([...hit, formatNet(net)])) db.prepare('INSERT OR REPLACE INTO unblocks VALUES (?, ?)').run(v, Date.now());
+    for (const v of new Set([...hit, formatNet(net)])) {
+      db.prepare('INSERT OR REPLACE INTO unblocks VALUES (?, ?)').run(v, Date.now());
+      db.prepare('DELETE FROM repeats WHERE value = ?').run(v); // a mistake or a test doesn't count against them
+    }
     for (const v of hit) {
       db.prepare('DELETE FROM bans WHERE value = ?').run(v);
       log(db, v, tx('Unblocked'));
