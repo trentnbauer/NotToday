@@ -8,8 +8,8 @@ import { tx } from '../lib/i18n.ts';
 import { formatNet, type Net, parseNet, subtract } from '../lib/net.ts';
 import { type Blocker, need, run } from './module.ts';
 
-const SET = 'blacklist', MARK = 'NotTonight', HOUR = 3_600_000;
-/** Proxmox takes one address at a time. A long list is spread over several rounds, so NotTonight keeps hearing from this blocker. */
+const SET = 'blacklist', MARK = 'NotToday', HOUR = 3_600_000;
+/** Proxmox takes one address at a time. A long list is spread over several rounds, so NotToday keeps hearing from this blocker. */
 const ROUND = 20_000;
 export type Call = <T = unknown>(method: string, path: string, params?: Record<string, string | number>) => Promise<T>;
 

@@ -15,7 +15,7 @@ Everyone with an account can see and change everything, so only add people you t
 - **Passkey.** A fingerprint, face or PIN on your device. It counts as both steps. Browsers only allow this over https, or on the same machine, and a passkey only works at the address you made it at.
 - **A provider:** Google, GitHub, Microsoft Entra, or any OpenID Connect server such as Authentik, Authelia or Keycloak. Add it under *Settings → Signing in*, which shows the redirect address to register. People are matched by email. Someone without an account is refused, unless their address or domain is under *Who may join without being added first*. For Microsoft, use the issuer address of your own directory: with the shared `common` address, anyone could claim to have your email.
 
-- **Cloudflare Access**, when NotTonight runs behind its own [Cloudflare tunnel](Cloudflare-tunnel). It counts as both steps.
+- **Cloudflare Access**, when NotToday runs behind its own [Cloudflare tunnel](Cloudflare-tunnel). It counts as both steps.
 
 ## Second step
 
@@ -27,7 +27,7 @@ If someone loses their phone, *Reset second step* under *People* takes it away, 
 
 ## Looking without signing in
 
-*Settings → Signing in → Let people look around without signing in* opens four pages to anyone who can reach NotTonight: Overview, Blocked, Alerts and Honeypot. Nobody can change anything there without signing in. It is off until you turn it on.
+*Settings → Signing in → Let people look around without signing in* opens four pages to anyone who can reach NotToday: Overview, Blocked, Alerts and Honeypot. Nobody can change anything there without signing in. It is off until you turn it on.
 
 Visitors don't see:
 
@@ -41,13 +41,13 @@ Visitors don't see:
 
 **Cloudflare Access.** With [Access in front](Cloudflare-tunnel), people still have to sign in there first, so this changes nothing for visits through the tunnel. To open the pages to everyone, turn Access off under *Settings → Cloudflare tunnel*. The sign-in page is then open to everyone too, so use a second step and Turnstile.
 
-Someone whose address is banned [on NotTonight itself](Protection) can't look either.
+Someone whose address is banned [on NotToday itself](Protection) can't look either.
 
 ## Cloudflare Turnstile
 
-Turnstile keeps password-guessing programs off the sign-in page. Make a widget in the Cloudflare dashboard for the address you open NotTonight at, then put its two keys under *Settings → Signing in*.
+Turnstile keeps password-guessing programs off the sign-in page. Make a widget in the Cloudflare dashboard for the address you open NotToday at, then put its two keys under *Settings → Signing in*.
 
-It starts five minutes after NotTonight does. If the keys are wrong, restart and sign in within that time. If Cloudflare can't be reached, people are let in without the check.
+It starts five minutes after NotToday does. If the keys are wrong, restart and sign in within that time. If Cloudflare can't be reached, people are let in without the check.
 
 The same keys can give someone whose address is banned [a check instead of a ban](Protection#a-check-instead-of-a-ban).
 
@@ -57,7 +57,7 @@ Put one of these in `.env`, restart, fix it, then take it out again:
 
 - `EMERGENCY_LOGIN=true` prints a one-time code in the container's log (`docker compose logs app`). Leave the email empty and enter the code as the password within 15 minutes.
 - `TURNSTILE_DISABLE=true` switches Turnstile off.
-- `AUTH_DISABLE=true` switches signing in off altogether. Anyone who can reach NotTonight can then use it. Only the env file, with every secret in it, can't be downloaded.
+- `AUTH_DISABLE=true` switches signing in off altogether. Anyone who can reach NotToday can then use it. Only the env file, with every secret in it, can't be downloaded.
 
 ## Good to know
 

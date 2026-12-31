@@ -1,6 +1,6 @@
 # Env file
 
-*Settings → Env file* shows every setting NotTonight runs with now, and where it comes from:
+*Settings → Env file* shows every setting NotToday runs with now, and where it comes from:
 
 | It says | Meaning |
 |---|---|
@@ -13,7 +13,7 @@ Keys and passwords are never shown, only that they are set.
 
 ## Download it
 
-`nottonight.env` holds all of it in one file, to use as `.env` on another server or to keep the settings with your compose file.
+`nottoday.env` holds all of it in one file, to use as `.env` on another server or to keep the settings with your compose file.
 
 **It holds every secret in plain text.** So:
 

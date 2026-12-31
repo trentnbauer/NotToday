@@ -16,7 +16,7 @@ Bodies are JSON, sent with `Content-Type: application/json`. Errors are `{"error
 
 ```bash
 curl -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-  -d '{"target": "203.0.113.7", "hours": 24, "reason": "Guessed passwords"}' https://nottonight.example/api/v1/block
+  -d '{"target": "203.0.113.7", "hours": 24, "reason": "Guessed passwords"}' https://nottoday.example/api/v1/block
 ```
 
 Bans made with `block` reach the servers that *Blocked by hand* is shared with on the Sharing page.

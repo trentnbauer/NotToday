@@ -10,8 +10,8 @@ import { reason } from './reasons.ts';
 
 export type Engine = { id: string; name: string; url: string; user: string; password: string; error: string; answered: number | null; metrics: string; reading?: { lines: number; at: number }; file?: string; token?: string; polling?: Promise<void>; lastRead?: number; deepRead?: number; behind?: string };
 
-/** The engine that guards NotTonight itself. */
-export const OWN = 'nottonight';
+/** The engine that guards NotToday itself. */
+export const OWN = 'nottoday';
 
 /** The engines in the environment: the same CONFIG_INSTANCES_n_… lines the CrowdSec Web UI reads. */
 export function enginesFromEnv(env: NodeJS.ProcessEnv, secrets = '/run/secrets'): Engine[] {
@@ -36,7 +36,7 @@ export function enginesFromEnv(env: NodeJS.ProcessEnv, secrets = '/run/secrets')
     return e;
   });
   // The engine that compose.crowdsec.yaml puts next to the app. It makes this login itself, once it runs.
-  const own: Engine = { id: OWN, name: 'NotTonight', url: 'http://crowdsec:8080', user: 'nottonight', password: '', file: join(env.PROTECTION_DIR || '/protection', 'machine'), metrics: 'http://crowdsec:6060/metrics', error: tx('Not contacted yet'), answered: null };
+  const own: Engine = { id: OWN, name: 'NotToday', url: 'http://crowdsec:8080', user: 'nottoday', password: '', file: join(env.PROTECTION_DIR || '/protection', 'machine'), metrics: 'http://crowdsec:6060/metrics', error: tx('Not contacted yet'), answered: null };
   return ids.has(OWN) && !listed.some((e) => e.id === OWN) ? [...listed, own] : listed;
 }
 
@@ -63,7 +63,7 @@ export function capped(r: Response, most = MOST): Response {
 async function call(e: Engine, method: string, path: string, body?: unknown, wait = 8000): Promise<Response> {
   return capped(await fetch(new URL(path, e.url), {
     method, redirect: 'error', signal: AbortSignal.timeout(wait),
-    headers: { 'user-agent': `nottonight/${process.env.APP_VERSION || 'dev'}`, 'content-type': 'application/json', ...(e.token ? { authorization: `Bearer ${e.token}` } : {}) }, // CrowdSec refuses a login without a versioned User-Agent
+    headers: { 'user-agent': `nottoday/${process.env.APP_VERSION || 'dev'}`, 'content-type': 'application/json', ...(e.token ? { authorization: `Bearer ${e.token}` } : {}) }, // CrowdSec refuses a login without a versioned User-Agent
     ...(body ? { body: JSON.stringify(body) } : {}),
   }));
 }

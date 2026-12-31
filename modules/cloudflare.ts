@@ -7,7 +7,7 @@ import { type Api, type CloudflareError, cloudflare, pages, zoneFor } from '../s
 import { held, visitors } from '../server/visitors.ts';
 import { type Blocker, type Countries, need, run } from './module.ts';
 
-const LIST = 'nottonight', MARK = 'Made by NotTonight', RULE = 'Blocked by NotTonight', EXPRESSION = `(ip.src in $${LIST})`;
+const LIST = 'nottoday', MARK = 'Made by NotToday', RULE = 'Blocked by NotToday', EXPRESSION = `(ip.src in $${LIST})`;
 const PHASE = 'http_request_firewall_custom', HOUR = 3_600_000, MIN = 60_000;
 /** At least this long between two changes to the list: Cloudflare counts every one of them. */
 const GAP = 30_000;
@@ -37,7 +37,7 @@ export function createCloudflare({ token, account, domains, doFetch = fetch, now
   /** Finds or makes the list. One with this name that someone else made is left alone. */
   async function findList(make: boolean): Promise<string> {
     const there = (await api<{ id: string; name: string; description?: string }[]>('GET', lists)).find((l) => l.name === LIST);
-    if (there && there.description !== MARK) throw new Error(tx('There is already a list called {name} at Cloudflare that NotTonight didn’t make. Remove it there first.', { name: LIST }));
+    if (there && there.description !== MARK) throw new Error(tx('There is already a list called {name} at Cloudflare that NotToday didn’t make. Remove it there first.', { name: LIST }));
     if (there || !make) return there?.id ?? '';
     return (await api<{ id: string }>('POST', lists, { name: LIST, kind: 'ip', description: MARK })).id;
   }

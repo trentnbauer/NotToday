@@ -65,7 +65,7 @@ test('an invitation makes an account with a password, once', async (t) => {
 test('an authenticator app: set up, asked for, no code twice, recovery codes once', async (t) => {
   const { person, browser, db, vault } = await app(t), b = await person('ann@example.com');
   const { secret, uri } = ok(await b('/api/me/totp/start', {}));
-  assert.match(uri, /^otpauth:\/\/totp\/NotTonight:ann%40example\.com\?secret=/);
+  assert.match(uri, /^otpauth:\/\/totp\/NotToday:ann%40example\.com\?secret=/);
   assert.equal((await b('/api/me/totp/confirm', { code: '000000' === codeAt(secret, stepNow()) ? '111111' : '000000' })).status, 400);
   const used = codeAt(secret, stepNow()), { codes } = ok(await b('/api/me/totp/confirm', { code: used }));
   assert.equal(codes.length, 8);

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The Cloudflare and Proxmox blockers from the app's own image, started with their compose files as people run them.
-# Checks that they start, get healthy, reach NotTonight, that the real Cloudflare answers (it refuses the made-up token), that a problem
-# shows up in NotTonight, and that they stop when told to. What it can't check is blocking: that needs a Cloudflare account and a Proxmox.
+# Checks that they start, get healthy, reach NotToday, that the real Cloudflare answers (it refuses the made-up token), that a problem
+# shows up in NotToday, and that they stop when told to. What it can't check is blocking: that needs a Cloudflare account and a Proxmox.
 set -euo pipefail
 : "${APP_IMAGE:?set APP_IMAGE}"
 export APP_IMAGE
@@ -20,17 +20,17 @@ says() { api /api/state | jq -e --arg k "$1" --arg t "$2" '.servers[] | select(.
 
 docker run -d --name "$p-app" --read-only --tmpfs /tmp --cap-drop ALL -p 3000 -v /data -v /backups -e APP_PASSWORD="$pw" "$APP_IMAGE" >/dev/null
 port="$(docker port "$p-app" 3000 | head -1 | sed 's/.*://')"
-until_ok 60 "NotTonight answers" curl -fsS "http://127.0.0.1:$port/healthz"
+until_ok 60 "NotToday answers" curl -fsS "http://127.0.0.1:$port/healthz"
 api /api/login "{\"password\":\"$pw\"}" >/dev/null
 # The default network of each compose file reaches the app through the machine it runs on.
 gateway="$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}')"
-export NOTTONIGHT_URL="http://$gateway:$port" CLOUDFLARE_API_TOKEN="$(openssl rand -hex 20)" CLOUDFLARE_ACCOUNT_ID="$(openssl rand -hex 16)" CLOUDFLARE_DOMAINS=example.com
-export PROXMOX_URL="https://$gateway:1" PROXMOX_TOKEN_ID='test@pve!nottonight' PROXMOX_TOKEN_SECRET="$(openssl rand -hex 16)"
+export NOTTODAY_URL="http://$gateway:$port" CLOUDFLARE_API_TOKEN="$(openssl rand -hex 20)" CLOUDFLARE_ACCOUNT_ID="$(openssl rand -hex 16)" CLOUDFLARE_DOMAINS=example.com
+export PROXMOX_URL="https://$gateway:1" PROXMOX_TOKEN_ID='test@pve!nottoday' PROXMOX_TOKEN_SECRET="$(openssl rand -hex 16)"
 for kind in cloudflare proxmox; do
-  NOTTONIGHT_KEY="$(api /api/servers/add "{\"name\":\"$kind\",\"kind\":\"$kind\"}" | jq -r .key)" docker compose -p "$p-$kind" -f "compose.$kind.yaml" up -d --quiet-pull 2>/dev/null
+  NOTTODAY_KEY="$(api /api/servers/add "{\"name\":\"$kind\",\"kind\":\"$kind\"}" | jq -r .key)" docker compose -p "$p-$kind" -f "compose.$kind.yaml" up -d --quiet-pull 2>/dev/null
 done
-until_ok 60 "the real Cloudflare refuses a made-up token, and NotTonight shows it" says cloudflare 'Cloudflare (refused|said)'
-until_ok 60 "a Proxmox that can't be reached shows in NotTonight" says proxmox 'Proxmox can.t be reached'
+until_ok 60 "the real Cloudflare refuses a made-up token, and NotToday shows it" says cloudflare 'Cloudflare (refused|said)'
+until_ok 60 "a Proxmox that can't be reached shows in NotToday" says proxmox 'Proxmox can.t be reached'
 for kind in cloudflare proxmox; do
   id="$(docker compose -p "$p-$kind" -f "compose.$kind.yaml" ps -q)"
   healthy() { [ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" = healthy ]; }

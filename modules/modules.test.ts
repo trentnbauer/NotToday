@@ -1,4 +1,4 @@
-// The blockers against a pretend NotTonight, Cloudflare and Proxmox that keep what they are told.
+// The blockers against a pretend NotToday, Cloudflare and Proxmox that keep what they are told.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -20,7 +20,7 @@ test('a list is only taken when it can be trusted', () => {
   for (const [mode, text] of [[null, ''], ['on', ''], ['live', '<html>'], ['live', '192.168.1.1'], ['live', '0.0.0.0/0'], ['live', '203.0.0.0/7']] as const) assert.equal(readList(mode, text), null, text);
 });
 
-test('a check for a person is only asked for when NotTonight says so', async () => {
+test('a check for a person is only asked for when NotToday says so', async () => {
   let action: string | null = null;
   const got: unknown[] = [], blocker: Blocker = { sync: async (...x) => { got.push(x[2]); return { applied: 0 }; }, lift: async () => {} };
   const r = createRunner(blocker, { url: 'http://nt', key: 'k', say: () => {}, doFetch: (async () => new Response('', { headers: { 'x-mode': 'live', ...(action ? { 'x-action': action } : {}) } })) as typeof fetch });
@@ -97,9 +97,9 @@ test('Cloudflare: one list and one rule per domain, off in test mode, and nobody
   const five = ['203.0.113.1', '203.0.113.2', '203.0.113.3', '198.51.100.0/24', '2001:db8::1'];
   assert.equal((await b.sync(five, false)).applied, 5);
   assert.deepEqual(cf.items.map((x) => x.ip), five);
-  const ours = () => ['z1', 'z2'].map((z) => cf.sets[z].rules.filter((r: Row) => r.description === 'Blocked by NotTonight').map((r: Row) => [r.action, r.expression, r.enabled]));
-  assert.deepEqual(ours(), Array(2).fill([['block', '(ip.src in $nottonight)', false]]));
-  assert.equal(cf.sets.z1.rules[0].description, 'Blocked by NotTonight'); // first, so a rule that skips others can't come before it
+  const ours = () => ['z1', 'z2'].map((z) => cf.sets[z].rules.filter((r: Row) => r.description === 'Blocked by NotToday').map((r: Row) => [r.action, r.expression, r.enabled]));
+  assert.deepEqual(ours(), Array(2).fill([['block', '(ip.src in $nottoday)', false]]));
+  assert.equal(cf.sets.z1.rules[0].description, 'Blocked by NotToday'); // first, so a rule that skips others can't come before it
   await b.sync(five, true);
   assert.deepEqual(ours().map((r) => r[0][2]), [true, true]);
   const n = cf.calls.length;
@@ -110,9 +110,9 @@ test('Cloudflare: one list and one rule per domain, off in test mode, and nobody
   now += 31_000; await b.sync(five.slice(1), true);
   assert.deepEqual(cf.items.map((x) => x.ip), five.slice(1));
   await b.sync(five.slice(1), true, true);
-  assert.deepEqual(ours(), Array(2).fill([['managed_challenge', '(ip.src in $nottonight)', true]]));
+  assert.deepEqual(ours(), Array(2).fill([['managed_challenge', '(ip.src in $nottoday)', true]]));
   await b.sync(five.slice(1), true);
-  assert.deepEqual(ours(), Array(2).fill([['block', '(ip.src in $nottonight)', true]]));
+  assert.deepEqual(ours(), Array(2).fill([['block', '(ip.src in $nottoday)', true]]));
   await b.lift(false);
   assert.deepEqual([ours(), cf.sets.z1.rules.length, cf.lists.length], [[[], []], 1, 1]);
   await b.lift(true);
@@ -139,7 +139,7 @@ test('countries are fetched only when their list has another name, and the last 
 test('Cloudflare: countries are in the same rule, never-block addresses win, and too many of those block no country', async () => {
   const cf = pretendCloudflare(); let now = 1e12;
   const b = createCloudflare({ token: 't', account: 'a', domains: ['one.example'], doFetch: cf.doFetch, now: () => now, wait: 0 }), rule = () => [cf.sets.z1.rules[0].expression, cf.sets.z1.rules[0].enabled];
-  const lands = { codes: ['CN', 'RU'], keep: ['203.0.113.7', '2001:db8::/32'] }, whole = '(ip.src in $nottonight) or (ip.src.country in {"CN" "RU"} and not ip.src in {203.0.113.7 2001:db8::/32})';
+  const lands = { codes: ['CN', 'RU'], keep: ['203.0.113.7', '2001:db8::/32'] }, whole = '(ip.src in $nottoday) or (ip.src.country in {"CN" "RU"} and not ip.src in {203.0.113.7 2001:db8::/32})';
   assert.equal((await b.sync([], false, false, lands)).countries, 2);
   assert.deepEqual(rule(), [whole, false]); // test mode
   await b.sync([], true, false, lands); assert.deepEqual(rule(), [whole, true]);
@@ -148,8 +148,8 @@ test('Cloudflare: countries are in the same rule, never-block addresses win, and
   now += 10 * 60_000; await b.sync([], true, false, lands);
   now += 10 * 60_000; assert.equal((await b.sync([], true, false, lands)).stopped, 7);
   const long = await b.sync([], true, false, { codes: ['CN'], keep: Array.from({ length: 400 }, (_, i) => `198.51.${100 + (i >> 8)}.${i % 256}`) });
-  assert.deepEqual([rule(), long.countries, /No country is blocked/.test(long.problem!)], [['(ip.src in $nottonight)', true], 0, true]);
-  assert.deepEqual([(await b.sync([], true)).problem, rule()[0]], ['', '(ip.src in $nottonight)']);
+  assert.deepEqual([rule(), long.countries, /No country is blocked/.test(long.problem!)], [['(ip.src in $nottoday)', true], 0, true]);
+  assert.deepEqual([(await b.sync([], true)).problem, rule()[0]], ['', '(ip.src in $nottoday)']);
 });
 
 test('Cloudflare: a domain taken out of the settings loses its rule, and a list of someone else’s stops it', async () => {
@@ -159,7 +159,7 @@ test('Cloudflare: a domain taken out of the settings loses its rule, and a list 
   assert.deepEqual([cf.sets.z1.rules.length, cf.sets.z2.rules.length], [1, 0]);
   await make(['one.example']).lift(false); // a new start can lift what an earlier one left
   assert.equal(cf.sets.z1.rules.length, 0);
-  cf.lists = [{ id: 'x', name: 'nottonight', description: 'Mine' }];
+  cf.lists = [{ id: 'x', name: 'nottoday', description: 'Mine' }];
   await assert.rejects(make(['one.example']).sync([], true), /didn’t make/);
   await assert.rejects(make(['other.example']).sync([], true), /No domain for other.example/);
 });
@@ -202,7 +202,7 @@ test('Proxmox: fills the blacklist only when live, and leaves other entries alon
   const p = pretendProxmox({ blacklist: [{ cidr: '192.0.2.1', comment: 'mine' }] }), b = createProxmox(p.call), all = ['203.0.113.1', '192.0.2.1', '2001:db8::1'];
   assert.deepEqual([(await b.sync(all, false)).applied, p.sets.blacklist.length], [0, 1]);
   assert.deepEqual(await b.sync(all, true), { applied: 3, problem: '' });
-  assert.deepEqual(p.sets.blacklist.map((x) => [x.cidr, x.comment]), [['2001:db8::1', 'NotTonight'], ['203.0.113.1', 'NotTonight'], ['192.0.2.1', 'mine']]);
+  assert.deepEqual(p.sets.blacklist.map((x) => [x.cidr, x.comment]), [['2001:db8::1', 'NotToday'], ['203.0.113.1', 'NotToday'], ['192.0.2.1', 'mine']]);
   await b.sync(['203.0.113.1'], true);
   assert.equal(p.sets.blacklist.length, 2);
   await createProxmox(p.call).lift(false); // also what an earlier run left

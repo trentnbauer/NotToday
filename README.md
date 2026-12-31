@@ -1,14 +1,14 @@
-# NotTonight
+# NotToday
 
-NotTonight shares CrowdSec bans between your servers: when one catches an attacker, the others block them too.
+NotToday shares CrowdSec bans between your servers: when one catches an attacker, the others block them too.
 
-**[Live demo](https://trentnbauer.github.io/NotTonight/)** · **[Documentation](../../wiki)**
+**[Live demo](https://trentnbauer.github.io/NotToday/)** · **[Documentation](../../wiki)**
 
 ## Quick start
 
 ```bash
-curl -O https://raw.githubusercontent.com/trentnbauer/NotTonight/main/compose.yaml
-curl -o .env https://raw.githubusercontent.com/trentnbauer/NotTonight/main/.env.recommended.example
+curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/compose.yaml
+curl -o .env https://raw.githubusercontent.com/trentnbauer/NotToday/main/.env.recommended.example
 docker compose up -d   # after setting APP_PASSWORD and your engines in .env
 ```
 

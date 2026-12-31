@@ -38,7 +38,7 @@ until_ok 30 "a honeypot that isn't there is reported" state '.honeypot.status ==
 docker run -d --name "$p-sshd" --network "$p" -v "$p-logs:/logs:ro" --entrypoint sh "$SSHD" -c \
   'mkdir -p /root/.ssh /run/sshd && chmod 700 /root/.ssh && touch /root/.ssh/authorized_keys && sed -i "s/^root:!/root:*/" /etc/shadow && ssh-keygen -A && exec /usr/sbin/sshd.pam -D -e -o PermitRootLogin=prohibit-password -o AuthorizedKeysFile=.ssh/authorized_keys' >/dev/null
 again() { api /api/honeypot/sync '{}' >/dev/null; sleep 2; state "$1"; }
-until_ok 30 "a honeypot that doesn't know the key is reported" again '.honeypot.error | contains("know NotTonight")'
+until_ok 30 "a honeypot that doesn't know the key is reported" again '.honeypot.error | contains("know NotToday")'
 docker exec -i "$p-sshd" sh -c 'cat >> /root/.ssh/authorized_keys' <<< "$line"
 until_ok 30 "with the line from the page, it connects, and says that the logs are missing" again '.honeypot.status == "connected" and (.honeypot.error | contains("/logs/cowrie.json"))'
 

@@ -1,6 +1,6 @@
 # Writing a blocker
 
-A blocker makes one firewall match NotTonight's list. There are three: Linux, Cloudflare and Proxmox VE. This is how to add another, for example for a router.
+A blocker makes one firewall match NotToday's list. There are three: Linux, Cloudflare and Proxmox VE. This is how to add another, for example for a router.
 
 ## The two calls
 
@@ -26,7 +26,7 @@ If it can take thousands of networks, or knows by itself which country a visitor
 - Block only when `X-Mode` is `live`.
 - Check the answer before you use it: the header is there, and every line is an address. A sign-in page is not a list.
 - The list already leaves out private and never-block addresses. Refuse a list that has one anyway.
-- When NotTonight can't be reached, keep the last list for 4 hours, then lift everything.
+- When NotToday can't be reached, keep the last list for 4 hours, then lift everything.
 - On HTTP 401 the server was removed: lift everything.
 - When you are stopped, lift everything, also what an earlier run left behind.
 - Mark what you make, and never touch anything else.
@@ -55,7 +55,7 @@ An error you throw is shown as the problem and tried again a minute later. `need
 Then:
 
 1. Add its name to `KINDS` in `server/bans.ts` and `web/src/ui.ts`, and its settings to `EXTRA` in `web/src/main.ts`.
-2. Copy `compose.proxmox.yaml` for it. It runs from NotTonight's own image, so there is nothing else to publish.
+2. Copy `compose.proxmox.yaml` for it. It runs from NotToday's own image, so there is nothing else to publish.
 3. Test it in `modules/modules.test.ts` against a pretend firewall that keeps what it is told, including the case where a mistake would lock someone out.
 4. Describe it on the [Blocking](Blocking) page, and say what it was tested on.
 

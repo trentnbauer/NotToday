@@ -56,7 +56,7 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
   const { env, vault } = settings, password = env.APP_PASSWORD ?? '', openDoor = envBool(env.AUTH_DISABLE);
   const emergency = envBool(env.EMERGENCY_LOGIN) && !openDoor ? { code: rand(), until: Date.now() + 15 * MIN } : null;
   const ownerHash = hashPassword(password), emergencyHash = emergency && hashPassword(emergency.code);
-  if (openDoor) console.log('AUTH_DISABLE is true: anyone who can reach NotTonight can use it, without signing in.');
+  if (openDoor) console.log('AUTH_DISABLE is true: anyone who can reach NotToday can use it, without signing in.');
   if (emergency) console.log(`EMERGENCY LOGIN: enter this in the password box, with the email left empty. It works once, within 15 minutes: ${emergency.code}`);
   // A new APP_PASSWORD ends the sessions that the old one opened: it was probably changed because someone else knew it.
   const [salt = '', was = ''] = vault.get('owner:password').split(':'), now = (s: string) => scryptSync(password, Buffer.from(s, 'hex'), 32).toString('hex');
@@ -246,7 +246,7 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
       const u = self(s), secret = newSecret();
       fresh(s);
       enrolling.set(u.id, secret);
-      return { secret, uri: `otpauth://totp/NotTonight:${encodeURIComponent(u.email)}?secret=${secret}&issuer=NotTonight` };
+      return { secret, uri: `otpauth://totp/NotToday:${encodeURIComponent(u.email)}?secret=${secret}&issuer=NotToday` };
     },
     totpConfirm(s: Session, b: Record<string, unknown>): { codes: string[] } {
       const u = self(s), secret = enrolling.get(u.id), step = secret && codeStep(secret, String(b.code));
@@ -271,7 +271,7 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
     passkeyNew(s: Session, site: Site) {
       const u = self(s);
       fresh(s);
-      return { challenge: asked.give({ user: u.id }), rp: { name: 'NotTonight', id: site.id }, user: { id: Buffer.from(`nottonight:${u.id}:${u.created}`).toString('base64url'), name: u.email, displayName: u.name || u.email },
+      return { challenge: asked.give({ user: u.id }), rp: { name: 'NotToday', id: site.id }, user: { id: Buffer.from(`nottoday:${u.id}:${u.created}`).toString('base64url'), name: u.email, displayName: u.name || u.email },
         pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }], authenticatorSelection: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' }, excludeCredentials: passkeys(u.id).map((p) => ({ type: 'public-key', id: p.id })) };
     },
     passkeyAdd(s: Session, b: Record<string, unknown>, site: Site): void {

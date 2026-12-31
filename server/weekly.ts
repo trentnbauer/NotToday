@@ -64,7 +64,7 @@ export function createWeekly(db: DatabaseSync, settings: Settings, mail: Mail) {
   let retry = 0;
   const send = (to: string, until?: number): Promise<void> => {
     const [l, l2] = langOf(db.prepare('SELECT lang, locale FROM users WHERE email = ?').get(to) as { lang: string; locale: string } | undefined);
-    return inLang(l, l2, async () => mail.send(to, tl('NotTonight weekly summary'), weekText(db, settings, until)));
+    return inLang(l, l2, async () => mail.send(to, tl('NotToday weekly summary'), weekText(db, settings, until)));
   };
   return {
     send,

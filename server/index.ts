@@ -24,7 +24,7 @@ import { openSettings, openVault, secretKeys } from './settings.ts';
 
 const { env } = process;
 const port = Number(env.PORT || 3000), host = env.HOST || '0.0.0.0', dataDir = env.DATA_DIR || '.';
-const db = openDb(join(dataDir, 'nottonight.db'));
+const db = openDb(join(dataDir, 'nottoday.db'));
 const { key, old, done } = secretKeys(env, dataDir), settings = openSettings(db, env, openVault(db, key, old, done));
 const engines = enginesFromEnv(env);
 // An engine taken out of .env takes its bans with it. Its sharing is kept, in case it comes back.

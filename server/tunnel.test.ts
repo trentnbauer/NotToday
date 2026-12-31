@@ -80,7 +80,7 @@ test('sets up the login first, then the address, and again only when something c
 });
 
 test('leaves alone what it did not make', async (t) => {
-  for (const [list, row, says] of [['dns', { id: 'x', name: 'nt.example.com', type: 'A', content: '203.0.113.9' }, /didn’t make/], ['apps', { id: 'x', name: 'Mine', domain: 'nt.example.com', aud: 'x' }, /didn’t make/], ['tunnels', { id: 'x', name: 'NotTonight', config: { ingress: [{ hostname: 'other.example.com' }] } }, /serves other addresses/]] as const) {
+  for (const [list, row, says] of [['dns', { id: 'x', name: 'nt.example.com', type: 'A', content: '203.0.113.9' }, /didn’t make/], ['apps', { id: 'x', name: 'Mine', domain: 'nt.example.com', aud: 'x' }, /didn’t make/], ['tunnels', { id: 'x', name: 'NotToday', config: { ingress: [{ hostname: 'other.example.com' }] } }, /serves other addresses/]] as const) {
     const { tunnel, cf, add, ran } = await app(t), before = JSON.stringify(row);
     cf[list].push(row); add('ann@example.com');
     await tunnel.sync();

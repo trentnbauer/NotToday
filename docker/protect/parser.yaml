@@ -1,7 +1,7 @@
-# A line is: 1798675430 nottonight_auth 203.0.113.66
-name: nottonight/log
-description: Reads NotTonight's own protection log
-filter: evt.Line.Labels.type == 'nottonight' && evt.Line.Raw matches '^[0-9]+ nottonight_[a-z]+ [0-9a-f.:]+$'
+# A line is: 1798675430 nottoday_auth 203.0.113.66
+name: nottoday/log
+description: Reads NotToday's own protection log
+filter: evt.Line.Labels.type == 'nottoday' && evt.Line.Raw matches '^[0-9]+ nottoday_[a-z]+ [0-9a-f.:]+$'
 onsuccess: next_stage
 statics:
   - meta: log_type

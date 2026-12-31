@@ -1,10 +1,10 @@
-# NotTonight
+# NotToday
 
-NotTonight shares CrowdSec bans between your servers: when one catches an attacker, the others block them too.
+NotToday shares CrowdSec bans between your servers: when one catches an attacker, the others block them too.
 
 It does not replace the CrowdSec engines that find attackers. It reads their bans, and a small blocker on each server enforces them.
 
-**[Try the demo](https://trentnbauer.github.io/NotTonight/)**, with a made-up homelab.
+**[Try the demo](https://trentnbauer.github.io/NotToday/)**, with a made-up homelab.
 
 - [Installation](Installation): run it with Docker Compose.
 - [Trying it out](Trial): start next to what you have now, one step at a time, and switch the old pages off safely.
@@ -15,8 +15,8 @@ It does not replace the CrowdSec engines that find attackers. It reads their ban
 - [Web firewall](Web-firewall): stop those attacks before your website answers, without a proxy in front of it.
 - [Honeypot](Honeypot): see what attackers try, and copy the old history from Grafana.
 - [Signing in](Sign-in): accounts, passkeys, providers, and what to do when locked out.
-- [Cloudflare tunnel](Cloudflare-tunnel): reach NotTonight from anywhere, with a login in front.
-- [Protection](Protection): keep password guessers away from NotTonight itself.
+- [Cloudflare tunnel](Cloudflare-tunnel): reach NotToday from anywhere, with a login in front.
+- [Protection](Protection): keep password guessers away from NotToday itself.
 - [Phone alerts](Phone-alerts): warnings through ntfy, Discord or Telegram.
 - [Email](Email): sign-in links, warnings and a weekly summary by email.
 - [Backups](Backups): what is in them, and going back to one.

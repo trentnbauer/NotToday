@@ -3,17 +3,17 @@
 You need Docker with the Compose plugin.
 
 ```bash
-curl -O https://raw.githubusercontent.com/trentnbauer/NotTonight/main/compose.yaml
-curl -o .env https://raw.githubusercontent.com/trentnbauer/NotTonight/main/.env.recommended.example
+curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/compose.yaml
+curl -o .env https://raw.githubusercontent.com/trentnbauer/NotToday/main/.env.recommended.example
 ```
 
-In `.env`, set `APP_PASSWORD` (12 characters or more) and add your CrowdSec engines. Each engine needs a login for NotTonight. Run this where the engine runs, in the folder of its compose file, and copy the name and password it prints into `.env`:
+In `.env`, set `APP_PASSWORD` (12 characters or more) and add your CrowdSec engines. Each engine needs a login for NotToday. Run this where the engine runs, in the folder of its compose file, and copy the name and password it prints into `.env`:
 
 ```bash
-docker compose exec crowdsec cscli machines add nottonight --auto -f -
+docker compose exec crowdsec cscli machines add nottoday --auto -f -
 ```
 
-- **Managed with Portainer?** Use the container's name instead: `docker exec honeypot-crowdsec-1 cscli machines add nottonight --auto -f -`.
+- **Managed with Portainer?** Use the container's name instead: `docker exec honeypot-crowdsec-1 cscli machines add nottoday --auto -f -`.
 - **"User already exist"?** Add `--force` to replace the old login with a new password.
 - **The address** for `LAPI_URL` is not the one it prints. It is the engine server's own address with the port that its compose file publishes for `8080`. With `"18087:8080"` that is `http://192.0.2.10:18087`.
 
@@ -33,26 +33,26 @@ Next, [set up blocking](Blocking) on your first server. If you are replacing som
 
 ## Coming from the CrowdSec Web UI
 
-NotTonight reads the same `CONFIG_INSTANCES_…` lines, so you can copy them. Both can run side by side with the same logins.
+NotToday reads the same `CONFIG_INSTANCES_…` lines, so you can copy them. Both can run side by side with the same logins.
 
-An engine without a password in `.env` uses a login saved at `/run/secrets/lapi-…`, if you mount the volume that the [ComposeFiles](https://github.com/trentnbauer/ComposeFiles) version of the CrowdSec Web UI saves them in. That is untested with the real volume. NotTonight runs as an unprivileged user, so if the Servers page says the saved login can't be read, put the login in `.env` instead.
+An engine without a password in `.env` uses a login saved at `/run/secrets/lapi-…`, if you mount the volume that the [ComposeFiles](https://github.com/trentnbauer/ComposeFiles) version of the CrowdSec Web UI saves them in. That is untested with the real volume. NotToday runs as an unprivileged user, so if the Servers page says the saved login can't be read, put the login in `.env` instead.
 
 ## If a container won't start
 
 **"Failed to read dockerfile"** means the image couldn't be downloaded, so Docker tried to build it instead. Look for the real reason with `docker compose pull`.
 
-**"Operation not permitted"** usually means that Docker was installed as a snap. Check with `docker info --format '{{.DockerRootDir}}'`: a snap shows `/var/snap/docker/…`. Snap runs containers under AppArmor rules that don't go together with the `no-new-privileges` setting, a [known problem](https://bugs.launchpad.net/apparmor/+bug/1908448) that is not NotTonight's. Two ways out:
+**"Operation not permitted"** usually means that Docker was installed as a snap. Check with `docker info --format '{{.DockerRootDir}}'`: a snap shows `/var/snap/docker/…`. Snap runs containers under AppArmor rules that don't go together with the `no-new-privileges` setting, a [known problem](https://bugs.launchpad.net/apparmor/+bug/1908448) that is not NotToday's. Two ways out:
 
 - **Keep the snap.** Set `NO_NEW_PRIVILEGES=false` in `.env` and run `docker compose up -d`. Do the same in the `.env` of a blocker on such a server. This gives up one layer of protection; the ones below stay. Keep the compose files somewhere in your home folder, because a snap can't read most others.
-- **Use Docker's [own packages](https://docs.docker.com/engine/install/ubuntu/) instead.** Then the setting can stay on. Moving is real work: the snap keeps its volumes in its own folder, so every container on that server has to be moved with its data. It is not worth it for NotTonight alone.
+- **Use Docker's [own packages](https://docs.docker.com/engine/install/ubuntu/) instead.** Then the setting can stay on. Moving is real work: the snap keeps its volumes in its own folder, so every container on that server has to be moved with its data. It is not worth it for NotToday alone.
 
-NotTonight and its blocker have not been tested on a snap yet.
+NotToday and its blocker have not been tested on a snap yet.
 
 The container runs as an unprivileged user with a read-only filesystem and no extra Linux capabilities. Your data lives in the `data` volume; [backups](Backups) go to the `backups` volume every day. Keep using the same volumes when you update.
 
 ## Updating
 
-NotTonight first:
+NotToday first:
 
 ```bash
 docker compose pull

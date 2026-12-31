@@ -17,7 +17,7 @@ const off = (): Kid[] => [st.blockingOff ? h('div', { class: 'card notice bad' }
 
 /** The safety stop: a list that grew too fast waits here until someone looks at it. */
 const waiting = () => [...st.servers.filter((s) => s.held).map((s) => h('div', { class: 'card notice', role: 'status' },
-  h('div', {}, h('strong', {}, tl('{n} new entries for {server} are waiting', { n: num(s.held), server: s.name })), h('p', { class: 'muted small' }, tl('Its list grew very fast, or would block a large part of the internet, so NotTonight stopped to ask. Removals still go through.'))),
+  h('div', {}, h('strong', {}, tl('{n} new entries for {server} are waiting', { n: num(s.held), server: s.name })), h('p', { class: 'muted small' }, tl('Its list grew very fast, or would block a large part of the internet, so NotToday stopped to ask. Removals still go through.'))),
   button(tl('Accept them'), () => act('/api/servers/accept', { id: s.id }, tl('Accepted. {server} gets them on its next check.', { server: s.name })), '', `accept${s.id}`)))];
 
 /** Everything that needs attention now. */
@@ -39,7 +39,7 @@ function blocked(): Kid[] {
   let query = '', from = '';
   const found = () => st.bans.filter((b) => (!from || b.sources.includes(from)) && (!query || [b.value, country(b.country), ...b.sources.map(sourceName), ...b.reasons.map((r) => tlog(r)), ...b.scenarios].join('\n').toLowerCase().includes(query)));
   const me = async () => {
-    if (st.meHome || !st.me) return toast(tl('NotTonight sees you at a home address ({address}), which is never blocked. Find your public address in the list and unblock that.', { address: st.me ?? '?' }));
+    if (st.meHome || !st.me) return toast(tl('NotToday sees you at a home address ({address}), which is never blocked. Find your public address in the list and unblock that.', { address: st.me ?? '?' }));
     try { lifted((await change<{ lifted: string[] }>('/api/unblock-me', {})).lifted, tl('Your address, {address}, isn’t blocked.', { address: st.me })); } catch (e) { toast((e as Error).message); }
   };
   const list = live(() => {
@@ -147,7 +147,7 @@ function drawLines(): void {
   }));
 }
 
-/** The lines each blocker needs besides NotTonight's own two. */
+/** The lines each blocker needs besides NotToday's own two. */
 const EXTRA: Record<string, string> = { cloudflare: '\nCLOUDFLARE_API_TOKEN=\nCLOUDFLARE_ACCOUNT_ID=\nCLOUDFLARE_DOMAINS=', proxmox: '\nPROXMOX_URL=\nPROXMOX_TOKEN_ID=\nPROXMOX_TOKEN_SECRET=\nPROXMOX_FINGERPRINT=' };
 function serversPage(): Kid[] {
   const add = () => {
@@ -155,7 +155,7 @@ function serversPage(): Kid[] {
     dialog(tl('Add a server'), [h('p', { class: 'muted' }, tl('It starts in test mode with nothing shared to it, so it blocks nobody yet.')), field(tl('Name'), n), field(tl('What does the blocking'), kind)], {
       text: tl('Add'), cls: 'primary', ok: async () => {
         const { key } = await change<{ key: string }>('/api/servers/add', { name: n.value, kind: kind.value });
-        showKey(tl('Connect {server}', { server: n.value.trim() }), [kind.value === 'linux' ? tl('Put these lines in the .env file next to the blocker’s compose file on that server. The key is shown only once.') : tl('Put these lines in the .env file next to {file}, and fill in the empty ones. The Blocking page of the wiki shows where they come from. The key is shown only once.', { file: `compose.${kind.value}.yaml` }), ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? tl('Replace {host} with the address of the machine NotTonight runs on, or that server can’t find it.', { host: location.hostname }) : ''].filter(Boolean).join(' '), `NOTTONIGHT_URL=${here()}\nNOTTONIGHT_KEY=${key}${EXTRA[kind.value] ?? ''}`);
+        showKey(tl('Connect {server}', { server: n.value.trim() }), [kind.value === 'linux' ? tl('Put these lines in the .env file next to the blocker’s compose file on that server. The key is shown only once.') : tl('Put these lines in the .env file next to {file}, and fill in the empty ones. The Blocking page of the wiki shows where they come from. The key is shown only once.', { file: `compose.${kind.value}.yaml` }), ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? tl('Replace {host} with the address of the machine NotToday runs on, or that server can’t find it.', { host: location.hostname }) : ''].filter(Boolean).join(' '), `NOTTODAY_URL=${here()}\nNOTTODAY_KEY=${key}${EXTRA[kind.value] ?? ''}`);
       },
     });
   };
@@ -212,10 +212,10 @@ function show(): void {
   const at = `${id}/${location.hash.split('/')[1] ?? ''}`, before = shown, y = at === before ? scrollY : 0;
   clearLives(); lineBox = null;
   for (const d of document.querySelectorAll('dialog')) d.close();
-  if (st.account.mustEnrol) { document.title = 'NotTonight'; document.body.replaceChildren(h('main', { class: 'enrol' }, ownPage())); return; }
-  document.title = `${PAGES[id].name()} · NotTonight`;
+  if (st.account.mustEnrol) { document.title = 'NotToday'; document.body.replaceChildren(h('main', { class: 'enrol' }, ownPage())); return; }
+  document.title = `${PAGES[id].name()} · NotToday`;
   keepFocus(() => document.body.replaceChildren(h('div', { class: 'app' },
-    h('div', { class: 'side' }, h('div', { class: 'brand' }, 'NotTonight'), h('nav', { 'aria-label': tl('Pages') }, pages.map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('div', { class: 'foot' }, live(() => [st.servers.some((s) => s.mode === 'live') && pauseButton(true, '')], { class: 'pause' }), h('label', {}, themePicker()), st.guest ? button(tl('Sign in'), () => leave(), 'sm') : h('a', { class: 'muted small', href: '#settings/account', title: tl('Your account') }, (st.account.id && (st.account.name || st.account.who)) || tl('Your account')))),
+    h('div', { class: 'side' }, h('div', { class: 'brand' }, 'NotToday'), h('nav', { 'aria-label': tl('Pages') }, pages.map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('div', { class: 'foot' }, live(() => [st.servers.some((s) => s.mode === 'live') && pauseButton(true, '')], { class: 'pause' }), h('label', {}, themePicker()), st.guest ? button(tl('Sign in'), () => leave(), 'sm') : h('a', { class: 'muted small', href: '#settings/account', title: tl('Your account') }, (st.account.id && (st.account.name || st.account.who)) || tl('Your account')))),
     h('main', {}, live(off), PAGES[id].page()))));
   document.querySelector('nav [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); // on a phone the menu scrolls sideways
   shown = at;

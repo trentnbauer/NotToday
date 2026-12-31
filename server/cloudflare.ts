@@ -1,5 +1,5 @@
 // The Cloudflare API: one caller, and setting up the tunnel with Cloudflare Access in front of it.
-// Only what NotTonight made itself is changed or removed. Anything else in the way stops the setup with a message.
+// Only what NotToday made itself is changed or removed. Anything else in the way stops the setup with a message.
 import { tx } from '../lib/i18n.ts';
 import { UserError } from './bans.ts';
 
@@ -29,8 +29,8 @@ export function cloudflare(token: string, doFetch: typeof fetch = fetch): Api {
   return Object.assign(async <T>(method: string, path: string, body?: unknown): Promise<T> => (await page<T>(method, path, body)).result, { page });
 }
 
-const MARK = 'Made by NotTonight', NAME = 'NotTonight';
-/** Paths that Access lets through without a login. NotTonight checks these itself, with a key. The app's own gate uses the same list. */
+const MARK = 'Made by NotToday', NAME = 'NotToday';
+/** Paths that Access lets through without a login. NotToday checks these itself, with a key. The app's own gate uses the same list. */
 export const PUBLIC_PATHS = ['/api/v1'];
 
 export async function zoneFor(api: Api, host: string): Promise<{ id: string; name: string }> {
@@ -52,7 +52,7 @@ export async function pages<T>(api: Api, path: string): Promise<T[]> {
   return out;
 }
 
-/** What NotTonight made at Cloudflare, so later changes touch the right things. */
+/** What NotToday made at Cloudflare, so later changes touch the right things. */
 export type Made = { tunnel?: string; host?: string; aud?: string; team?: string; apps?: string[] };
 type AccessApp = { id: string; name: string; domain?: string; aud: string };
 
@@ -74,13 +74,13 @@ export async function setUp(api: Api, want: { account: string; name: string; hos
 
   type Rec = { id: string; type: string; comment?: string | null; content: string };
   const target = `${t.id}.cfargotunnel.com`, there = await api<Rec[]>('GET', `${dns}?name=${encodeURIComponent(host)}`), rec = there.find((r) => r.type === 'CNAME' && (r.comment === MARK || r.content === target));
-  if (there.length && !rec) throw new UserError(tx('{host} already has a DNS record that NotTonight didn’t make. Remove it at Cloudflare, or choose another address.', { host }), 409);
+  if (there.length && !rec) throw new UserError(tx('{host} already has a DNS record that NotToday didn’t make. Remove it at Cloudflare, or choose another address.', { host }), 409);
 
   // The login. Its applications are found by the ids noted before, or by name and address together.
   const apps = await pages<AccessApp>(api, `${a}/access/apps`).catch((e) => { if (want.access) throw e; return [] as AccessApp[]; }), ids: string[] = [];
   const app = async (name: string, domain: string, policy: object): Promise<AccessApp> => {
     const same = apps.find((x) => x.domain === domain), ours = apps.find((x) => made.apps?.includes(x.id) && x.name === name) ?? (same?.name === name ? same : undefined);
-    if (same && same.id !== ours?.id) throw new UserError(tx('Cloudflare Access already has an application for {domain} that NotTonight didn’t make. Remove it there first.', { domain }), 409);
+    if (same && same.id !== ours?.id) throw new UserError(tx('Cloudflare Access already has an application for {domain} that NotToday didn’t make. Remove it there first.', { domain }), 409);
     const saved = await api<AccessApp>(ours ? 'PUT' : 'POST', `${a}/access/apps${ours ? `/${ours.id}` : ''}`, { name, domain, type: 'self_hosted', session_duration: '24h', app_launcher_visible: false, policies: [{ name, precedence: 1, ...policy }] });
     ids.push(saved.id);
     note(made = { ...made, apps: [...new Set([...(made.apps ?? []), saved.id])] });

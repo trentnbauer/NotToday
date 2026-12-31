@@ -1,4 +1,4 @@
-// Protects NotTonight itself: a limit on requests, a log of bad visits for CrowdSec to read, its web firewall, and keeping out who it bans.
+// Protects NotToday itself: a limit on requests, a log of bad visits for CrowdSec to read, its web firewall, and keeping out who it bans.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { appendFileSync, copyFileSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync } from 'node:fs';
 import type { IncomingHttpHeaders } from 'node:http';
@@ -36,7 +36,7 @@ export function createProtect(db: DatabaseSync, settings: Settings, engines: Eng
     last = { at: Date.now(), kind, address: formatNet(me!) };
     try {
       if (statSync(log, { throwIfNoEntry: false })!?.size >= 4 * 1024 * 1024) renameSync(log, `${log}.1`);
-      appendFileSync(log, `${Math.floor(Date.now() / 1000)} nottonight_${kind} ${last.address}\n`, { mode: 0o644 });
+      appendFileSync(log, `${Math.floor(Date.now() / 1000)} nottoday_${kind} ${last.address}\n`, { mode: 0o644 });
       broken = '';
     } catch (e) { broken = tx('The shared folder {dir} can’t be used: {details}', { dir, details: (e as Error).message }); }
   }
@@ -113,7 +113,7 @@ export function createProtect(db: DatabaseSync, settings: Settings, engines: Eng
       return since !== null && !exempt(me) && !(settings.on('PROTECT_CHALLENGE') && hasPass(me!, since, cookies)) && !signedIn();
     },
     /** What is wrong with the shared folder or the web firewall, or nothing. The engine has a warning of its own. */
-    problem: () => broken || (wall && Date.now() - wallDown > 10 * MIN && !engines.find((x) => x.id === OWN)?.error ? tx('NotTonight’s web firewall isn’t working: {details}', { details: wall }) : ''),
+    problem: () => broken || (wall && Date.now() - wallDown > 10 * MIN && !engines.find((x) => x.id === OWN)?.error ? tx('NotToday’s web firewall isn’t working: {details}', { details: wall }) : ''),
     view() {
       const e = engines.find((x) => x.id === OWN);
       return { on, disabled, passed, problem: broken || (on && e ? e.error : ''), wall, stopped, last, caught: activeBans(db).filter((b) => b.sources.includes(OWN)).length };

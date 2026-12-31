@@ -12,7 +12,7 @@ export class UserError extends Error {
   constructor(message: string, status = 400) { super(message); this.status = status; }
 }
 
-/** The source of bans made in NotTonight itself, next to the engines. */
+/** The source of bans made in NotToday itself, next to the engines. */
 export const BY_HAND = '@hand';
 export type Ban = { source: string; value: string; until: number; since: number; reason: string; scenario: string; attempts: number; country: string };
 export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string; times: number };

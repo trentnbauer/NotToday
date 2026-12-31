@@ -39,7 +39,7 @@ export function createReports(db: DatabaseSync, settings: Settings, doFetch: typ
       min(CASE WHEN ${TRIED} THEN at END) AS first, max(CASE WHEN ${TRIED} THEN at END) AS last, coalesce(group_concat(DISTINCT CASE WHEN ${TRIED} OR port IN (22, 23, 2222, 2223) THEN port END), '') AS ports
       FROM honeypot WHERE at > ? AND at <= ? AND ip NOT IN (SELECT ip FROM reports) GROUP BY ip HAVING first <= ? ORDER BY first`).all(from, now, now - HOUR) as Catch[];
     if (!rows.length) return rows;
-    // Never someone who is always let through, was unblocked by hand, or signed in to NotTonight from there.
+    // Never someone who is always let through, was unblocked by hand, or signed in to NotToday from there.
     const people = [...(db.prepare('SELECT target AS ip FROM unblocks').all() as { ip: string }[]), ...(db.prepare('SELECT ip FROM sessions').all() as { ip: string }[])].map((x) => parseNet(x.ip)).filter((n) => n !== null);
     const spared = [...neverNets(db), ...people];
     return rows.filter(({ ip }) => { const net = parseNet(ip); return net && !isPrivate(net) && !spared.some((n) => contains(n, net)); });
@@ -50,7 +50,7 @@ export function createReports(db: DatabaseSync, settings: Settings, doFetch: typ
     const wait = (text: string, ms: number) => { if (text !== problem) console.log(`AbuseIPDB: ${text}`); problem = text; pause = now + ms; paused = key(); return false; };
     let r: Response;
     try {
-      r = await doFetch(URL, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000), headers: { Key: key(), accept: 'application/json', 'user-agent': 'nottonight' }, body: new URLSearchParams(reportOf(c)) });
+      r = await doFetch(URL, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000), headers: { Key: key(), accept: 'application/json', 'user-agent': 'nottoday' }, body: new URLSearchParams(reportOf(c)) });
       await r.body?.cancel();
     } catch (e) { return wait(explain(e, 10), 10 * 60_000); }
     if (r.status === 401) return wait(tx('AbuseIPDB refused the key.'), HOUR);

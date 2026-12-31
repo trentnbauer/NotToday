@@ -9,7 +9,7 @@ export const LANGS: Record<string, string> = { en: 'English' };
 const DICTS: Record<string, Record<string, string>> = {}; // code → its file, e.g. de: (import de from './locales/de.json' with { type: 'json' })
 
 const browser = (): readonly string[] => (typeof navigator !== 'undefined' && navigator.languages?.length ? navigator.languages : typeof navigator !== 'undefined' && navigator.language ? [navigator.language] : []);
-const stored = (): string => { try { return typeof localStorage !== 'undefined' ? localStorage.getItem('nottonight-lang') || '' : ''; } catch { return ''; } };
+const stored = (): string => { try { return typeof localStorage !== 'undefined' ? localStorage.getItem('nottoday-lang') || '' : ''; } catch { return ''; } };
 
 /** The language to use: the person's choice if the app has it, else the first of their browser's (or given) languages the app has, else English. */
 export function resolveLang(pref?: string, langs: readonly string[] = browser()): string {
@@ -33,7 +33,7 @@ export const lang = () => now()[0];
 /** The locale in use for dates, numbers and money, e.g. 'en-AU'. */
 export const locale = () => now()[1];
 /** Switches language in this page; the app saves it and reloads so text set up at load follows. */
-export function setLang(l: string, l2 = localeFor(l)) { cur = LANGS[l] ? l : 'en'; loc = l2; try { localStorage.setItem('nottonight-lang', cur); } catch { /* private mode */ } }
+export function setLang(l: string, l2 = localeFor(l)) { cur = LANGS[l] ? l : 'en'; loc = l2; try { localStorage.setItem('nottoday-lang', cur); } catch { /* private mode */ } }
 
 /** Text in the current language. */
 export function tl(s: string, vars?: Record<string, unknown>, l = lang()): string {

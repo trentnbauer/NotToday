@@ -31,10 +31,10 @@ export function reason(a: Alert, origin: string): string {
       default: return tx('Touched the honeypot');
     }
   }
-  if (scenario === 'nottonight/sign-in') return tx('Guessed at the NotTonight sign-in');
-  if (scenario === 'nottonight/probe') return tx('Looked for weak spots in NotTonight');
-  if (scenario === 'nottonight/flood') return tx('Flooded NotTonight with requests');
-  if (scenario === 'nottonight/firewall') return tx('Tried a known attack on NotTonight');
+  if (scenario === 'nottoday/sign-in') return tx('Guessed at the NotToday sign-in');
+  if (scenario === 'nottoday/probe') return tx('Looked for weak spots in NotToday');
+  if (scenario === 'nottoday/flood') return tx('Flooded NotToday with requests');
+  if (scenario === 'nottoday/firewall') return tx('Tried a known attack on NotToday');
   if (/\s/.test(scenario)) return scenario; // a note someone typed, not a rule
   const s = scenario.toLowerCase().split('/').at(-1)!;
   if (/ssh/.test(s)) return tx('Guessed SSH passwords');

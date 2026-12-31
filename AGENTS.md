@@ -1,4 +1,4 @@
-# Working on NotTonight
+# Working on NotToday
 
 The one set of instructions for every coding agent (Codex, Claude Code, Copilot, Cursor, Gemini) and for people. `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` only point here: change the rules in this file, not in them.
 
