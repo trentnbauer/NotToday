@@ -155,6 +155,8 @@ Each part should be useful on its own.
 - [x] A preview before a list is used, bad lines pointed out, and the last good copy kept if a link breaks
 - [x] Engine health alerts, such as an engine that stops answering or stops reading logs
 - [x] "Am I under attack?" alert
+- [x] The same alerts on a phone, through ntfy, Discord or Telegram, asked for by Trent
+- [x] A weekly summary by email, asked for by Trent
 - [x] Module tested with long lists. When a server's limit is reached, its own bans go first.
 
 ### Part 3: Honeypot page

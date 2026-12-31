@@ -47,6 +47,7 @@ Check visible changes in the real app, in both themes, with long names and on a 
 ## App-specific
 
 - Pages: Overview (the first), Blocked, Alerts, Security holes, Honeypot, History, Traffic, Sharing, Servers, Never block, Settings. On a phone the same pages are a bar at the bottom that scrolls sideways.
+- **Keyboard:** a button or link inside `live()` keeps the focus when the page refreshes: links by themselves, buttons when they have a `data-k`. A new page starts at its heading. Buttons in a table row are read out with the first cell of their row. A dialog that only shows something closes with *Close*, not *Cancel*.
 - **Lists:** the search comes first above a list, then its filters. On a phone, a row with one button has it at the side, and rows with more have them underneath. Small facts on one line are separated by commas.
 - **Charts** use one colour, `--accent-line`, and are drawn by `columns()` and `topList()` in `web/src/attacks.ts`. Every value can also be read without hovering.
 - The accent is amber (`--accent`), always with dark text on it. Lines and outlines use `--accent-line`, which is darker in the light theme.

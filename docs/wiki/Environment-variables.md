@@ -97,8 +97,20 @@ Also under *Settings → Email* and *Settings → Backups*. See [Email](Email) a
 | `SMTP_USER`, `SMTP_PASSWORD` | none | The login, if it needs one. |
 | `SMTP_FROM`, `SMTP_FROM_NAME` | none, `NotTonight` | Who emails come from. |
 | `ALERT_EMAILS` | none | Who gets an email when something is wrong, with commas between them. |
+| `WEEKLY_SUMMARY` | `true` | Also sends them a summary every Monday at 8:00 (`TZ`). |
 | `BACKUP_EVERY` | `daily` | `daily`, `weekly` or `off`. |
 | `BACKUP_KEEP` | `14` | How many backups of each kind to keep. |
+
+## Phone alerts
+
+Also under *Settings → Phone alerts*. See [Phone alerts](Phone-alerts).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `NTFY_URL` | none | The topic to send to, such as `https://ntfy.sh/your-topic`. |
+| `NTFY_TOKEN` | none | An ntfy access token, only for a topic that needs one. |
+| `DISCORD_WEBHOOK` | none | The address of a Discord webhook. |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | none | A Telegram bot, and the chat it writes to. |
 
 ## The blocker
 

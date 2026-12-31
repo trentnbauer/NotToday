@@ -2,7 +2,7 @@
 import { tl, tlog } from '../../lib/i18n.ts';
 import { type Place, worldMap } from './map.ts';
 import { group, settingsCard } from './settings.ts';
-import { act, api, button, change, country, dialog, field, h, head, type Kid, live, num, redraw, type Row, select, span, st, toast } from './ui.ts';
+import { act, api, button, change, country, dialog, field, h, head, type Kid, live, noEngines, num, redraw, type Row, select, span, st, toast } from './ui.ts';
 
 type Top = { value: string; n: number };
 type Try = { at: number; ip: string; port: number; username: string; password: string; command: string; detail: string };
@@ -25,7 +25,7 @@ function feed<T>(path: string) {
     redraw();
   }
 }
-const period = (again: () => void) => { const s = select({ 'aria-label': tl('Period'), onchange: () => { hours = Number(s.value); again(); } }, [['24', tl('Last 24 hours')], ['168', tl('Last 7 days')], ['720', tl('Last 30 days')], ['8760', tl('Last year')], ['0', tl('Everything')]], String(hours)); return s; };
+const period = (again: () => void) => { const s = select({ 'aria-label': tl('Period'), onchange: () => { hours = Number(s.value); again(); } }, [['24', tl('Last 24 hours')], ['168', tl('Last 7 days')], ['720', tl('Last 30 days')], ['8760', tl('Last 12 months')], ['0', tl('Everything')]], String(hours)); return s; };
 const ago = (at: number) => { const s = Math.max(0, Math.round((st.now - at) / 1000)); return s < 60 ? tl('{s} s ago', { s }) : tl('{time} ago', { time: span(s * 1000) }); };
 const SERVICES: Record<number, () => string> = { 21: () => 'FTP', 22: () => 'SSH', 23: () => 'Telnet', 80: () => tl('Web'), 1433: () => 'Microsoft SQL', 3306: () => 'MySQL', 3389: () => tl('Remote Desktop'), 5900: () => 'VNC', 6379: () => 'Redis' };
 
@@ -60,8 +60,9 @@ export function overviewPage(notices: () => Kid[], servers: () => Kid, open: (b:
   overview.again();
   return [head(tl('Overview'), tl('Who is attacking, and what they try'), period(overview.again)), live(() => {
     const o = overview.get(), hp = st.honeypot.set || !!st.honeypot.last;
-    if (!o) return [...notices(), loading(overview.error())];
-    return [...notices(),
+    const first = !st.engines.length ? h('div', { class: 'card notice' }, h('p', {}, noEngines())) : !st.servers.length && h('div', { class: 'card notice' }, h('p', {}, tl('No servers yet, so nobody is blocked anywhere.'), ' ', h('a', { href: '#servers' }, tl('Add a server'))));
+    if (!o) return [...notices(), first, loading(overview.error())];
+    return [...notices(), first,
       numbers([st.bans.length, tl('blocked now')], [o.addresses, tl('different attackers')], [st.servers.reduce((n, s) => n + (s.mode === 'live' ? s.stopped : 0), 0), tl('connections stopped today')], [o.commands, tl('commands typed')]),
       h('div', { class: 'tiles wide' },
         mapCard(tl('Where attackers come from'), hp ? tl('Everyone your engines blocked or who touched the honeypot, each address counted once') : tl('Everyone your engines blocked, each address counted once'), o.countries, (v) => tl('{country}: {n} attackers', v)),

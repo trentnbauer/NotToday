@@ -11,7 +11,7 @@ export function showKey(title: string, text: string, value: string): void {
 }
 /** A part of a page that is asked for when the page opens, because it isn't in the state everything else uses. */
 function later<T>(path: string, show: (data: T, again: () => void) => Kid[]): HTMLElement {
-  const box = h('div', {}, h('p', { class: 'muted' }, tl('Loading')));
+  const box = h('div', {}, h('p', { class: 'muted' }, tl('Loading…')));
   const again = () => { api<T>(path).then((d) => box.replaceChildren(h('div', {}, show(d, again))), (e: Error) => box.replaceChildren(h('p', { class: 'bad' }, e.message))); };
   again();
   return box;
@@ -75,7 +75,7 @@ const factors = (): Kid[] => {
     h('div', { class: 'card rows' },
       h('div', {}, h('div', {}, tl('Authenticator app'), h('div', { class: 'muted small' }, a.totp ? tl('On. Recovery codes left: {n}', { n: a.codes }) : tl('Off'))), a.totp ? button(tl('Turn off'), () => dialog(tl('Turn off the authenticator app?'), [h('p', {}, tl('Your recovery codes stop working too.'))], { text: tl('Turn off'), cls: 'danger', ok: () => change('/api/me/totp/off', {}) }), 'sm', 'totp') : button(tl('Add'), () => addTotp().catch(say), 'sm', 'totp')),
       a.passkeys.map((p) => h('div', {}, h('div', {}, tl('Passkey: {name}', { name: p.name }), h('div', { class: 'muted small' }, tl('Added {date}', { date: when(p.at) }))), button(tl('Remove'), () => dialog(tl('Remove the passkey {name}?', { name: p.name }), [h('p', {}, tl('You can’t sign in with it any more. Delete it on your device as well.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/me/passkeys/remove', { id: p.id }) }), 'sm', p.id))),
-      h('div', {}, h('div', {}, tl('Add a passkey'), !canPasskey() && h('div', { class: 'muted small' }, tl('Only when NotTonight is opened over https.'))), h('button', { type: 'button', class: 'sm', disabled: !canPasskey(), onclick: addPasskey }, tl('Add'))))];
+      h('div', {}, h('div', {}, tl('Add a passkey'), !canPasskey() && h('div', { class: 'muted small' }, tl('Only when NotTonight is opened over https.'))), h('button', { type: 'button', class: 'sm', disabled: !canPasskey(), 'data-k': 'addpasskey', onclick: addPasskey }, tl('Add'))))];
 };
 function account(): Kid[] {
   const password = () => {
@@ -125,6 +125,7 @@ const CHOICES: Record<string, string> = { optional: tl('Optional, each person de
 const HINTS: Record<string, () => string> = {
   PROTECT_CHALLENGE: () => tl('With Cloudflare Turnstile, for 12 hours or until the next ban. They still have to sign in after that. If Turnstile can’t be used, they stay kept out.'),
   ALERT_EMAILS: () => tl('For example when an engine or server stops answering, or an attack starts.'),
+  WEEKLY_SUMMARY: () => tl('Who attacked, what was blocked and anything unusual, on Mondays at 8:00.'),
   ACCESS_EMAILS: () => tl('Email addresses, or a whole domain such as @example.com. They get an account the first time they sign in with a provider.'),
 };
 type Input = { x: Setting; el: HTMLElement; get: () => string | boolean | undefined };
@@ -145,7 +146,7 @@ export const group = (g: string) => st.settings.filter((x) => x.group === g);
 export function settingsCard(title: string, text: Kid | Kid[], xs: Setting[], ...more: Kid[]): HTMLElement {
   const inputs = xs.map(input), err = h('p', { class: 'err', role: 'alert' }), secrets = xs.filter((x) => x.kind === 'secret' && x.set && !x.locked);
   return h('form', { class: 'card form', onsubmit: async (e: Event) => { e.preventDefault(); err.textContent = ''; try { await send(inputs); toast(tl('Saved')); again(); } catch (x) { err.textContent = (x as Error).message; } } },
-    h('strong', {}, title), text && h('p', { class: 'muted small' }, text), inputs.map(setting), err, h('div', { class: 'row' }, xs.some((x) => !x.locked) && h('button', { type: 'submit', class: 'primary' }, tl('Save')), more,
+    h('strong', {}, title), text && h('p', { class: 'muted small' }, text), inputs.map(setting), err, h('div', { class: 'row' }, xs.some((x) => !x.locked) && h('button', { type: 'submit', class: 'primary', 'data-k': `save${title}` }, tl('Save')), more,
       secrets.length > 0 && button(tl('Remove what is saved'), () => dialog(tl('Remove the saved key or password?'), [h('p', {}, tl('What needs it stops working. This can’t be undone.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/settings', Object.fromEntries(secrets.map((x) => [x.name, '']))).then(again) }))));
 }
 const again = () => dispatchEvent(new HashChangeEvent('hashchange')); // builds the page again, with the new values in its fields
@@ -207,14 +208,25 @@ function protection(): Kid[] {
     settingsCard(tl('Limits'), null, group('protect'))];
 }
 
+// ---- Alerts on a phone ----
+
+function phone(): Kid[] {
+  const outside = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noreferrer' }, text);
+  const card = (way: string, title: string, text: Kid[]) => { const xs = group(way); return settingsCard(title, text, xs, xs.filter((x) => x.name !== 'NTFY_TOKEN').every((x) => x.set) && button(tl('Send a test'), () => api('/api/phone/test', { way }).then(() => toast(tl('Sent. Check that it arrived.')), say))); };
+  return [h('p', { class: 'muted' }, tl('Get a message on your phone when something is wrong, such as an attack or an engine that has gone quiet. Fill in one of these, or more.')), h('br'),
+    card('ntfy', 'ntfy', [tl('The simplest: a free app, without an account. Subscribe to a topic in the app and enter its address here. Anyone who knows the topic can read it, so give it a name nobody can guess.'), ' ', outside('https://ntfy.sh/', tl('Get the app'))]), h('br'),
+    card('discord', 'Discord', [tl('In your Discord server, open the channel’s settings, choose Integrations, then Webhooks, and copy the address of a new webhook.')]), h('br'),
+    card('telegram', 'Telegram', [tl('Make a bot with @BotFather and send your new bot a message. The Phone alerts page of the wiki shows how to find the chat ID.')])];
+}
+
 // ---- Email ----
 
 function email(): Kid[] {
-  const test = () => {
+  const sendTo = (title: string, path: string) => {
     const to = h('input', { type: 'email', required: true, autofocus: true, value: st.account.email });
-    dialog(tl('Send a test'), [h('p', { class: 'muted' }, tl('It uses the saved settings, so save first.')), field(tl('Email'), to)], { text: tl('Send'), cls: 'primary', ok: () => api('/api/mail/test', { to: to.value }).then(() => toast(tl('Sent. Check that it arrived.'))) });
+    dialog(title, [h('p', { class: 'muted' }, tl('It uses the saved settings, so save first.')), field(tl('Email'), to)], { text: tl('Send'), cls: 'primary', ok: () => api(path, { to: to.value }).then(() => toast(tl('Sent. Check that it arrived.'))) });
   };
-  return [settingsCard(tl('Mail server'), tl('For sign-in links and warnings. A password is only sent over an encrypted connection.'), group('mail'), button(tl('Send a test'), test))];
+  return [settingsCard(tl('Mail server'), tl('For sign-in links and warnings. A password is only sent over an encrypted connection.'), group('mail'), button(tl('Send a test'), () => sendTo(tl('Send a test'), '/api/mail/test')), button(tl('Send a summary now'), () => sendTo(tl('Send a summary now'), '/api/mail/weekly')))];
 }
 
 // ---- Backups ----
@@ -254,9 +266,9 @@ function envFile(): Kid[] {
 
 // ---- The page and its tabs ----
 
-const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel }, protection: { name: () => tl('Protection'), page: protection }, honeypot: { name: () => tl('Honeypot'), page: honeypotSettings }, email: { name: () => tl('Email'), page: email }, backups: { name: () => tl('Backups'), page: backups }, env: { name: () => tl('Env file'), page: envFile } };
+const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel }, protection: { name: () => tl('Protection'), page: protection }, honeypot: { name: () => tl('Honeypot'), page: honeypotSettings }, phone: { name: () => tl('Phone alerts'), page: phone }, email: { name: () => tl('Email'), page: email }, backups: { name: () => tl('Backups'), page: backups }, env: { name: () => tl('Env file'), page: envFile } };
 export function settingsPage(): Kid[] {
   const hash = location.hash.split('/')[1] ?? '', id = hash in TABS ? hash : 'general';
-  requestAnimationFrame(() => document.querySelector('.tabs [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })); // on a phone the tabs scroll
+  requestAnimationFrame(() => { const tab = document.querySelector<HTMLElement>('.tabs [aria-current]'), box = tab?.parentElement; if (tab && box) box.scrollLeft = tab.offsetLeft - box.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2; }); // on a phone the tabs scroll
   return [head(tl('Settings'), tl('Version {version}', { version: st.version })), h('div', { class: 'tabs', role: 'navigation', 'aria-label': tl('Settings') }, Object.entries(TABS).map(([k, t]) => h('a', { href: `#settings/${k}`, 'aria-current': k === id && 'page' }, t.name()))), ...TABS[id].page()];
 }
