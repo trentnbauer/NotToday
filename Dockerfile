@@ -8,6 +8,7 @@ COPY package.json ./
 COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
 COPY lib ./lib
 COPY server ./server
+COPY modules ./modules
 COPY web ./web
 # The app runs as the unprivileged "node" user, so it must own the data folders (a fresh named volume copies this ownership).
 RUN mkdir -p /data /backups && chown node:node /data /backups && chmod 0700 /backups

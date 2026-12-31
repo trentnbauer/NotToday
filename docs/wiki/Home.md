@@ -5,13 +5,14 @@ NotTonight shares CrowdSec bans between your servers: when one catches an attack
 It does not replace the CrowdSec engines that find attackers. It reads their bans, and a small blocker on each server enforces them.
 
 - [Installation](Installation): run it with Docker Compose.
-- [Blocking](Blocking): add a server, test mode, sharing and the safety rules.
+- [Blocking](Blocking): add a server, Cloudflare or Proxmox, test mode, sharing and the safety rules.
 - [Signing in](Sign-in): accounts, passkeys, providers, and what to do when locked out.
 - [Cloudflare tunnel](Cloudflare-tunnel): reach NotTonight from anywhere, with a login in front.
 - [Email](Email): sign-in links and warnings by email.
 - [Backups](Backups): what is in them, and going back to one.
 - [Env file](Env-file): every setting in one file, to move or keep.
-- [API](API): for other apps, and for writing your own blocker.
+- [API](API): for other apps.
+- [Writing a blocker](Writing-a-blocker): make a router or another firewall follow the list.
 - [Environment variables](Environment-variables): every setting you can put in `.env`.
 - [Versions and releases](Versions-and-releases): how versions are numbered and how to update.
 - [Translating](Translating): add a language, and write text that can be translated.

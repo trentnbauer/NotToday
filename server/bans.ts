@@ -15,7 +15,9 @@ export class UserError extends Error {
 export const BY_HAND = '@hand';
 export type Ban = { source: string; value: string; until: number; since: number; reason: string; scenario: string; attempts: number; country: string };
 export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string };
-export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; served: string; seen: number | null; applied: number | null; stopped: number; day: string | null };
+export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; served: string; seen: number | null; applied: number | null; stopped: number; day: string | null; kind: string; counts: number; problem: string; trouble: number | null };
+/** What can do the blocking: a server's own firewall, or a service with a blocker of its own (modules/). */
+export const KINDS = ['linux', 'cloudflare', 'proxmox'];
 
 /** Who is making the change, for the history. */
 export const actor = new AsyncLocalStorage<string>();

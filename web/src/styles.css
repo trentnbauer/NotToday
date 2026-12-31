@@ -60,7 +60,7 @@ main { padding: 32px 32px 64px; max-width: 1200px; width: 100%; }
 .strip > div { background: var(--surface); padding: 14px 16px; overflow-wrap: anywhere; }
 
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; font-weight: 400; color: var(--muted); font-size: 13px; }
+th { text-align: left; white-space: nowrap; font-weight: 400; color: var(--muted); font-size: 13px; }
 th, td { padding: 11px 16px; border-bottom: 1px solid var(--outline); vertical-align: middle; overflow-wrap: anywhere; }
 tr:last-child td { border-bottom: 0; }
 td.act { text-align: right; }

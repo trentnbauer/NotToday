@@ -21,6 +21,8 @@ docker build -f docker/blocker/Dockerfile -t nottonight-blocker:ci .
 APP_IMAGE=nottonight:ci BLOCKER_IMAGE=nottonight-blocker:ci docker/crowdsec/test.sh
 ```
 
+`docker/modules/test.sh` starts the Cloudflare and Proxmox blockers from the app's image. It checks that they run and report to NotTonight, not that they block.
+
 ## Setting up a new repository from the template
 
 GitHub copies the files but not the settings. Once, after *Use this template*:
