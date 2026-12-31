@@ -7,7 +7,7 @@ import { inLang, lang, langContext, langOf, locale, localeFor, resolveLang, tl, 
 import { formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
 import { type Accounts, createAccounts, type Session } from './accounts.ts';
 import { newKey, sha256, visitor } from './auth.ts';
-import { activeBans, actor, block, BY_HAND, listFor, log, type Server, unblock, UserError } from './bans.ts';
+import { activeBans, actor, block, BY_HAND, KINDS, listFor, log, type Server, unblock, UserError } from './bans.ts';
 import { allowlists, useAllowlist } from './allowlists.ts';
 import { attack, attacks } from './attacks.ts';
 import { createCves, type Cves } from './cves.ts';
@@ -100,7 +100,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     bans: activeBans(db),
     servers: servers().map((s) => {
       const { entries, held, over } = listFor(db, s);
-      return { id: s.id, name: s.name, mode: mode(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over };
+      return { id: s.id, name: s.name, mode: mode(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem };
     }),
     lists: allLists(db).map(({ entries, ...l }) => ({ ...l, source: sourceOf(l.id), count: (JSON.parse(entries) as string[]).length })),
     presets: PRESETS, allowlists: allowlists(db),
@@ -132,7 +132,9 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/unblock-me': (_, me) => { const lifted = me ? unblock(db, formatNet(me)) : []; void tellEngines(); return { lifted }; },
     'POST /api/servers/add': (b) => {
       const key = newKey(), n = name(b.name);
-      insert('INSERT INTO servers (name, hash) VALUES (?, ?)', n, sha256(key));
+      const kind = b.kind ?? 'linux';
+      if (typeof kind !== 'string' || !KINDS.includes(kind)) throw new UserError(tx('Choose what does the blocking.'));
+      insert('INSERT INTO servers (name, hash, kind) VALUES (?, ?, ?)', n, sha256(key), kind);
       log(db, n, tx('Server added'));
       return { key };
     },
@@ -218,7 +220,6 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/backups/remove': (b, _, s) => { accounts.fresh(s); backups.remove(b.name); },
     'POST /api/backups/restore': async (b, _, s) => { accounts.fresh(s); await backups.restore(b.name, s.who); for (const e of engines) e.lastRead = undefined; void tunnel.sync(); },
     'GET /api/protection': () => protect.view(),
-    'POST /api/protection/lift': (b) => { protect.lift(b.address); log(db, String(b.address), tx('Unblocked')); },
     'GET /api/env': () => envFile.view(),
     'POST /api/env/allow': (b, _, s) => { accounts.fresh(s, 5); envFile.allow(b.on === true); log(db, '', b.on === true ? tx('Downloading the env file allowed') : tx('Downloading the env file switched off')); },
     'POST /api/env/file': (_b, _, s) => { accounts.fresh(s, 5); const text = envFile.file(version); log(db, '', tx('Env file downloaded, secrets included')); return { text }; },
@@ -250,8 +251,11 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       }
       case 'POST /api/v1/status': {
         allow('module');
-        const b = await readBody(req), applied = count(b.applied, 1e9), stopped = count(b.stopped, 1e12), day = today();
-        db.prepare('UPDATE servers SET seen = ?, applied = ?, stopped = CASE WHEN day = ? THEN stopped ELSE 0 END + ?, day = ? WHERE id = ?').run(Date.now(), applied, day, stopped, day, module!.id);
+        // No "stopped": this blocker can't count what it stops. A "problem" is shown on the pages, and becomes an alert when it lasts.
+        const b = await readBody(req), applied = count(b.applied, 1e9), counts = b.stopped !== undefined, stopped = counts ? count(b.stopped, 1e12) : 0, day = today(), now = Date.now();
+        if (b.problem !== undefined && (typeof b.problem !== 'string' || b.problem.length > 300)) throw new UserError(tx('Keep the problem under 300 characters.'));
+        const problem = String(b.problem ?? '').trim();
+        db.prepare("UPDATE servers SET seen = ?, applied = ?, stopped = CASE WHEN day = ? THEN stopped ELSE 0 END + ?, day = ?, counts = ?, problem = ?, trouble = CASE WHEN ? = '' THEN NULL ELSE coalesce(trouble, ?) END WHERE id = ?").run(now, applied, day, stopped, day, Number(counts), problem, problem, now, module!.id);
         return {};
       }
       case 'GET /api/v1/bans': allow('read', 'write'); return activeBans(db);

@@ -12,8 +12,9 @@ RUN --mount=type=secret,id=extra_ca \
     apk add --no-cache openssh-client-default openssh-keygen
 COPY lib ./lib
 COPY server ./server
+COPY modules ./modules
 COPY web ./web
-# What the CrowdSec and fail2ban containers next to the app start with. The app hands it to them in a shared volume.
+# What the CrowdSec container next to the app starts with. The app hands it to them in a shared volume.
 COPY docker/protect ./docker/protect
 # The app runs as the unprivileged "node" user, so it must own the data folders (a fresh named volume copies this ownership).
 RUN mkdir -p /data /backups /protection && chown node:node /data /backups /protection && chmod 0700 /backups

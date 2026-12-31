@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { dicts, LANGS } from '../lib/i18n.ts';
+import { problems } from './alerts.ts';
 import { acceptLangs, createHandler } from './app.ts';
 import { BY_HAND } from './bans.ts';
 import { openDb } from './db.ts';
@@ -120,6 +121,21 @@ test('a server starts in test mode with nothing shared, and gets only what is sh
   assert.equal((await s.report({ applied: -1, stopped: 0 })).status, 400);
   await ui('/api/servers/remove', { id: s.id });
   assert.equal((await s.report({ applied: 1, stopped: 0 })).status, 401);
+});
+
+test('a blocker says what it is, what is wrong, and whether it can count', async (t) => {
+  const { read, server, ui, db } = await app(t), s = await server('Latte');
+  assert.equal((await ui('/api/servers/add', { name: 'x', kind: 'toaster' })).status, 400);
+  assert.equal((await ui('/api/servers/add', { name: 'Edge', kind: 'cloudflare' })).status, 200);
+  await s.report({ applied: 0, problem: 'No permission' });
+  const first = (await read()).servers;
+  assert.deepEqual(first.map((x: Record<string, unknown>) => [x.name, x.kind, x.counts, x.problem]), [['Edge', 'cloudflare', true, ''], ['Latte', 'linux', false, 'No permission']]);
+  const late = Date.now() + 6 * 60_000, alerts = () => problems(db, [], 0, late).filter(([k]) => k.startsWith('blocker:')).map(([, text]) => text);
+  db.prepare('UPDATE servers SET seen = ? WHERE id = ?').run(late, s.id);
+  assert.deepEqual(alerts(), ['Latte can’t block properly: No permission']);
+  await s.report({ applied: 1, stopped: 2, problem: '' });
+  assert.deepEqual(alerts(), []);
+  assert.equal((await s.report({ applied: 1, problem: 'x'.repeat(301) })).status, 400);
 });
 
 test('BLOCKING_DISABLE puts every server in test mode', async (t) => {

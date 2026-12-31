@@ -7,7 +7,7 @@ It does not replace the CrowdSec engines that find attackers. It reads their ban
 **[Try the demo](https://trentnbauer.github.io/NotTonight/)**, with a made-up homelab.
 
 - [Installation](Installation): run it with Docker Compose.
-- [Blocking](Blocking): add a server, test mode, sharing and the safety rules.
+- [Blocking](Blocking): add a server, Cloudflare or Proxmox, test mode, sharing and the safety rules.
 - [Alerts](Alerts): what your engines caught, the charts, and the engines' allowlists.
 - [Security holes](Security-holes): known holes attackers use, such as NemesIIS, and the rules that spot them.
 - [Honeypot](Honeypot): see what attackers try, and copy the old history from Grafana.
@@ -17,7 +17,8 @@ It does not replace the CrowdSec engines that find attackers. It reads their ban
 - [Email](Email): sign-in links and warnings by email.
 - [Backups](Backups): what is in them, and going back to one.
 - [Env file](Env-file): every setting in one file, to move or keep.
-- [API](API): for other apps, and for writing your own blocker.
+- [API](API): for other apps.
+- [Writing a blocker](Writing-a-blocker): make a router or another firewall follow the list.
 - [Environment variables](Environment-variables): every setting you can put in `.env`.
 - [Versions and releases](Versions-and-releases): how versions are numbered and how to update.
 - [Translating](Translating): add a language, and write text that can be translated.
