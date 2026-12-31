@@ -64,7 +64,7 @@ Put one of these in `.env`, restart, fix it, then take it out again:
 ## Good to know
 
 - After 10 wrong tries, an address waits 15 minutes. Each failed sign-in is on the History page, and in the container's log as `Failed sign-in from <address>`.
-- Adding people, changing settings and changing your second step need a sign-in from the last 15 minutes.
+- Adding people, making a key for an app, changing settings and changing your second step need a sign-in from the last 15 minutes.
 - *Your account* lists where you are signed in, and lets you sign those out.
 - Passwords are stored as slow hashes. Client secrets and authenticator keys are encrypted with `APP_SECRET_KEY` and never shown again.
 

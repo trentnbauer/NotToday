@@ -225,7 +225,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       log(db, formatNet(net), tx('Added to the never-block list'));
     },
     'POST /api/never/remove': (b) => { db.prepare('DELETE FROM never WHERE target = ?').run(String(b.target)); log(db, String(b.target), tx('Taken off the never-block list')); },
-    'POST /api/keys/add': (b) => {
+    'POST /api/keys/add': (b, _, s) => {
+      accounts.fresh(s); // a key outlives the browser it was made in
       const key = newKey(), n = name(b.name);
       if (b.scope !== 'read' && b.scope !== 'write') throw new UserError(tx('Choose what the key can do.'));
       insert('INSERT INTO keys (name, hash, scope) VALUES (?, ?, ?)', n, sha256(key), b.scope);
@@ -283,8 +284,9 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
   async function v1(req: IncomingMessage, res: ServerResponse, route: string, me: Net | null): Promise<unknown> {
     const hash = sha256(/^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1] ?? '');
     const module = db.prepare('SELECT * FROM servers WHERE hash = ?').get(hash) as Server | undefined;
-    const scope = module ? 'module' : (db.prepare('SELECT scope FROM keys WHERE hash = ?').get(hash) as { scope: string } | undefined)?.scope;
+    const key = db.prepare('SELECT name, scope FROM keys WHERE hash = ?').get(hash) as { name: string; scope: string } | undefined, scope = module ? 'module' : key?.scope;
     if (!scope) throw new UserError(tx('That key is not valid.'), 401);
+    const by = <T>(change: () => T): T => actor.run(tx('the key “{name}”', { name: key!.name }), change); // for the history
     const allow = (...scopes: string[]) => { if (!scopes.includes(scope)) throw new UserError(tx('That key can’t be used for this.'), 403); };
     switch (route) {
       case 'GET /api/v1/blocklist': {
@@ -312,8 +314,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
         return {};
       }
       case 'GET /api/v1/bans': allow('read', 'write'); return activeBans(db);
-      case 'POST /api/v1/block': { allow('write'); const b = await readBody(req); return { value: block(db, b.target, b.hours, b.reason, me) }; }
-      case 'POST /api/v1/unblock': { allow('write'); const lifted = unblock(db, (await readBody(req)).target); void tellEngines(); return { lifted }; }
+      case 'POST /api/v1/block': { allow('write'); const b = await readBody(req); return { value: by(() => block(db, b.target, b.hours, b.reason, me)) }; }
+      case 'POST /api/v1/unblock': { allow('write'); const { target } = await readBody(req), lifted = by(() => unblock(db, target)); void tellEngines(); return { lifted }; }
     }
     throw new UserError(tx('Not found'), 404);
   }

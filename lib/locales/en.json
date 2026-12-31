@@ -915,6 +915,7 @@
  "receives nothing": "receives nothing",
  "shares with nothing": "shares with nothing",
  "shares with {list}": "shares with {list}",
+ "the key “{name}”": "the key “{name}”",
  "the password from .env": "the password from .env",
  "too many requests": "too many requests",
  "typed in, {n} entries": "typed in, {n} entries",
