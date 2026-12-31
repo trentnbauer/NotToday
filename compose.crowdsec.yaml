@@ -5,13 +5,6 @@ services:
   app:
     environment:
       PROTECTION: crowdsec
-      # Engine 99, so it never clashes with yours. The engine makes this login itself, on its first start.
-      CONFIG_INSTANCES_99_ID: nottonight
-      CONFIG_INSTANCES_99_NAME: NotTonight
-      CONFIG_INSTANCES_99_LAPI_URL: http://crowdsec:8080
-      CONFIG_INSTANCES_99_LAPI_AUTH_USERNAME: nottonight
-      CONFIG_INSTANCES_99_LAPI_AUTH_PASSWORD_FILE: /protection/machine
-      CONFIG_INSTANCES_99_METRICS_0_URL: http://crowdsec:6060/metrics
     volumes:
       - protection:/protection
 

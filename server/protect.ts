@@ -5,11 +5,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import { tx } from '../lib/i18n.ts';
 import { contains, formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
 import { activeBans, neverNets, UserError } from './bans.ts';
-import type { Engine } from './engines.ts';
+import { type Engine, OWN } from './engines.ts';
 import { envBool, type Settings } from './settings.ts';
 
-/** The engine that compose.crowdsec.yaml adds. */
-export const OWN = 'nottonight';
 export type Kind = 'auth' | 'probe' | 'flood';
 const PROBE = /^\/(\.(env|git|aws|ssh|svn|ht)|wp-|wordpress|xmlrpc|phpmyadmin|pma|cgi-bin|vendor\/|actuator|boaform|server-status)|\.(php|asp|aspx|jsp|cgi|bak|sql)$/i;
 export const isProbe = (path: string) => PROBE.test(path);

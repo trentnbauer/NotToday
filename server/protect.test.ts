@@ -88,7 +88,8 @@ test('an engine whose login is made later is used once it is there', async (t) =
   const s = createServer(async (req, res) => { if (req.url === '/v1/watchers/login') { let b = ''; for await (const c of req) b += c; given = JSON.parse(b).password; } res.writeHead(200, { 'content-type': 'application/json' }).end(req.url === '/v1/watchers/login' ? '{"token":"t"}' : 'null'); });
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
   t.after(() => { s.close(); rmSync(dir, { recursive: true }); });
-  const [e] = enginesFromEnv({ CONFIG_INSTANCES_99_LAPI_URL: `http://127.0.0.1:${(s.address() as AddressInfo).port}`, CONFIG_INSTANCES_99_LAPI_AUTH_USERNAME: 'nottonight', CONFIG_INSTANCES_99_LAPI_AUTH_PASSWORD_FILE: file }), db = openDb(':memory:');
+  const [e] = enginesFromEnv({ PROTECTION: 'crowdsec', PROTECTION_DIR: dir }), db = openDb(':memory:');
+  e.url = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
   await poll(db, e);
   assert.equal(e.answered, null);
   writeFileSync(file, pw);

@@ -3,8 +3,7 @@ import { tx } from '../lib/i18n.ts';
 import { UserError } from './bans.ts';
 import { ENV_ONLY, envBool, SETTINGS, type Settings } from './settings.ts';
 
-// 99 comes from compose.crowdsec.yaml, not from .env.
-const ENGINE = /^CONFIG_INSTANCES_(?!99_)\d+_\w+$/, SECRET = /PASSWORD$|SECRET|TOKEN|_KEY$/;
+const ENGINE = /^CONFIG_INSTANCES_\d+_\w+$/, SECRET = /PASSWORD$|SECRET|TOKEN|_KEY$/;
 /** Belongs to setting the tunnel up at Cloudflare from this server, so a file for elsewhere only has it when .env does already (TEMPLATE.md, section 3). */
 const SETUP = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'TUNNEL_NAME'];
 /** One KEY=value line that Docker Compose reads back as the same value. */
