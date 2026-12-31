@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { createDemo, type Demo } from '../web/demo/demo.ts';
+import type { attacks, Detail } from '../server/attacks.ts';
 import type { State } from '../web/src/ui.ts';
 import { build } from './demo.ts';
 
@@ -20,6 +21,13 @@ test('the demo builds, holds nothing private, and its few changes work', async (
   assert.ok(Math.abs(state().bans[0].since - later) < 3_600_000 * 200); // the times moved along
   assert.ok(state().bans.length > 20 && state().servers.length === 4);
   for (const p of ['/api/backups', '/api/env', '/api/protection', '/api/releases']) assert.equal(ask(p).status, 200, p);
+  const week = Array.from({ length: 7 }, (_, i) => later - (7 - i) * 86_400_000), look = (q: string) => ask('/api/attacks', { starts: week, source: '', q, limit: 25 }).body as ReturnType<typeof attacks>;
+  const seen = look('');
+  assert.ok(seen.total > 200 && seen.rows.length === 25 && seen.counts.every((n) => n > 10) && seen.counts.reduce((a, b) => a + b) === seen.total);
+  assert.ok(look('ssh').total > 0 && look('ssh').total < seen.total && look('Brazil').top.country.length === 1);
+  assert.ok((ask('/api/attacks/one', { id: seen.rows[0].id }).body as Detail).events.length > 0);
+  ask('/api/allowlists/use', { source: 'wings', name: 'friends', on: true });
+  assert.equal(state().allowlists[0].used, true);
   const first = state().bans[0].value;
   assert.deepEqual(ask('/api/unblock', { target: first }).body, { lifted: [first] });
   assert.ok(!state().bans.some((b) => b.value === first));

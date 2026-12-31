@@ -1,9 +1,10 @@
 // The online demo: answers the pages' own calls in the browser, from data that scripts/demo.ts took from the real server.
 // A few changes work, on a copy that is gone after a reload. Everything else is refused.
 import { tl } from '../../lib/i18n.ts';
-import type { State } from '../src/ui.ts';
+import { country, type State } from '../src/ui.ts';
+import type { Attack, Detail } from '../../server/attacks.ts';
 
-export type Demo = { made: number; answers: Record<string, unknown> };
+export type Demo = { made: number; answers: Record<string, unknown>; attacks: Attack[] };
 type Reply = { status: number; body: unknown };
 type Body = Record<string, unknown>;
 
@@ -13,13 +14,30 @@ export function shift<T>(data: T, by: number): T {
   return move(data) as T;
 }
 
-export function createDemo({ made, answers }: Demo, start = Date.now()) {
-  const all = shift(answers, start - made), state = all['/api/state'] as State & { now: number };
+/** What the engine's log lines say about one alert. */
+const LINES: Record<string, [string, string][]> = {
+  'Tried SSH logins': [['service', 'ssh'], ['target_user', 'root'], ['command', 'uname -a; cat /proc/cpuinfo']], 'Tried Telnet logins': [['service', 'telnet'], ['target_user', 'admin']], 'Asked for /.env': [['service', 'http'], ['http_path', '/.env'], ['http_status', '404']],
+  'Looked for weak spots on a website': [['service', 'http'], ['http_path', '/wp-login.php'], ['http_status', '404']], 'Tried Remote Desktop': [['service', 'rdp'], ['target_user', 'Administrator']], 'Failed Plex logins': [['service', 'plex']], 'Opened Redis': [['service', 'redis'], ['command', 'INFO']],
+};
+
+export function createDemo({ made, answers, attacks }: Demo, start = Date.now()) {
+  const all = shift(answers, start - made), alerts = shift(attacks, start - made), state = all['/api/state'] as State & { now: number };
   const note = (target: string, text: string) => state.history.unshift({ at: Date.now(), target, text, who: state.account.who } as State['history'][number]);
   const lift = (target: string) => { const had = state.bans.some((b) => b.value === target); state.bans = state.bans.filter((b) => b.value !== target); if (had) note(target, 'Unblocked'); return { lifted: had ? [target] : [] }; };
   const server = (id: unknown) => state.servers.find((s) => s.id === id)!;
   const edits: Record<string, (b: Body) => unknown> = {
     '/api/me/lang': () => ({}),
+    '/api/attacks': (b) => { // the same answer as attacks() in server/attacks.ts
+      const starts = b.starts as number[], q = String(b.q).trim().toLowerCase();
+      const found = alerts.filter((a) => a.at >= starts[0] && (!b.source || a.source === b.source) && [a.value, a.network, a.reason, a.scenario, country(a.country)].join('\n').toLowerCase().includes(q));
+      const top = (k: 'reason' | 'country' | 'value' | 'source') => { const n = new Map<string, number>(); for (const a of found) n.set(a[k], (n.get(a[k]) ?? 0) + 1); return [...n].map(([key, n]) => ({ key, n })).sort((x, y) => y.n - x.n).slice(0, 6); };
+      const counts = starts.map((s, i) => found.filter((a) => a.at >= s && a.at < (starts[i + 1] ?? Infinity)).length);
+      return { total: found.length, addresses: new Set(found.map((a) => a.value)).size, counts, rows: found.slice(0, Number(b.limit)), top: { reason: top('reason'), country: top('country'), value: top('value'), source: top('source') } };
+    },
+    '/api/attacks/one': (b): Detail => {
+      const a = alerts.find((x) => x.id === b.id)!, shown = Math.min(3, a.attempts), at = (i: number) => a.at - (shown - i) * 4000;
+      return { problem: '', message: `Ip ${a.value} performed '${a.scenario}' (${a.attempts} events)`, began: at(0), ended: a.at, more: a.attempts - shown, events: Array.from({ length: shown }, (_, i) => ({ at: at(i), meta: [['source_ip', a.value], ...(LINES[a.reason] ?? [])] })) };
+    },
     '/api/block': (b) => {
       const value = String(b.target ?? '').trim();
       if (!/^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/.test(value)) throw new Error(tl('That is not an address or a network. Write it like 203.0.113.7 or 203.0.113.0/24.'));
@@ -34,6 +52,7 @@ export function createDemo({ made, answers }: Demo, start = Date.now()) {
     '/api/servers/max': (b) => { server(b.id).max = Number(b.max); },
     '/api/servers/accept': (b) => { const s = server(b.id); s.size += s.held; s.held = 0; note(s.name, 'Waiting entries accepted'); },
     '/api/never/add': (b) => { state.never = [...state.never.filter((n) => n.target !== b.target), { target: String(b.target), note: String(b.note) }]; note(String(b.target), 'Added to the never-block list'); },
+    '/api/allowlists/use': (b) => { state.allowlists.find((l) => l.source === b.source && l.name === b.name)!.used = b.on === true; },
     '/api/never/remove': (b) => { state.never = state.never.filter((n) => n.target !== b.target); note(String(b.target), 'Taken off the never-block list'); },
   };
   return (url: string, body?: Body): Reply => {
