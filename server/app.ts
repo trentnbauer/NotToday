@@ -252,8 +252,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
         // No "stopped": this blocker can't count what it stops. A "problem" is shown on the pages, and becomes an alert when it lasts.
         const b = await readBody(req), applied = count(b.applied, 1e9), counts = b.stopped !== undefined, stopped = counts ? count(b.stopped, 1e12) : 0, day = today(), now = Date.now();
         if (b.problem !== undefined && (typeof b.problem !== 'string' || b.problem.length > 300)) throw new UserError(tx('Keep the problem under 300 characters.'));
-        const problem = String(b.problem ?? '').trim();
-        db.prepare("UPDATE servers SET seen = ?, applied = ?, stopped = CASE WHEN day = ? THEN stopped ELSE 0 END + ?, day = ?, counts = ?, problem = ?, trouble = CASE WHEN ? = '' THEN NULL ELSE coalesce(trouble, ?) END WHERE id = ?").run(now, applied, day, stopped, day, Number(counts), problem, problem, now, module!.id);
+        const problem = String(b.problem ?? '').replace(/[\0-\x1f\x7f-\x9f]/g, ' ').trim(); // it is also written to the log
+        db.prepare("UPDATE servers SET seen = ?, applied = ?, stopped = min(CASE WHEN day = ? THEN stopped ELSE 0 END + ?, 9007199254740991), day = ?, counts = ?, problem = ?, trouble = CASE WHEN ? = '' THEN NULL ELSE coalesce(trouble, ?) END WHERE id = ?").run(now, applied, day, stopped, day, Number(counts), problem, problem, now, module!.id);
         return {};
       }
       case 'GET /api/v1/bans': allow('read', 'write'); return activeBans(db);
