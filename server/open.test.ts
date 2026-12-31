@@ -137,6 +137,36 @@ test('visitors can’t change anything', async (t) => {
   assert.ok((await owner('/api/state')).settings.length);
 });
 
+test('what someone asked the honeypot for is covered in the reason too', async (t) => {
+  const { call, db } = await app(t, { PUBLIC_VIEW: 'true' }), now = Date.now();
+  const ask = (ip: string, path: string) => JSON.stringify({ src_host: ip, dst_port: 80, utc_time: new Date(now).toISOString().slice(0, 19), logdata: { PATH: path } });
+  keep(db, [ask('192.0.2.70', '/canary-photos'), ...['192.0.2.70', '198.51.100.7', '203.0.113.5'].map((ip) => ask(ip, '/admin.php'))]);
+  for (const [ip, path] of [['192.0.2.70', '/canary-photos'], ['192.0.2.71', '/admin.php']]) {
+    db.prepare("INSERT INTO bans VALUES ('e9-canary', ?, ?, ?, ?, 'homelab/honeypot', 1, 'NL')").run(ip, now + HOUR, now, `Asked for ${path}`);
+    db.prepare("INSERT INTO catches VALUES (?, 'e9-canary', ?, 'NL', ?)").run(now, ip, `Asked for ${path}`);
+  }
+  for (const r of OPEN) assert.doesNotMatch((await call(r.split(' ')[1], ASK[r])).text, /canary/, r);
+  const reasons = (await call('/api/state')).json.bans.filter((b: { value: string }) => /\.7\d$/.test(b.value)).map((b: { reasons: string[] }) => b.reasons[0]);
+  assert.deepEqual(reasons.sort(), ['Asked for /admin.php', 'Opened the fake website']);
+});
+
+test('visitors who keep asking for slow answers can’t hold up everyone else', async (t) => {
+  const { call, owner } = await app(t, { PUBLIC_VIEW: 'true' }), body = ASK['POST /api/attacks'];
+  const real = Date.now;
+  let clock = real();
+  t.after(() => { Date.now = real; });
+  // Each look at the clock takes a second here, so every answer seems slow.
+  await call('/api/attacks', body);
+  Date.now = () => (clock += 1000);
+  const got: number[] = [];
+  for (let i = 0; i < 12; i++) got.push((await call('/api/attacks', body)).status);
+  Date.now = () => clock;
+  assert.ok(got.includes(200) && got.includes(429), got.join());
+  assert.equal((await owner('/api/attacks', body)).total > 0, true); // who is signed in is never refused
+  clock += 10 * 60_000;
+  assert.equal((await call('/api/attacks', body)).status, 200);
+});
+
 test('every plain reason is known to the public view', () => {
   const texts = [...readFileSync(new URL('reasons.ts', import.meta.url), 'utf8').matchAll(/return tx\('([^']+)'/g)].map((m) => m[1]);
   assert.ok(texts.length > 20);
