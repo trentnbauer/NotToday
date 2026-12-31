@@ -2,14 +2,15 @@
 import { lang, locale, tl } from '../../lib/i18n.ts';
 
 export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string };
-export type Engine = { id: string; name: string; error: string; answered: number | null; reading?: { lines: number; at: number } };
+export type Engine = { id: string; name: string; error: string; answered: number | null; reading?: { lines: number; at: number }; behind?: string };
+export type Allowlist = { source: string; name: string; note: string; entries: { value: string; note: string; until: number }[]; used: boolean };
 export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; seen: number | null; applied: number | null; stopped: number; size: number; held: number; over: number; kind: 'linux' | 'cloudflare' | 'proxmox'; counts: boolean; problem: string; traffic: boolean };
 export type List = { id: number; name: string; use: 'block' | 'never'; url: string; typed: string; bad: number; read: number | null; error: string; source: string; count: number };
 export type Preview = { count: number; sample: string[]; bad: { line: number; text: string }[]; badCount: number };
 export type Setting = { name: string; group: string; label: string; kind: 'text' | 'secret' | 'switch' | 'number' | 'choice' | 'list'; choices?: string[]; min?: number; max?: number; locked: boolean; set: boolean; value: string; unreadable: boolean };
 export type Account = { who: string; how: string; mustEnrol: boolean; open: boolean; id: number; email: string; name: string; password: boolean; totp: boolean; codes: number; passkeys: { id: string; name: string; at: number }[]; sessions: { id: string; at: number; how: string; ip: string; agent: string; here: boolean }[] };
 export type State = {
-  lists: List[]; presets: { name: string; url: string }[]; alerts: { key: string; text: string; since: number }[]; pace: { hour: number; normal: number };
+  allowlists: Allowlist[]; lists: List[]; presets: { name: string; url: string }[]; alerts: { key: string; text: string; since: number }[]; pace: { hour: number; normal: number };
   version: string; now: number; blockingOff: boolean; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
   never: { target: string; note: string }[]; keys: { id: number; name: string; scope: string }[]; history: { at: number; target: string; text: string; who: string }[];
   tunnel: { enabled: boolean; managed: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; lines: string[]; problem: string; busy: boolean; host: string; access: boolean; allow: string[] };

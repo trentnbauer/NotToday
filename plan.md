@@ -17,7 +17,7 @@ It started with one wish: anyone who touches the honeypot should be blocked on e
 **Do this next**
 
 1. Finish the repository settings (checklist in [Development](docs/wiki/Development.md)).
-2. Build the shared parts of the template (the Pages demo) and parts 3 to 5. Trent wants the whole app built before testing starts.
+2. Build parts 3 to 5. Trent wants the whole app built before testing starts.
 3. Publish the images, then try it on one server in test mode.
 
 ## Decisions Trent has made
@@ -124,7 +124,7 @@ The prototype was written before this repository existed, so it doesn't follow t
 | All text through `tl()` | All text is plain English in the code. |
 | Secrets encrypted with `APP_SECRET_KEY` | Engine logins are only read from `.env` and never stored. Encrypt them if they can be entered on a page. |
 | Shared sign-in | The prototype has one password, `APP_PASSWORD` (12 characters or more). |
-| Env file export, backups, Pages demo | The first two are built, the demo is not. |
+| Env file export, backups, Pages demo | Built. |
 | Real CrowdSec test in CI | Turn the container test above into `docker/crowdsec/test.sh`. |
 | Nothing mounted from the repository | Publish the Linux module as its own image. |
 
@@ -165,7 +165,7 @@ Each part should be useful on its own.
 
 ### Part 4: The rest of the Web UI
 
-- [ ] Alerts, charts and allowlists
+- [x] Alerts, charts and allowlists
 - [ ] Then the old CrowdSec Web UI can go
 
 ### Part 5: Traffic and more modules

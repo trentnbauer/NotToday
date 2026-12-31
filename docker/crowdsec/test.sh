@@ -85,6 +85,10 @@ until_ok 10 "the bystander can too" visits bystander
 probe() { echo "{\"src_host\":\"$ATTACKER\",\"dst_port\":22,\"n\":$RANDOM}" >> "$dir/logs/honeypot.json"; has '.bans | length > 0'; } # the engine only reads lines written after it opened the file
 until_ok 60 "the engine bans the attacker and NotTonight reads it" probe
 has ".bans[0].value == \"$ATTACKER\" and .bans[0].reasons == [\"Tried SSH logins\"] and .bans[0].sources == [\"honeypot\"]" >/dev/null || { echo "FAILED: wrong ban: $(api /api/state | jq -c .bans)" >&2; exit 1; }
+day="$(( ($(date +%s) - 86400) * 1000 ))"
+alert() { api /api/attacks "{\"starts\":[$day]}" | jq -e ".rows[0] | .value == \"$ATTACKER\" and .banned == 1 and .reason == \"Tried SSH logins\""; }
+until_ok 80 "the Alerts page has the engine's alert" alert
+api /api/attacks/one "{\"id\":$(api /api/attacks "{\"starts\":[$day]}" | jq .rows[0].id)}" | jq -e '.problem == "" and ([.events[].meta[] | select(.[0] == "dest_port" and .[1] == "22")] | length > 0)' >/dev/null || { echo "FAILED: the alert has no details" >&2; exit 1; }
 until_ok 30 "test mode has the attacker on its list" has '.servers[0].applied == 1'
 until_ok 1 "test mode lets the attacker through" visits attacker
 until_ok 30 "and counts them" has '.servers[0].stopped > 0'
@@ -120,6 +124,14 @@ visits bystander >/dev/null; visits attacker >/dev/null || true
 until_ok 100 "with counting on, the bystander is counted as let through" counts "$BYSTANDER" '.passed > 0 and .stopped == 0'
 until_ok 5 "and the attacker as stopped" counts "$ATTACKER" '.passed == 0 and .stopped > 0'
 until_ok 1 "and still can't get in" blocked attacker
+docker exec "$p-engine" cscli allowlists create friends -d "Never ban" >/dev/null
+docker exec "$p-engine" cscli allowlists add friends "$ATTACKER" >/dev/null
+until_ok 80 "NotTonight reads the engine's allowlist" has ".allowlists[0].name == \"friends\" and .allowlists[0].entries[0].value == \"$ATTACKER\" and .allowlists[0].entries[0].until == 0"
+until_ok 1 "which changes nothing until it is ticked" blocked attacker
+api /api/allowlists/use '{"source":"honeypot","name":"friends","on":true}' >/dev/null
+until_ok 30 "a ticked allowlist lets them through on every server" visits attacker
+api /api/allowlists/use '{"source":"honeypot","name":"friends","on":false}' >/dev/null
+until_ok 30 "and without the tick they are blocked again" blocked attacker
 
 docker stop "$p-app" >/dev/null; sleep 12
 until_ok 1 "the list stays while NotTonight is away" blocked attacker

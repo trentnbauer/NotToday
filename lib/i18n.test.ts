@@ -14,7 +14,7 @@ const unquote = (q: string, body: string) => new Function(`return ${q}${body}${q
 /** Every text the code passes to tl() or tx() as a literal, and the server's { error: '…' } answers. */
 function keys(): string[] {
   const out = new Set<string>();
-  for (const f of ['lib', 'server', 'modules', 'web/src'].flatMap((d) => files(join(root, d))).filter((f) => !f.endsWith('i18n.ts'))) { // i18n.ts: only examples in comments
+  for (const f of ['lib', 'server', 'modules', 'web'].flatMap((d) => files(join(root, d))).filter((f) => !f.endsWith('i18n.ts'))) { // i18n.ts: only examples in comments
     const src = readFileSync(f, 'utf8');
     for (const m of src.matchAll(/\bt[lx]\(\s*(?:'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)")/g)) out.add(m[1] != null ? unquote("'", m[1]) : unquote('"', m[2]));
     if (f.includes('/server/')) for (const m of src.matchAll(/\berror: *'((?:[^'\\\n]|\\.)*)'/g)) out.add(unquote("'", m[1]));
