@@ -8,14 +8,20 @@ import { signIn } from './signin.ts';
 import { trafficPage } from './traffic.ts';
 import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, keepFocus, live, load, MIN, noEngines, num, KINDS, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
 
+/** One tap puts every server in test mode, and one puts each back as it was. The same data-k, so the keyboard goes along to the other one. */
+const pauseButton = (on: boolean, cls: string) => button(on ? tl('Pause blocking') : tl('Resume blocking'), () => act('/api/pause', { on }, on ? tl('Blocking is paused. Servers follow on their next check, usually within half a minute.') : tl('Blocking is on again. Servers follow on their next check, usually within half a minute.')), cls, 'pause');
+/** On top of every page, for as long as nobody is blocked anywhere. */
+const off = (): Kid[] => [st.blockingOff ? h('div', { class: 'card notice bad' }, h('strong', {}, tl('Blocking is switched off by BLOCKING_DISABLE in .env. Every server is in test mode.')))
+  : !!st.paused && h('div', { class: 'card notice bad', role: 'status' }, h('div', {}, h('strong', {}, tl('Blocking is paused on every server')), h('p', { class: 'muted small' }, tl('For {time}. Nobody is blocked until you resume. Then each server goes back to how it was.', { time: span(st.now - st.paused) }))), pauseButton(false, 'primary'))];
+
 /** The safety stop: a list that grew too fast waits here until someone looks at it. */
-const waiting = () => [st.blockingOff && h('div', { class: 'card notice' }, h('strong', {}, tl('Blocking is switched off by BLOCKING_DISABLE in .env. Every server is in test mode.'))), ...st.servers.filter((s) => s.held).map((s) => h('div', { class: 'card notice', role: 'status' },
+const waiting = () => [...st.servers.filter((s) => s.held).map((s) => h('div', { class: 'card notice', role: 'status' },
   h('div', {}, h('strong', {}, tl('{n} new entries for {server} are waiting', { n: num(s.held), server: s.name })), h('p', { class: 'muted small' }, tl('Its list grew very fast, or would block a large part of the internet, so NotTonight stopped to ask. Removals still go through.'))),
   button(tl('Accept them'), () => act('/api/servers/accept', { id: s.id }, tl('Accepted. {server} gets them on its next check.', { server: s.name })), '', `accept${s.id}`)))];
 
 /** Everything that needs attention now. */
 const notices = (): Kid[] => [...waiting(), ...st.alerts.filter((a, i) => !a.key.startsWith('engine:') && st.alerts.findIndex((x) => x.text === a.text) === i).map((a) => h('div', { class: `card notice${a.key === 'attack' ? ' bad' : ''}`, role: 'status' }, h('div', {}, h('strong', {}, tlog(a.text)), h('p', { class: 'muted small' }, a.key === 'attack' ? tl('A normal hour has about {n}. They are being blocked as usual.', { n: num(Math.round(st.pace.normal)) }) : tl('For {time}', { time: span(st.now - a.since) }))), /^(hole|tried):/.test(a.key) && h('a', { href: '#holes' }, tl('Security holes')))), ...st.engines.filter((e) => e.error).map((e) => h('div', { class: 'card notice' }, h('div', {}, h('strong', {}, tl('{engine} isn’t answering', { engine: e.name })), h('p', { class: 'muted small' }, tlog(e.error)))))];
-const serverStrip = (): Kid => !!st.servers.length && h('div', { class: 'card strip' }, st.servers.map((s) => h('div', {}, s.name, h('div', { class: 'small' }, status(s), !silent(s) && s.counts && h('span', { class: 'muted' }, ', ', s.mode === 'live' ? tl('{n} stopped today', { n: num(s.stopped) }) : tl('{n} would be stopped today', { n: num(s.stopped) }))))));
+const serverStrip = (): Kid => !!st.servers.length && h('div', { class: 'card strip' }, st.servers.map((s) => h('div', {}, s.name, h('div', { class: 'small' }, status(s), !silent(s) && s.counts && h('span', { class: 'muted' }, ', ', s.mode === 'live' || s.paused ? tl('{n} stopped today', { n: num(s.stopped) }) : tl('{n} would be stopped today', { n: num(s.stopped) }))))));
 
 function lifted(values: string[], none: string): void {
   if (!values.length) return toast(none);
@@ -158,7 +164,7 @@ function serversPage(): Kid[] {
     h('h2', {}, tl('Blocking')), table([tl('Server'), tl('Status'), tl('On its list'), tl('Most it can take'), ''], st.servers.map((s) => {
       const max = h('input', { class: 'max', type: 'number', min: 0, max: 100000, value: s.max, 'data-k': `max${s.id}`, 'aria-label': tl('Most entries {server} can take', { server: s.name }), onchange: () => act('/api/servers/max', { id: s.id, max: Number(max.value) }, tl('Saved')) });
       return h('tr', {}, h('td', {}, s.name, s.kind !== 'linux' && h('div', { class: 'muted small' }, s.kind === 'cloudflare' ? 'Cloudflare' : 'Proxmox VE')), h('td', {}, status(s), s.kind === 'cloudflare' && asks(s), !!s.problem && !silent(s) && h('div', { class: 'small' }, tlog(s.problem))), h('td', { 'data-l': tl('On its list') }, num(s.size), !!s.over && h('div', { class: 'bad small' }, tl('{n} didn’t fit', { n: num(s.over) }))), h('td', { 'data-l': tl('Most it can take') }, max),
-        h('td', { class: 'act' }, h('div', {}, s.mode === 'live' ? button(tl('Back to test mode'), () => act('/api/servers/mode', { id: s.id, live: false }), 'sm', `m${s.id}`) : button(tl('Start blocking'), () => live2(s), 'sm', `m${s.id}`), button(tl('Remove'), () => remove(s), 'sm', `r${s.id}`))));
+        h('td', { class: 'act' }, h('div', {}, s.mode === 'live' || s.paused ? button(tl('Back to test mode'), () => act('/api/servers/mode', { id: s.id, live: false }), 'sm', `m${s.id}`) : !st.paused && button(tl('Start blocking'), () => live2(s), 'sm', `m${s.id}`), button(tl('Remove'), () => remove(s), 'sm', `r${s.id}`))));
     }), tl('No servers yet. Add the first one to start in test mode.')),
     st.servers.length > 0 && h('p', { class: 'muted small after' }, tl('Cloudflare can let visitors show they are a person instead of blocking them. A Linux server and Proxmox can only block: a firewall stops a visitor before there is a page to show.')),
     h('h2', {}, tl('Engines')), table([tl('Engine'), tl('Status'), tl('Latest ban'), tl('Bans')], st.engines.map((e) => {
@@ -205,8 +211,8 @@ function show(): void {
   if (st.account.mustEnrol) { document.title = 'NotTonight'; document.body.replaceChildren(h('main', { class: 'enrol' }, ownPage())); return; }
   document.title = `${PAGES[id].name()} · NotTonight`;
   keepFocus(() => document.body.replaceChildren(h('div', { class: 'app' },
-    h('div', { class: 'side' }, h('div', { class: 'brand' }, 'NotTonight'), h('nav', { 'aria-label': tl('Pages') }, Object.entries(PAGES).map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('div', { class: 'foot' }, h('label', {}, themePicker()), h('a', { class: 'muted small', href: '#settings/account', title: tl('Your account') }, (st.account.id && (st.account.name || st.account.who)) || tl('Your account')))),
-    h('main', {}, PAGES[id].page()))));
+    h('div', { class: 'side' }, h('div', { class: 'brand' }, 'NotTonight'), h('nav', { 'aria-label': tl('Pages') }, Object.entries(PAGES).map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('div', { class: 'foot' }, live(() => [st.servers.some((s) => s.mode === 'live') && pauseButton(true, '')], { class: 'pause' }), h('label', {}, themePicker()), h('a', { class: 'muted small', href: '#settings/account', title: tl('Your account') }, (st.account.id && (st.account.name || st.account.who)) || tl('Your account')))),
+    h('main', {}, live(off), PAGES[id].page()))));
   document.querySelector('nav [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); // on a phone the menu scrolls sideways
   shown = at;
   // A new page starts at its heading and a new tab at the tab, for the keyboard and screen readers. A page that is only built again stays where it was.

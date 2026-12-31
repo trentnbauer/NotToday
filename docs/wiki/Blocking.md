@@ -130,6 +130,17 @@ The **Blocked** page shows a notice when:
 - a blocker has reported a problem for 5 minutes, such as a refused API token;
 - a linked list can't be read.
 
+## Pause blocking
+
+If something is blocked by mistake, choose *Pause blocking*. It is under the menu on every page, and at the top on a phone. Every server goes into test mode on its next check, usually within half a minute, and nobody is blocked anywhere. As long as it lasts, every page says so at the top.
+
+*Resume blocking* puts each server back as it was, so one that was already in test mode stays there. To keep one server from blocking after that, choose *Back to test mode* for it on the Servers page before you resume.
+
+- Attackers are still caught and added to the list during a pause.
+- A pause survives a restart, and restoring a backup doesn't end or start one. The weekly summary mentions it.
+- A server that can't reach NotTonight doesn't hear about the pause, and keeps its last list for up to 4 hours. Stop its blocker instead.
+- Who is kept out of NotTonight itself doesn't change. That has a [switch of its own](Protection).
+
 ## Safety rules
 
 - Home and private addresses, and answers to connections the server made itself, are always let through.
@@ -139,6 +150,7 @@ The **Blocked** page shows a notice when:
 - Each server has a limit on its list, 5,000 by default. The newest bans go first.
 - When NotTonight can't be reached, a server keeps its last list for up to 4 hours, then lifts every block.
 - When an engine can't be reached, its last known bans stay until they expire.
+- **Pause blocking** puts every server in test mode with one tap, see below.
 - `BLOCKING_DISABLE=true` in NotTonight's `.env` puts every server back in test mode at once.
 - Stopping a blocker lifts every block. If the Linux one was killed instead, `sudo nft delete table inet nottonight` does the same.
 

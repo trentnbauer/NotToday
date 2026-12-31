@@ -54,7 +54,7 @@ On the Servers page, choose *Start blocking* for this one server. Then test it w
 
 **Good:** all four happen. Always do the last one: a mobile address is often shared with other people.
 
-If something goes wrong, choose *Back to test mode*. Without NotTonight, `docker compose -f compose.blocker.yaml down` on the server lifts every block.
+If something goes wrong, choose *Pause blocking*, which is on every page, or *Back to test mode* for this one server. Without NotTonight, `docker compose -f compose.blocker.yaml down` on the server lifts every block.
 
 ## 7. Add the honeypot
 

@@ -29,6 +29,15 @@ export function log(db: DatabaseSync, target: string, text: string, who = actor.
   db.exec('DELETE FROM history WHERE id <= (SELECT max(id) FROM history) - 5000');
 }
 
+/** Since when blocking is paused everywhere, or 0. The servers keep their own mode, so resuming puts each back as it was. A `state:` row is left alone by a restore. */
+export const pausedSince = (db: DatabaseSync) => Number((db.prepare("SELECT value FROM settings WHERE name = 'state:paused'").get() as { value: string } | undefined)?.value ?? 0);
+export function pause(db: DatabaseSync, on: boolean): void {
+  if (on === !!pausedSince(db)) return;
+  if (on) db.prepare("INSERT INTO settings VALUES ('state:paused', ?)").run(String(Date.now()));
+  else db.exec("DELETE FROM settings WHERE name = 'state:paused'");
+  log(db, '', on ? tx('Blocking paused on every server') : tx('Blocking resumed'));
+}
+
 /** Active bans, one row per attacker, newest first. With a server, only from the sources shared with it. */
 export function activeBans(db: DatabaseSync, server?: number): Row[] {
   const bans = (server === undefined

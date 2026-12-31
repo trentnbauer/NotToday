@@ -99,6 +99,11 @@ until_ok 30 "live mode blocks the attacker" blocked attacker
 until_ok 1 "and not the bystander" visits bystander
 until_ok 5 "the server itself can still open connections to the attacker" docker exec "$p-web" wget -qO- -T 2 "http://$ATTACKER/"
 
+api /api/pause '{"on":true}' >/dev/null
+until_ok 30 "pausing lets the attacker through" visits attacker
+api /api/pause '{"on":false}' >/dev/null
+until_ok 30 "and resuming blocks them again" blocked attacker
+
 api /api/unblock "{\"target\":\"$ATTACKER\"}" >/dev/null
 until_ok 30 "unblocking lets them back in" visits attacker
 no_decisions() { [ "$(docker exec "$p-engine" cscli decisions list -o json)" = null ] || [ "$(docker exec "$p-engine" cscli decisions list -o json | jq length)" = 0 ]; }

@@ -4,14 +4,14 @@ import { lang, locale, tl } from '../../lib/i18n.ts';
 export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string };
 export type Engine = { id: string; name: string; error: string; answered: number | null; reading?: { lines: number; at: number }; behind?: string };
 export type Allowlist = { source: string; name: string; note: string; entries: { value: string; note: string; until: number }[]; used: boolean };
-export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; seen: number | null; applied: number | null; stopped: number; size: number; held: number; over: number; kind: 'linux' | 'cloudflare' | 'proxmox'; counts: boolean; problem: string; traffic: boolean; challenge: boolean };
+export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; seen: number | null; applied: number | null; stopped: number; size: number; held: number; over: number; kind: 'linux' | 'cloudflare' | 'proxmox'; counts: boolean; problem: string; traffic: boolean; challenge: boolean; paused: boolean };
 export type List = { id: number; name: string; use: 'block' | 'never'; url: string; typed: string; bad: number; read: number | null; error: string; source: string; count: number };
 export type Preview = { count: number; sample: string[]; bad: { line: number; text: string }[]; badCount: number };
 export type Setting = { name: string; group: string; label: string; kind: 'text' | 'secret' | 'switch' | 'number' | 'choice' | 'list'; choices?: string[]; min?: number; max?: number; locked: boolean; set: boolean; value: string; unreadable: boolean };
 export type Account = { who: string; how: string; mustEnrol: boolean; open: boolean; id: number; email: string; name: string; password: boolean; totp: boolean; codes: number; passkeys: { id: string; name: string; at: number }[]; sessions: { id: string; at: number; how: string; ip: string; agent: string; here: boolean }[] };
 export type State = {
   allowlists: Allowlist[]; lists: List[]; presets: { name: string; url: string }[]; alerts: { key: string; text: string; since: number }[]; pace: { hour: number; normal: number };
-  version: string; now: number; blockingOff: boolean; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
+  version: string; now: number; blockingOff: boolean; paused: number; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
   never: { target: string; note: string }[]; keys: { id: number; name: string; scope: string }[]; history: { at: number; target: string; text: string; who: string }[];
   tunnel: { enabled: boolean; managed: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; lines: string[]; problem: string; busy: boolean; host: string; access: boolean; allow: string[] };
   honeypot: { set: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; last: number | null; history: { busy: boolean; added: number; done: number; error: string; finished: number } };
@@ -150,7 +150,7 @@ export const country = (code: string) => { try { return code ? new Intl.DisplayN
 export const sourceName = (id: string) => (id === HAND ? tl('Blocked by hand') : st.engines.find((e) => e.id === id)?.name ?? st.lists.find((l) => l.source === id)?.name ?? id);
 export const silent = (s: Server) => !s.seen || st.now - s.seen > 2 * MIN;
 export const status = (s: Server) => !s.seen ? h('span', { class: 'muted' }, tl('Never connected')) : silent(s) ? h('span', { class: 'bad' }, tl('No contact for {time}', { time: span(st.now - s.seen) }))
-  : s.problem ? h('span', { class: 'bad' }, tl('Needs attention')) : s.mode === 'live' ? h('span', { class: 'ok' }, s.challenge ? tl('Checking for a person') : tl('Blocking')) : h('span', { class: 'muted' }, tl('Test mode, not blocking'));
+  : s.problem ? h('span', { class: 'bad' }, tl('Needs attention')) : s.paused ? h('span', { class: 'bad' }, tl('Paused, not blocking')) : s.mode === 'live' ? h('span', { class: 'ok' }, s.challenge ? tl('Checking for a person') : tl('Blocking')) : h('span', { class: 'muted' }, tl('Test mode, not blocking'));
 
 /** What does the blocking, by kind. */
 export const KINDS: Record<Server['kind'], () => string> = { linux: () => tl('A Linux server, with its own firewall'), cloudflare: () => tl('Cloudflare, for websites behind it'), proxmox: () => tl('Proxmox VE, for every machine on it') };
