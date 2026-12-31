@@ -2,6 +2,7 @@
 // The names come from CISA's list of holes that are really being used, the detection rules from CrowdSec's Hub. The rules run in the engines, not here.
 import type { DatabaseSync } from 'node:sqlite';
 import { tx } from '../lib/i18n.ts';
+import { UserError } from './bans.ts';
 import { transaction } from './db.ts';
 import { type Alert, explain } from './engines.ts';
 
@@ -25,7 +26,24 @@ export function holeOf(a: Pick<Alert, 'scenario' | 'events'>): string {
 const KNOWN = 'https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json', HUB = 'https://raw.githubusercontent.com/crowdsecurity/hub/master/.index.json';
 const text = (v: unknown, max = 200) => (typeof v === 'string' ? v.slice(0, max) : ''), ID = /^CVE-\d{4}-\d{4,7}$/;
 type Rule = { description?: unknown; labels?: { label?: unknown; classification?: unknown } };
-export type Hole = { id: string; name: string; product: string; added: string; ransom: number; log: number; waf: number; n: number; last: number | null };
+export type Hole = { id: string; name: string; product: string; added: string; ransom: number; log: number; waf: number; n: number; last: number | null; /** Names on the software list that fit it. */ mine: string[]; checked: number | null; /** New when the software was listed, or since. */ recent: boolean; /** Someone should look at it. */ warn: boolean };
+export type Software = { name: string; since: number; n: number };
+
+/** What else a hole is in, where CISA's product name doesn't say it. */
+const ALSO: Record<string, string> = { [NEMESIIS]: 'IIS ASP.NET' };
+const RECENT = 30 * 86_400_000;
+/** Whether a product is the software someone named: every word is in it, also with a number stuck on ("log4j" is in "Log4j2"). Versions are left out, because the lists don't have them. */
+const wordsOf = (s: string) => s.toLowerCase().replace(/\bv?\d+(?:\.\d+)*\b/g, ' ').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+export const isIn = (software: string, product: string): boolean => {
+  const want = wordsOf(software), has = wordsOf(product);
+  return !!want.length && want.every((w) => has.some((x) => x.startsWith(w) && /^\d*$/.test(x.slice(w.length))));
+};
+/** The name of a product, for the software list. */
+export function softwareName(v: unknown): string {
+  const s = typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '';
+  if (s.length > 60 || !wordsOf(s).length) throw new UserError(tx('Type the name of a product, up to 60 characters.'));
+  return s;
+}
 
 export function createCves(db: DatabaseSync, doFetch: typeof fetch = fetch) {
   let next = 0, read: number | null = null, error = '';
@@ -54,7 +72,35 @@ export function createCves(db: DatabaseSync, doFetch: typeof fetch = fetch) {
       return (Array.isArray(c) ? c : []).map((x) => text(x).replace(/^cve\./i, '').toUpperCase()).filter((x) => ID.test(x)).map((id) => [id, text(name), Number(kind === 'appsec-rules'), text(r.labels?.label) || text(r.description)]);
     })));
   };
+  const holes = (): Hole[] => {
+    const software = db.prepare('SELECT name, since FROM software').all() as Omit<Software, 'n'>[], checked = new Map((db.prepare('SELECT cve, at FROM checked').all() as { cve: string; at: number }[]).map((x) => [x.cve, x.at]));
+    const rows = db.prepare(`WITH rules AS (SELECT cve, max(about) AS about, max(NOT waf) AS log, max(waf) AS waf FROM cve_rules GROUP BY cve),
+      tried AS (SELECT cve, count(*) AS n, max(at) AS last FROM attacks WHERE cve <> '' GROUP BY cve),
+      ids AS (SELECT id FROM cves UNION SELECT cve FROM rules UNION SELECT cve FROM tried)
+      SELECT ids.id, coalesce(c.name, r.about, '') AS name, coalesce(c.product, '') AS product, coalesce(c.added, '') AS added, coalesce(c.ransom, 0) AS ransom, coalesce(r.log, 0) AS log, coalesce(r.waf, 0) AS waf, coalesce(t.n, 0) AS n, t.last
+      FROM ids LEFT JOIN cves c ON c.id = ids.id LEFT JOIN rules r ON r.cve = ids.id LEFT JOIN tried t ON t.cve = ids.id ORDER BY t.last IS NULL, t.last DESC, added DESC, ids.id DESC`).all() as unknown as Hole[];
+    return rows.map((x) => {
+      const mine = software.filter((s) => isIn(s.name, `${x.product || x.name} ${ALSO[x.id] ?? ''}`)), done = checked.get(x.id) ?? null;
+      // An old hole nobody tries here isn't worth a warning: its update came out long ago.
+      const recent = mine.some((s) => Date.parse(x.added) >= s.since - RECENT), warn = !done && !!mine.length && (recent || !!x.n);
+      return { ...x, name: NICK[x.id] ? `${NICK[x.id]}: ${x.name}` : x.name, mine: mine.map((s) => s.name), checked: done, recent, warn };
+    });
+  };
+  /** What to warn about, as [key, text]. The text is mailed and logged, so it never says which software: that list is worth a lot to an attacker. */
+  const warnings = (): [string, string][] => holes().filter((x) => x.warn).flatMap((x) => [
+    ...(x.recent ? [[`hole:${x.id}`, tx('Attackers use a security hole in a product on your software list. The Security holes page says which.')] as [string, string]] : []),
+    ...(x.n ? [[`tried:${x.id}`, tx('Someone tried to use a security hole on you, in a product on your software list. The Security holes page says which.')] as [string, string]] : []),
+  ]);
   return {
+    warnings,
+    /** Takes back warnings that no longer count, right after the list changed. New ones come with the next minute. */
+    settle(): void { db.prepare("DELETE FROM alerts WHERE (key LIKE 'hole:%' OR key LIKE 'tried:%') AND key NOT IN (SELECT value FROM json_each(?))").run(JSON.stringify(warnings().map(([k]) => k))); },
+    /** Someone looked at a hole and dealt with it, or takes that back. */
+    check(id: unknown, on: boolean): string {
+      if (typeof id !== 'string' || !ID.test(id)) throw new UserError(tx('That is not a CVE number.'));
+      if (on) db.prepare('INSERT OR IGNORE INTO checked VALUES (?, ?)').run(id, Date.now()); else db.prepare('DELETE FROM checked WHERE cve = ?').run(id);
+      return id;
+    },
     /** Reads both lists once a day, or an hour after it went wrong. Never throws. */
     async tick(now = Date.now()): Promise<void> {
       if (now < next) return;
@@ -65,14 +111,10 @@ export function createCves(db: DatabaseSync, doFetch: typeof fetch = fetch) {
       if (failed.length && !error) console.log(`The lists of security holes can't be read. ${failed.join(' ')}`);
       error = failed[0] ?? '';
     },
-    /** Every known hole: the ones tried here first, then the newest. */
-    view(): { read: number | null; error: string; holes: Hole[] } {
-      const holes = db.prepare(`WITH rules AS (SELECT cve, max(about) AS about, max(NOT waf) AS log, max(waf) AS waf FROM cve_rules GROUP BY cve),
-        tried AS (SELECT cve, count(*) AS n, max(at) AS last FROM attacks WHERE cve <> '' GROUP BY cve),
-        ids AS (SELECT id FROM cves UNION SELECT cve FROM rules UNION SELECT cve FROM tried)
-        SELECT ids.id, coalesce(c.name, r.about, '') AS name, coalesce(c.product, '') AS product, coalesce(c.added, '') AS added, coalesce(c.ransom, 0) AS ransom, coalesce(r.log, 0) AS log, coalesce(r.waf, 0) AS waf, coalesce(t.n, 0) AS n, t.last
-        FROM ids LEFT JOIN cves c ON c.id = ids.id LEFT JOIN rules r ON r.cve = ids.id LEFT JOIN tried t ON t.cve = ids.id ORDER BY t.last IS NULL, t.last DESC, added DESC, ids.id DESC`).all() as Hole[];
-      return { read, error, holes: holes.map((x) => (NICK[x.id] ? { ...x, name: `${NICK[x.id]}: ${x.name}` } : x)) };
+    /** Every known hole: the ones tried here first, then the newest. And the software people here run. */
+    view(): { read: number | null; error: string; holes: Hole[]; software: Software[] } {
+      const all = holes(), software = db.prepare('SELECT name, since FROM software ORDER BY name').all() as Omit<Software, 'n'>[];
+      return { read, error, holes: all, software: software.map((s) => ({ ...s, n: all.filter((x) => x.mine.includes(s.name)).length })) };
     },
   };
 }

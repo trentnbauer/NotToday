@@ -36,6 +36,7 @@ test('the demo builds, holds nothing private, and its few changes work', async (
   assert.ok(overview.countries.length > 5 && overview.typed.length > 3);
   assert.ok((ask('/api/honeypot', { hours: 0 }).body as { visits: number }).visits > 100);
   assert.ok((ask('/api/holes').body as { holes: { n: number }[] }).holes[0].n > 0);
+  assert.ok((ask('/api/holes').body as { holes: { warn: boolean }[] }).holes[0].warn);
   const caught = state().bans.find((b) => b.sources.includes('honeypot'))!, about = ask('/api/address', { target: caught.value }).body as { usernames: unknown[]; alerts: { id: number }[] };
   assert.ok(about.usernames.length && about.alerts.length);
   assert.equal(ask('/api/attacks/one', { id: about.alerts[0].id }).status, 200);
