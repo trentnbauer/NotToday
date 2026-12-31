@@ -7,7 +7,7 @@ Everyone with an account can see and change everything, so only add people you t
 1. Sign in with `APP_PASSWORD` from `.env`.
 2. Under *Settings → People*, add yourself. You get a link: open it and choose a password.
 3. Under *Settings → Your account*, add an authenticator app or a passkey.
-4. Then you can empty `APP_PASSWORD` and restart. While it is set, it lets anyone who knows it in.
+4. Then you can empty `APP_PASSWORD` and restart. While it is set, it lets anyone who knows it in. Changing it signs out everyone who used the old one.
 
 ## Ways to sign in
 
@@ -37,7 +37,7 @@ Put one of these in `.env`, restart, fix it, then take it out again:
 
 - `EMERGENCY_LOGIN=true` prints a one-time code in the container's log (`docker compose logs app`). Leave the email empty and enter the code as the password within 15 minutes.
 - `TURNSTILE_DISABLE=true` switches Turnstile off.
-- `AUTH_DISABLE=true` switches signing in off altogether. Anyone who can reach NotTonight can then use it.
+- `AUTH_DISABLE=true` switches signing in off altogether. Anyone who can reach NotTonight can then use it. Only the env file, with every secret in it, can't be downloaded.
 
 ## Good to know
 

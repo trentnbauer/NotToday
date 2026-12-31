@@ -18,7 +18,67 @@ NotTonight reads the bans from your CrowdSec engines every 10 seconds and works 
 
 The server needs Linux with nftables, which every current distribution has. The blocker covers the server itself and its Docker containers.
 
-Websites behind a Cloudflare tunnel are not covered: their visitors arrive from Cloudflare, so the server's firewall never sees the real address.
+Websites behind Cloudflare are not covered: their visitors arrive from Cloudflare, so the server's firewall never sees the real address. The Cloudflare blocker below does that.
+
+## Websites behind Cloudflare
+
+One blocker covers every domain on your Cloudflare account. It runs on any machine with Docker.
+
+1. [Make an API token](https://dash.cloudflare.com/profile/api-tokens) with these permissions:
+
+   | Scope | Permission | Level |
+   |---|---|---|
+   | Account | Account Filter Lists | Edit |
+   | Zone | Zone WAF | Edit |
+   | Zone | Zone | Read |
+   | Zone | Analytics | Read (only to count visits) |
+
+2. On the **Servers** page, choose *Add a server*, and *Cloudflare* as what does the blocking.
+3. Put the lines it shows in `.env`, with the token, your account ID (in the dashboard's address, after `dash.cloudflare.com/`) and your domains with commas between them. Then:
+
+   ```bash
+   curl -O https://raw.githubusercontent.com/trentnbauer/NotTonight/main/compose.cloudflare.yaml
+   docker compose -f compose.cloudflare.yaml up -d
+   ```
+
+4. Share engines with it and start blocking, as with any server.
+
+It makes one list called `nottonight` on the account, and one rule on each domain, *Blocked by NotTonight*, that goes first. In test mode the rule is there but switched off. It changes nothing else at Cloudflare.
+
+- The Free plan has room for one list. If you already use yours, the blocker says so on the Servers page.
+- A change reaches Cloudflare within a minute.
+- The counts are Cloudflare's estimates and run a few minutes behind.
+- Stopping the blocker removes the rules. If it was killed instead, delete the rule in the dashboard under *Security*.
+
+This is tested against a pretend account, not yet against a real one. CI only checks that the real Cloudflare answers.
+
+## Every machine on Proxmox VE
+
+One blocker covers every host, virtual machine and container of a cluster, through Proxmox's own firewall.
+
+**Read this first.** Proxmox's firewall is off until you switch it on, and switching it on closes every host to everything but your local network. Keep an SSH session open while you do it, and read [Proxmox's firewall guide](https://pve.proxmox.com/wiki/Firewall). NotTonight never switches it on or off.
+
+1. In Proxmox, make a role with `Sys.Audit` and `Sys.Modify`, a user, and an API token for that user, and give both the role on `/`. `Sys.Modify` can change more than the firewall, so keep the token safe.
+2. On the **Servers** page, choose *Add a server*, and *Proxmox VE* as what does the blocking.
+3. Put the lines it shows in `.env`:
+   - `PROXMOX_URL`: such as `https://192.0.2.20:8006`;
+   - `PROXMOX_TOKEN_ID`: such as `nottonight@pve!blocker`, and its secret;
+   - `PROXMOX_FINGERPRINT`: the SHA-256 fingerprint of the host's certificate, unless it has a trusted one. `pvenode cert info` shows it.
+
+   ```bash
+   curl -O https://raw.githubusercontent.com/trentnbauer/NotTonight/main/compose.proxmox.yaml
+   docker compose -f compose.proxmox.yaml up -d
+   ```
+
+4. Share engines with it. In test mode it writes nothing at Proxmox. *Start blocking* when you are ready.
+
+It adds the addresses to the datacenter's `blacklist` IP set, marked *NotTonight*. Entries of your own stay. The addresses of the hosts and those in the `management` IP set, aliases included, are never added. A machine is only covered when the firewall is on for the datacenter, for the machine and on its network card.
+
+- A long list takes a few minutes the first time, because Proxmox takes one address at a time.
+- Proxmox can't tell how many visits it stopped, so no count is shown.
+- Stopping the blocker removes its entries.
+
+**This has never run on a real Proxmox.** It is written from Proxmox's source code and tested against a pretend one. Try it on a machine you can reach without the network.
 
 ## See what a blocked address did
 
@@ -51,6 +111,7 @@ The **Blocked** page shows a notice when:
 - far more attackers than usual were caught in the last hour: at least 20, and five times the normal hour of the past week;
 - an engine or a blocker has not answered for 5 minutes;
 - an engine has read no log line for 24 hours. This needs the engine's metrics address, see `CONFIG_INSTANCES_0_METRICS_0_URL` in [Environment variables](Environment-variables);
+- a blocker has reported a problem for 5 minutes, such as a refused API token;
 - a linked list can't be read.
 
 ## Safety rules
@@ -58,11 +119,11 @@ The **Blocked** page shows a notice when:
 - Home and private addresses, and answers to connections the server made itself, are always let through.
 - The never-block list always wins, and so do [allowlists](Alerts#allowlists) you ticked. If a banned network contains an address on it, everything around that address is still blocked.
 - You can't block your own address by hand. NotTonight can only tell when it sees your public address.
-- **Safety stop:** when a list has more than 200 entries and has grown to more than three times its last size, the new entries wait until you accept them. Removals still go through. Sharing a busy engine with a new server sets this off too.
+- **Safety stop:** when a list has more than 200 entries and has grown to more than three times its last size, the new entries wait until you accept them. Removals still go through. Large networks also wait when the whole list would block more than four /8 networks (2% of the internet), or four /16 networks in IPv6. So a broken list or a hacked engine can't shut out most of the internet with a few lines. Sharing a busy engine with a new server sets this off too.
 - Each server has a limit on its list, 5,000 by default. The newest bans go first.
 - When NotTonight can't be reached, a server keeps its last list for up to 4 hours, then lifts every block.
 - When an engine can't be reached, its last known bans stay until they expire.
 - `BLOCKING_DISABLE=true` in NotTonight's `.env` puts every server back in test mode at once.
-- Stopping the blocker lifts every block. If it was killed instead, `sudo nft delete table inet nottonight` does the same.
+- Stopping a blocker lifts every block. If the Linux one was killed instead, `sudo nft delete table inet nottonight` does the same.
 
 CrowdSec's community block list is not used, only what your own engines caught and the lists you add.

@@ -56,7 +56,7 @@ Why it is built this way:
 - A new server starts in **test mode** with nothing shared to it. It only counts what it would have blocked.
 - Home and private addresses, and replies to connections the server made itself, are always let through.
 - Addresses on the never-block list always win, including against a banned network that contains them.
-- **Safety stop:** if a list has more than 200 entries and has grown to more than three times its last size, new entries wait until someone accepts them. Removals still go through.
+- **Safety stop:** if a list has more than 200 entries and has grown to more than three times its last size, new entries wait until someone accepts them. So do new large networks when a list would block more than about 2% of the internet. Removals still go through.
 - Each server has a limit on list size (5,000 by default).
 - If NotTonight can't be reached, a server keeps its last list for up to 4 hours. If an engine can't be reached, its last known bans stay until they expire.
 - Stopping the module removes all of its firewall rules.
@@ -69,7 +69,7 @@ Every call sends `Authorization: Bearer <key>`. Keys are stored only as hashes.
 | Call | Key | What it does |
 |---|---|---|
 | `GET /api/v1/blocklist` | module | One address or network per line. The `X-Mode` header is `test` or `live`. |
-| `POST /api/v1/status` | module | Reports `{"applied": 6, "stopped": 41}`. |
+| `POST /api/v1/status` | module | Reports `{"applied": 6, "stopped": 41, "problem": ""}`. |
 | `GET /api/v1/bans` | read or write | Every active ban as JSON. |
 | `POST /api/v1/block` | write | Blocks `target` for `hours`, with a `reason`. |
 | `POST /api/v1/unblock` | write | Unblocks `target` everywhere. |
@@ -174,12 +174,12 @@ Each part should be useful on its own.
 
 ### Part 5: Traffic and more modules
 
-- [ ] Allowed and blocked totals per visitor from the Linux module (off by default, kept for 7 days)
-- [ ] Website visitors from Cloudflare. Access logs cover sign-ins only. The GraphQL analytics cover more, but are sampled. Check what the free plan really returns, visitor addresses included, before designing the page.
-- [ ] Cloudflare module, because websites behind the tunnel are not covered by a server's firewall
-- [ ] Proxmox module. One could cover every virtual machine, but a mistake could lock people out, so it needs its own safety test.
-- [ ] Forecasts, such as which networks attack most
-- [ ] A short guide to writing a module
+- [x] Allowed and blocked totals per visitor from the Linux module (off by default, kept for 7 days)
+- [x] Website visitors from Cloudflare, read from its GraphQL analytics, which are sampled. Not yet tried on a real account.
+- [x] Cloudflare module, because websites behind the tunnel are not covered by a server's firewall. Not yet tried on a real account.
+- [x] Proxmox module. One covers every virtual machine. Its safety test runs against a pretend Proxmox only: Trent chose to leave a real one for later.
+- [x] Forecasts, such as which networks attack most
+- [x] A short guide to writing a module
 
 ## Working with Trent
 

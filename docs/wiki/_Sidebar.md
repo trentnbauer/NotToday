@@ -2,6 +2,7 @@
 
 - [Installation](Installation)
 - [Blocking](Blocking)
+- [Traffic](Traffic)
 - [Alerts](Alerts)
 - [Honeypot](Honeypot)
 - [Signing in](Sign-in)
@@ -11,6 +12,7 @@
 - [Backups](Backups)
 - [Env file](Env-file)
 - [API](API)
+- [Writing a blocker](Writing-a-blocker)
 - [Environment variables](Environment-variables)
 - [Versions and releases](Versions-and-releases)
 - [Translating](Translating)

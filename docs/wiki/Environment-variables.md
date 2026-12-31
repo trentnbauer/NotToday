@@ -77,6 +77,14 @@ See [Protection](Protection).
 | `PROTECTION_DISABLE` | `false` | The way back in: `true` switches the limit and the bans off. |
 | `COMPOSE_FILE` | none | `compose.yaml:compose.crowdsec.yaml` adds CrowdSec for every `docker compose` command. That file sets `PROTECTION` itself. |
 
+## Traffic
+
+See [Traffic](Traffic).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `TRAFFIC_DOMAINS` | none | Domains whose visitors are read from Cloudflare, with commas between them. Needs `CLOUDFLARE_API_TOKEN`. |
+
 ## Email and backups
 
 Also under *Settings → Email* and *Settings → Backups*. See [Email](Email) and [Backups](Backups).
@@ -101,3 +109,20 @@ These go in `.env` next to `compose.blocker.yaml`, on each server that blocks. N
 | `NOTTONIGHT_KEY` | none | This server's key. |
 | `BLOCKER_IMAGE` | `ghcr.io/trentnbauer/nottonight-blocker:latest` | The image to run. |
 | `TZ`, `NO_NEW_PRIVILEGES` | as above | As above. |
+
+The Cloudflare blocker, next to `compose.cloudflare.yaml`, takes the two `NOTTONIGHT_` lines and:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | none | See [Blocking](Blocking#websites-behind-cloudflare) for the permissions. A token of its own is safer than sharing the tunnel's. |
+| `CLOUDFLARE_DOMAINS` | none | The domains to block on, with commas between them. |
+
+The Proxmox blocker, next to `compose.proxmox.yaml`, takes the two `NOTTONIGHT_` lines and:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `PROXMOX_URL` | none | A host's address, such as `https://192.0.2.20:8006`. |
+| `PROXMOX_TOKEN_ID`, `PROXMOX_TOKEN_SECRET` | none | The API token. See [Blocking](Blocking#every-machine-on-proxmox-ve). |
+| `PROXMOX_FINGERPRINT` | none | The SHA-256 fingerprint of the host's certificate, when it isn't one that is trusted everywhere. |
+
+Both use `APP_IMAGE`, `TZ` and `NO_NEW_PRIVILEGES` as above.

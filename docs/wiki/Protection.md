@@ -9,15 +9,7 @@ NotTonight can block people on all your servers, so its own sign-in is worth gua
 
 ## Banning who keeps trying
 
-Add one of these next to NotTonight. Use one, not both.
-
-| | CrowdSec | fail2ban |
-|---|---|---|
-| File | `compose.crowdsec.yaml` | `compose.fail2ban.yaml` |
-| Its bans | Show on the Blocked page, and can be shared with your other servers | Only keep people out of NotTonight |
-| Memory | More: it is a whole engine | Little |
-
-Pick CrowdSec unless you're short on memory. Download the file next to `compose.yaml`:
+Add a small CrowdSec next to NotTonight. Download its compose file next to `compose.yaml`:
 
 ```bash
 curl -O https://raw.githubusercontent.com/trentnbauer/NotTonight/main/compose.crowdsec.yaml
@@ -31,7 +23,7 @@ COMPOSE_FILE=compose.yaml:compose.crowdsec.yaml
 
 And start it with `docker compose up -d`. There is nothing else to set up: the engine makes its own login for NotTonight. After a minute, *Settings → Protection* says **CrowdSec is watching**.
 
-With CrowdSec, an engine called **NotTonight** appears on the Sharing page. Draw a line from it to your servers if they should block those addresses too.
+An engine called **NotTonight** appears on the Sharing page. Draw a line from it to your servers if they should block those addresses too.
 
 ## What gets an address banned
 
@@ -60,6 +52,6 @@ Set `PROTECTION_DISABLE=true` in `.env` and run `docker compose up -d`. That swi
 
 ## Is it working?
 
-*Settings → Protection* shows the last bad visit, how many addresses are kept out now, and what is wrong if something is. If the engine or fail2ban stops, there is a warning on the Blocked page and by [email](Email). NotTonight itself keeps working.
+*Settings → Protection* shows the last bad visit, how many addresses are kept out now, and what is wrong if something is. If the engine stops, there is a warning on the Blocked page and by [email](Email). NotTonight itself keeps working.
 
-Both are tested on every change with the real CrowdSec and the real fail2ban.
+It is tested on every change with the real CrowdSec.

@@ -1,5 +1,5 @@
 // Who may use the pages: accounts, sessions, and every way of signing in. All accounts can do the same things.
-import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
+import { randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
@@ -50,7 +50,7 @@ function limiter(max: number) {
   };
 }
 /** One home has a whole /64 of IPv6 addresses, so that counts as one visitor. */
-const visitorKey = (me: Net | null) => (!me ? '' : formatNet(me.v === 6 ? parseNet(`${formatNet(me)}/64`)! : me));
+export const visitorKey = (me: Net | null) => (!me ? '' : formatNet(me.v === 6 ? parseNet(`${formatNet(me)}/64`)! : me));
 
 export function createAccounts(db: DatabaseSync, settings: Settings) {
   const { env, vault } = settings, password = env.APP_PASSWORD ?? '', openDoor = envBool(env.AUTH_DISABLE);
@@ -58,6 +58,14 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
   const ownerHash = hashPassword(password), emergencyHash = emergency && hashPassword(emergency.code);
   if (openDoor) console.log('AUTH_DISABLE is true: anyone who can reach NotTonight can use it, without signing in.');
   if (emergency) console.log(`EMERGENCY LOGIN: enter this in the password box, with the email left empty. It works once, within 15 minutes: ${emergency.code}`);
+  // A new APP_PASSWORD ends the sessions that the old one opened: it was probably changed because someone else knew it.
+  const [salt = '', was = ''] = vault.get('owner:password').split(':'), now = (s: string) => scryptSync(password, Buffer.from(s, 'hex'), 32).toString('hex');
+  if (!password) vault.set('owner:password', '');
+  else if (!was || now(salt) !== was) {
+    const fresh = randomBytes(16).toString('hex');
+    db.prepare('DELETE FROM sessions WHERE user = 0').run();
+    vault.set('owner:password', `${fresh}:${now(fresh)}`);
+  }
   const byAddress = limiter(10), byUser = limiter(10);
   const second = tickets<{ user: number; how: string }>(5 * MIN), asked = tickets<{ user: number | null }>(5 * MIN), enrolling = new Map<number, string>();
 
@@ -82,8 +90,8 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
   /** After the first step: a session, or a ticket for the second step. */
   const enter = (u: User, how: string, ask: Ask, strong = false, at?: number): { token: string } | { ticket: string; passkey: boolean; code: boolean } => (!strong && hasFactor(u)
     ? { ticket: second.give({ user: u.id, how }), passkey: passkeys(u.id).length > 0, code: !!u.totp } : { token: start(u, how, strong, ask, at) });
-  const failed = (ask: Ask, what: string): void => {
-    byAddress.miss(visitorKey(ask.me));
+  const failed = (ask: Ask, what: string, counted = false): void => {
+    if (!counted) byAddress.miss(visitorKey(ask.me));
     const from = ask.me ? formatNet(ask.me) : 'an unknown address';
     console.log(`Failed sign-in from ${from}`); // CrowdSec can read this line (wiki: Sign-in)
     log(db, from, tx('Failed sign-in ({how})', { how: what }), '');
@@ -119,14 +127,15 @@ export function createAccounts(db: DatabaseSync, settings: Settings) {
     async login(b: Record<string, unknown>, ask: Ask) {
       const key = visitorKey(ask.me), email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '', given = typeof b.password === 'string' ? b.password.slice(0, 256) : '';
       byAddress.check(key);
+      byAddress.miss(key); // counted before the slow part, so many tries at once don't all get in under the limit
       if (!email) {
-        if (emergency && emergency.until > Date.now() && await samePassword(given, await emergencyHash!) && emergency.until) { emergency.until = 0; return { token: start(null, 'emergency', true, ask) }; }
+        if (emergency && emergency.until > Date.now() && await samePassword(given, await emergencyHash!) && emergency.until) { emergency.until = 0; byAddress.clear(key); return { token: start(null, 'emergency', true, ask) }; }
         if (ownerWorks() && await samePassword(given, await ownerHash)) { byAddress.clear(key); return { token: start(null, BY_OWNER, false, ask) }; }
       } else {
         const u = byEmail(email);
         if (await samePassword(given, u?.hash ?? '')) { byAddress.clear(key); return enter(u!, BY_PASSWORD, ask); }
       }
-      failed(ask, BY_PASSWORD);
+      failed(ask, BY_PASSWORD, true);
       throw new UserError(tx('That password is not right.'), 403);
     },
     code(b: Record<string, unknown>, ask: Ask): { token: string } {

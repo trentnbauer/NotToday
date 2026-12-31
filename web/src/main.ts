@@ -4,16 +4,17 @@ import { openEntry } from './address.ts';
 import { attacksPage } from './attacks.ts';
 import { ownPage, settingsPage, showKey, themePicker } from './settings.ts';
 import { signIn } from './signin.ts';
-import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, keepFocus, live, load, MIN, noEngines, num, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
+import { trafficPage } from './traffic.ts';
+import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, keepFocus, live, load, MIN, noEngines, num, KINDS, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
 
 /** The safety stop: a list that grew too fast waits here until someone looks at it. */
 const waiting = () => [st.blockingOff && h('div', { class: 'card notice' }, h('strong', {}, tl('Blocking is switched off by BLOCKING_DISABLE in .env. Every server is in test mode.'))), ...st.servers.filter((s) => s.held).map((s) => h('div', { class: 'card notice', role: 'status' },
-  h('div', {}, h('strong', {}, tl('{n} new entries for {server} are waiting', { n: num(s.held), server: s.name })), h('p', { class: 'muted small' }, tl('Its list grew to more than three times its last size, so NotTonight stopped to ask. Removals still go through.'))),
+  h('div', {}, h('strong', {}, tl('{n} new entries for {server} are waiting', { n: num(s.held), server: s.name })), h('p', { class: 'muted small' }, tl('Its list grew very fast, or would block a large part of the internet, so NotTonight stopped to ask. Removals still go through.'))),
   button(tl('Accept them'), () => act('/api/servers/accept', { id: s.id }, tl('Accepted. {server} gets them on its next check.', { server: s.name })), '', `accept${s.id}`)))];
 
 /** Everything that needs attention now. */
 const notices = (): Kid[] => [...waiting(), ...st.alerts.filter((a) => !a.key.startsWith('engine:')).map((a) => h('div', { class: `card notice${a.key === 'attack' ? ' bad' : ''}`, role: 'status' }, h('div', {}, h('strong', {}, tlog(a.text)), h('p', { class: 'muted small' }, a.key === 'attack' ? tl('A normal hour has about {n}. They are being blocked as usual.', { n: num(Math.round(st.pace.normal)) }) : tl('For {time}', { time: span(st.now - a.since) }))))), ...st.engines.filter((e) => e.error).map((e) => h('div', { class: 'card notice' }, h('div', {}, h('strong', {}, tl('{engine} isn’t answering', { engine: e.name })), h('p', { class: 'muted small' }, tlog(e.error)))))];
-const serverStrip = (): Kid => !!st.servers.length && h('div', { class: 'card strip' }, st.servers.map((s) => h('div', {}, s.name, h('div', { class: 'small' }, status(s), !silent(s) && h('span', { class: 'muted' }, ', ', s.mode === 'live' ? tl('{n} stopped today', { n: num(s.stopped) }) : tl('{n} would be stopped today', { n: num(s.stopped) }))))));
+const serverStrip = (): Kid => !!st.servers.length && h('div', { class: 'card strip' }, st.servers.map((s) => h('div', {}, s.name, h('div', { class: 'small' }, status(s), !silent(s) && s.counts && h('span', { class: 'muted' }, ', ', s.mode === 'live' ? tl('{n} stopped today', { n: num(s.stopped) }) : tl('{n} would be stopped today', { n: num(s.stopped) }))))));
 
 function lifted(values: string[], none: string): void {
   if (!values.length) return toast(none);
@@ -56,9 +57,9 @@ function blocked(): Kid[] {
     h('div', { class: 'bar' }, search, pick, button(tl('Block an address'), () => blockDialog())), list];
 }
 
-function blockDialog(address?: string): void {
+function blockDialog(address = '', time = '24'): void {
   const target = h('input', { required: true, autofocus: true, autocomplete: 'off', placeholder: '203.0.113.7', value: address }), why = h('input', { maxlength: 200, autocomplete: 'off' });
-  const hours = select({}, [['4', tl('4 hours')], ['24', tl('1 day')], ['168', tl('7 days')], ['720', tl('30 days')], ['8760', tl('1 year')]], '24');
+  const hours = select({}, [['4', tl('4 hours')], ['24', tl('1 day')], ['168', tl('7 days')], ['720', tl('30 days')], ['8760', tl('1 year')]], time);
   dialog(tl('Block an address'), [field(tl('Address or network'), target), field(tl('For how long'), hours), field(tl('Reason (optional)'), why)], {
     text: tl('Block'), cls: 'primary', ok: async () => {
       const { value } = await change<{ value: string }>('/api/block', { target: target.value, hours: Number(hours.value), reason: why.value });
@@ -137,22 +138,24 @@ function drawLines(): void {
   }));
 }
 
+/** The lines each blocker needs besides NotTonight's own two. */
+const EXTRA: Record<string, string> = { cloudflare: '\nCLOUDFLARE_API_TOKEN=\nCLOUDFLARE_ACCOUNT_ID=\nCLOUDFLARE_DOMAINS=', proxmox: '\nPROXMOX_URL=\nPROXMOX_TOKEN_ID=\nPROXMOX_TOKEN_SECRET=\nPROXMOX_FINGERPRINT=' };
 function serversPage(): Kid[] {
   const add = () => {
-    const n = h('input', { required: true, maxlength: 60, autofocus: true, autocomplete: 'off' });
-    dialog(tl('Add a server'), [h('p', { class: 'muted' }, tl('It starts in test mode with nothing shared to it, so it blocks nobody yet.')), field(tl('Name'), n)], {
+    const n = h('input', { required: true, maxlength: 60, autofocus: true, autocomplete: 'off' }), kind = select({}, Object.entries(KINDS).map(([k, t]): [string, string] => [k, t()]), 'linux');
+    dialog(tl('Add a server'), [h('p', { class: 'muted' }, tl('It starts in test mode with nothing shared to it, so it blocks nobody yet.')), field(tl('Name'), n), field(tl('What does the blocking'), kind)], {
       text: tl('Add'), cls: 'primary', ok: async () => {
-        const { key } = await change<{ key: string }>('/api/servers/add', { name: n.value });
-        showKey(tl('Connect {server}', { server: n.value.trim() }), tl('Put these lines in the .env file next to the blocker’s compose file on that server. The key is shown only once.'), `NOTTONIGHT_URL=${here()}\nNOTTONIGHT_KEY=${key}`);
+        const { key } = await change<{ key: string }>('/api/servers/add', { name: n.value, kind: kind.value });
+        showKey(tl('Connect {server}', { server: n.value.trim() }), kind.value === 'linux' ? tl('Put these lines in the .env file next to the blocker’s compose file on that server. The key is shown only once.') : tl('Put these lines in the .env file next to {file}, and fill in the empty ones. The Blocking page of the wiki shows where they come from. The key is shown only once.', { file: `compose.${kind.value}.yaml` }), `NOTTONIGHT_URL=${here()}\nNOTTONIGHT_KEY=${key}${EXTRA[kind.value] ?? ''}`);
       },
     });
   };
-  const live2 = (s: Server) => dialog(tl('Start blocking on {server}?', { server: s.name }), [h('p', {}, tl('From its next check, everyone on its list ({n}) is dropped by its firewall. Make sure your own public address is on the never-block list.', { n: num(s.size) }))], { text: tl('Start blocking'), cls: 'primary', ok: () => change('/api/servers/mode', { id: s.id, live: true }) });
+  const live2 = (s: Server) => dialog(tl('Start blocking on {server}?', { server: s.name }), [h('p', {}, tl('From its next check, everyone on its list ({n}) is blocked there. Make sure your own public address is on the never-block list.', { n: num(s.size) }))], { text: tl('Start blocking'), cls: 'primary', ok: () => change('/api/servers/mode', { id: s.id, live: true }) });
   const remove = (s: Server) => dialog(tl('Remove {server}?', { server: s.name }), [h('p', {}, tl('Its key stops working and its blocker lifts every block. This can’t be undone, but you can add the server again with a new key.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/servers/remove', { id: s.id }) });
   return [head(tl('Servers'), tl('What finds attackers, and what blocks them'), button(tl('Add a server'), add, 'primary')), live(() => [...waiting(),
     h('h2', {}, tl('Blocking')), table([tl('Server'), tl('Status'), tl('On its list'), tl('Most it can take'), ''], st.servers.map((s) => {
       const max = h('input', { class: 'max', type: 'number', min: 0, max: 100000, value: s.max, 'data-k': `max${s.id}`, 'aria-label': tl('Most entries {server} can take', { server: s.name }), onchange: () => act('/api/servers/max', { id: s.id, max: Number(max.value) }, tl('Saved')) });
-      return h('tr', {}, h('td', {}, s.name), h('td', {}, status(s)), h('td', { 'data-l': tl('On its list') }, num(s.size), !!s.over && h('div', { class: 'bad small' }, tl('{n} didn’t fit', { n: num(s.over) }))), h('td', { 'data-l': tl('Most it can take') }, max),
+      return h('tr', {}, h('td', {}, s.name, s.kind !== 'linux' && h('div', { class: 'muted small' }, s.kind === 'cloudflare' ? 'Cloudflare' : 'Proxmox VE')), h('td', {}, status(s), !!s.problem && !silent(s) && h('div', { class: 'small' }, tlog(s.problem))), h('td', { 'data-l': tl('On its list') }, num(s.size), !!s.over && h('div', { class: 'bad small' }, tl('{n} didn’t fit', { n: num(s.over) }))), h('td', { 'data-l': tl('Most it can take') }, max),
         h('td', { class: 'act' }, h('div', {}, s.mode === 'live' ? button(tl('Back to test mode'), () => act('/api/servers/mode', { id: s.id, live: false }), 'sm', `m${s.id}`) : button(tl('Start blocking'), () => live2(s), 'sm', `m${s.id}`), button(tl('Remove'), () => remove(s), 'sm', `r${s.id}`))));
     }), tl('No servers yet. Add the first one to start in test mode.')),
     h('h2', {}, tl('Engines')), table([tl('Engine'), tl('Status'), tl('Latest ban'), tl('Bans')], st.engines.map((e) => {
@@ -186,7 +189,7 @@ const engineLists = (): Kid[] => [h('h2', {}, tl('Allowlists on your engines')),
 // ---- Frame ----
 
 const PAGES: Record<string, { name: () => string; page: () => Kid[] }> = {
-  overview: { name: () => tl('Overview'), page: () => overviewPage(notices, serverStrip, entry) }, blocked: { name: () => tl('Blocked'), page: blocked }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock) }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage }, history: { name: () => tl('History'), page: historyPage }, sharing: { name: () => tl('Sharing'), page: sharing },
+  overview: { name: () => tl('Overview'), page: () => overviewPage(notices, serverStrip, entry) }, blocked: { name: () => tl('Blocked'), page: blocked }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock) }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage }, history: { name: () => tl('History'), page: historyPage }, traffic: { name: () => tl('Traffic'), page: () => trafficPage(blockDialog) }, sharing: { name: () => tl('Sharing'), page: sharing },
   servers: { name: () => tl('Servers'), page: serversPage }, never: { name: () => tl('Never block'), page: never }, settings: { name: () => tl('Settings'), page: settingsPage },
 };
 let signedIn = false, shown = ''; // the page and tab on the screen
