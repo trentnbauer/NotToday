@@ -8,7 +8,7 @@ import { transaction } from './db.ts';
 export type Event = { key: bigint; at: number; ip: string; port: number; visit: number; username: string; password: string; command: string; detail: string };
 
 /** Text as an attacker sent it, cut short, with characters that could hide or reorder what is shown made visible. */
-const clean = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, 500).replace(/[\0-\x08\x0b-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '\ufffd') : '');
+const clean = (v: unknown): string => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, 500).replace(/[\0-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '\ufffd') : '');
 
 /** One log line as an event, or null when it says nothing about a visitor. */
 export function parseLine(line: string, now = Date.now()): Event | null {

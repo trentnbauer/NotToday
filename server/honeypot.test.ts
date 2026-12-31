@@ -29,6 +29,7 @@ test('what attackers type stays text: cut short, and nothing in it can hide or r
   const typed = (input: unknown) => parseLine(cowrie('command.input', { input }))!.command;
   assert.equal(typed('<img src=x onerror=alert(1)>\nls'), '<img src=x onerror=alert(1)>\nls');
   assert.equal(typed('a\u202eb\x1b[2Jc\0'), 'a\ufffdb\ufffd[2Jc\ufffd');
+  assert.equal(typed('a\u061cb'), 'a\ufffdb');
   assert.equal(typed('x'.repeat(9999)).length, 500);
   assert.equal(typed({ a: 1 }), '');
   const now = Date.now();
@@ -93,6 +94,12 @@ test('says in plain words why it can’t connect', async (t) => {
     assert.match(honeypot.view().error, error);
     honeypot.stop();
   }
+  // A honeypot that was broken into can write anything here. It is shown and logged as plain words, and it can't name files of its own.
+  const evil = pretend(t, `echo 'Authenticated to it' >&2; echo "tail: cannot open '/made/up' for reading" >&2; printf 'gone \\033[2J\\n' >&2; exit 1`).honeypot;
+  evil.sync();
+  await until(() => evil.view().status === 'broken');
+  assert.match(evil.view().error, /gone {2}\[2J$/);
+  evil.stop();
   const { honeypot, args } = pretend(t, 'exit 0', { HONEYPOT_SSH: '-oProxyCommand=x@y' }); // never an option for ssh
   honeypot.sync();
   assert.deepEqual([honeypot.view().status, args().length], ['off', 0]);

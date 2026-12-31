@@ -8,7 +8,7 @@ import { problems } from './alerts.ts';
 import { acceptLangs, createHandler } from './app.ts';
 import { BY_HAND } from './bans.ts';
 import { openDb } from './db.ts';
-import { enginesFromEnv, goDuration, poll } from './engines.ts';
+import { capped, enginesFromEnv, goDuration, poll, readMetrics } from './engines.ts';
 import { reason } from './reasons.ts';
 import { openSettings, openVault } from './settings.ts';
 
@@ -180,6 +180,23 @@ test('an engine that stops answering keeps its last known bans', async (t) => {
   const s = await read();
   assert.equal(s.bans.length, 1);
   assert.match(s.engines[0].error, /500/);
+});
+
+test('an engine that was broken into can’t break NotTonight', async (t) => {
+  const a = await pretend(t);
+  a.ban('203.0.113.7');
+  Object.assign(a.alerts[0], { source: { cn: '__proto__' }, scenario: 'x'.repeat(5000), events_count: 'many' });
+  const { read } = await app(t, [a]), [b] = (await read()).bans;
+  assert.deepEqual([b.value, b.country, b.attempts, b.scenarios[0].length, b.reasons[0].length], ['203.0.113.7', '', 0, 200, 200]);
+  await assert.rejects(capped(new Response('x'.repeat(11)), 10).text(), /too much data/);
+  assert.equal(await capped(new Response('x'.repeat(10)), 10).text(), 'x'.repeat(10));
+  // Its metrics address can't send NotTonight on to somewhere else.
+  let visits = 0;
+  const other = createServer((_, res) => { visits++; res.end('cs_filesource_hits_total 5\n'); }), there = await listen(other), send = createServer((_, res) => { res.writeHead(302, { location: there }).end(); });
+  t.after(() => { other.close(); send.close(); });
+  const e = { ...enginesFromEnv({ CONFIG_INSTANCES_0_LAPI_URL: a.url })[0], metrics: await listen(send) };
+  await readMetrics(e);
+  assert.deepEqual([visits, e.reading], [0, undefined]);
 });
 
 test('blocking by hand refuses mistakes, your own address included', async (t) => {

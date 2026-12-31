@@ -50,12 +50,19 @@ export function goDuration(s: string): number {
 type Decision = { id: number; origin: string; type: string; value: string; duration: string; simulated?: boolean };
 export type Alert = { id?: number; created_at: string; start_at?: string; stop_at?: string; message?: string; scenario?: string; events_count?: number; source?: { cn?: string; value?: string; ip?: string; as_name?: string }; decisions?: Decision[] | null; events?: { timestamp?: string; meta?: { key: string; value: string }[] | null }[] | null };
 
+/** The most one answer may hold. An engine sits next to a honeypot, so it can be broken into: it mustn't be able to fill the memory. */
+const MOST = 100_000_000;
+export function capped(r: Response, most = MOST): Response {
+  let size = 0;
+  return new Response(r.body?.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform(part, out) { if ((size += part.length) > most) throw new Error(tx('The engine sent too much data.')); out.enqueue(part); } })), r);
+}
+
 async function call(e: Engine, method: string, path: string, body?: unknown, wait = 8000): Promise<Response> {
-  return fetch(new URL(path, e.url), {
+  return capped(await fetch(new URL(path, e.url), {
     method, redirect: 'error', signal: AbortSignal.timeout(wait),
     headers: { 'user-agent': `nottonight/${process.env.APP_VERSION || 'dev'}`, 'content-type': 'application/json', ...(e.token ? { authorization: `Bearer ${e.token}` } : {}) }, // CrowdSec refuses a login without a versioned User-Agent
     ...(body ? { body: JSON.stringify(body) } : {}),
-  });
+  }));
 }
 
 /** A call with this engine's login, signing in first when needed. */
@@ -99,9 +106,9 @@ async function read(db: DatabaseSync, e: Engine): Promise<void> {
       if (!net || d.type !== 'ban' || d.simulated || left <= 0 || d.origin === 'CAPI' || d.origin.startsWith('lists') || tooBroad(net) || isPrivate(net)) continue;
       const value = formatNet(net);
       if (since <= (unblocks.get(value) ?? -Infinity) + 1000) { lifted.push(d.id); continue; } // CrowdSec's times are whole seconds
-      const b = bans.get(value), attempts = a.events_count ?? 0;
+      const b = bans.get(value), attempts = Number(a.events_count) || 0;
       if (b) { b.until = Math.max(b.until, now + left); b.attempts += attempts; if (since > b.since) b.since = since; continue; }
-      bans.set(value, { source: e.id, value, until: Math.round(now + left), since, reason: reason(a, d.origin), scenario: String(a.scenario ?? ''), attempts, country: String(a.source?.cn ?? '') });
+      bans.set(value, { source: e.id, value, until: Math.round(now + left), since, reason: reason(a, d.origin), scenario: String(a.scenario ?? '').slice(0, 200), attempts, country: /^[A-Z]{2}$/.exec(String(a.source?.cn))?.[0] ?? '' });
     }
   }
   transaction(db, () => {
@@ -127,7 +134,7 @@ export async function readMetrics(e: Engine, now = Date.now()): Promise<void> {
   try {
     const u = new URL(e.metrics);
     if (u.pathname === '/') u.pathname = '/metrics';
-    const r = await fetch(u, { signal: AbortSignal.timeout(8000) });
+    const r = capped(await fetch(u, { redirect: 'error', signal: AbortSignal.timeout(8000) }));
     if (!r.ok) return;
     let lines = 0;
     for (const m of (await r.text()).matchAll(/^cs_\w+_hits_total(?:\{[^}]*\})? ([\d.e+]+)$/gm)) if (/^cs_\w*source_hits_total/.test(m[0])) lines += Number(m[1]);
