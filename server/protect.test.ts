@@ -82,6 +82,13 @@ test('too many requests are refused, and a flood is reported once', async (t) =>
   for (let i = 0; i < 5; i++) assert.equal((await visit(HOME, '/api/signin')).status, 200);
 });
 
+test('one home’s IPv6 addresses share one limit', async (t) => {
+  const { visit } = await app(t, { RATE_LIMIT: '3' }), got = [];
+  for (let i = 1; i <= 5; i++) got.push((await visit(`2001:db8:1:2::${i}`, '/api/signin')).status);
+  assert.deepEqual(got, [200, 200, 200, 429, 429]);
+  assert.equal((await visit('2001:db8:1:3::1', '/api/signin')).status, 200);
+});
+
 test('an engine whose login is made later is used once it is there', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'nt-')), file = join(dir, 'machine'), pw = 'm'.repeat(20);
   let given = '';

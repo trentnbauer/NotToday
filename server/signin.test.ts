@@ -220,6 +220,8 @@ test('Turnstile: asks Cloudflare, never locks anyone out by itself', async (t) =
 test('the ways back in: AUTH_DISABLE and the emergency code', async (t) => {
   const open = await app(t, { AUTH_DISABLE: 'true', APP_PASSWORD: '' });
   assert.equal(ok(await open.browser()('/api/state')).account.open, true);
+  assert.equal((await open.browser()('/api/env/allow', { on: true })).status, 403); // whoever drops by doesn't get the secrets
+  assert.equal((await open.browser()('/api/env/file', {})).status, 403);
   const lines: string[] = [], was = console.log;
   console.log = (x: string) => { lines.push(x); };
   let a;
@@ -228,6 +230,18 @@ test('the ways back in: AUTH_DISABLE and the emergency code', async (t) => {
   ok(await b('/api/login', { password: code }));
   ok(await b('/api/people/add', { email: 'ann@example.com' }));
   assert.equal((await a.browser()('/api/login', { password: code })).status, 403);
+});
+
+test('a new APP_PASSWORD signs out whoever used the old one, and nobody else', async (t) => {
+  const { db, vault, settings, person } = await app(t);
+  await person('ann@example.com');
+  const left = () => (db.prepare('SELECT user FROM sessions ORDER BY user').all() as { user: number }[]).map((x) => x.user);
+  const restart = (password: string) => createHandler({ db, engines: [], settings: openSettings(db, { ...settings.env, APP_PASSWORD: password }, vault) });
+  assert.deepEqual(left(), [0, 1]);
+  restart(OWNER);
+  assert.deepEqual(left(), [0, 1]);
+  restart('n'.repeat(12));
+  assert.deepEqual(left(), [1]);
 });
 
 test('settings: the environment wins, secrets are never shown, wrong values are refused', async (t) => {
