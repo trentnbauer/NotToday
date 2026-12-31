@@ -13,9 +13,9 @@ import { openSettings, openVault } from './settings.ts';
 
 const OWNER = 'o'.repeat(12), BAD = '203.0.113.66', GOOD = '203.0.113.77', HOME = '192.168.1.5';
 
-async function app(t: TestContext, more: Record<string, string> = {}) {
+async function app(t: TestContext, more: Record<string, string> = {}, doFetch?: typeof fetch) {
   const dir = mkdtempSync(join(tmpdir(), 'nt-')), env = { APP_PASSWORD: OWNER, TRUST_PROXY: 'true', PROTECTION: 'crowdsec', PROTECTION_DIR: dir, ...more };
-  const db = openDb(':memory:'), settings = openSettings(db, env, openVault(db, 'k'.repeat(32))), s = createServer(createHandler({ db, engines: [], settings, started: 0 }));
+  const db = openDb(':memory:'), settings = openSettings(db, env, openVault(db, 'k'.repeat(32))), s = createServer(createHandler({ db, engines: [], settings, doFetch, started: 0 }));
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
   t.after(() => { s.close(); rmSync(dir, { recursive: true }); });
   const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
@@ -45,6 +45,37 @@ test('a banned address is kept out, unless it is signed in, at home or never blo
   assert.equal((await visit(BAD, '/api/v1/bans')).status, 401); // other servers come with their own key
   assert.equal((await visit(BAD, '/', undefined, cookie)).status, 200);
   for (const a of [GOOD, HOME]) assert.equal((await visit(a)).status, 200);
+});
+
+test('someone who is banned can show they are a person, for that address and until a newer ban', async (t) => {
+  let answer: () => Promise<Response> = async () => Response.json({ success: true });
+  const keys = { TURNSTILE_SITE_KEY: 'site', TURNSTILE_SECRET_KEY: 's'.repeat(20) }, on = { ...keys, PROTECT_CHALLENGE: 'true' }, ask = (() => answer()) as typeof fetch;
+  const { visit, ban, db } = await app(t, on, ask);
+  const person = async (from = BAD) => { const r = await visit(from, '/api/person', { turnstile: 'x' }); return { status: r.status, cookie: r.headers.getSetCookie()[0]?.split(';')[0] ?? '' }; };
+  ban(BAD); ban(GOOD);
+  assert.equal((await visit(BAD)).status, 200); // the page that holds the check
+  assert.deepEqual(await (await visit(BAD, '/api/signin')).json(), { person: 'site' });
+  for (const path of ['/api/login', '/api/state', '/auth/start']) assert.equal((await visit(BAD, path, path === '/api/login' ? { password: OWNER } : undefined)).status, 401, path);
+  answer = async () => Response.json({ success: false }); assert.deepEqual(await person(), { status: 403, cookie: '' });
+  answer = async () => { throw new Error('down'); }; assert.deepEqual(await person(), { status: 503, cookie: '' }); // no answer is not a yes
+  answer = async () => Response.json({ success: true });
+  const { status, cookie } = await person();
+  assert.equal(status, 200);
+  assert.ok('providers' in await (await visit(BAD, '/api/signin', undefined, cookie)).json());
+  assert.equal((await visit(BAD, '/api/state', undefined, cookie)).status, 401); // still has to sign in
+  assert.equal((await visit(BAD, '/api/login', { password: OWNER }, cookie)).status, 200);
+  assert.ok('person' in await (await visit(GOOD, '/api/signin', undefined, cookie)).json()); // not for another address
+  const [at, mark] = cookie.split('=')[1].split('.');
+  assert.ok('person' in await (await visit(BAD, '/api/signin', undefined, `nt_person=${Number(at) + 1}.${mark}`)).json());
+  db.prepare('UPDATE bans SET since = ? WHERE value = ?').run(Date.now() + 1, BAD);
+  await new Promise((r) => setTimeout(r, 2100));
+  assert.ok('person' in await (await visit(BAD, '/api/signin', undefined, cookie)).json());
+  // Without a working check, or without asking for it, a ban is a ban.
+  for (const env of [keys, { PROTECT_CHALLENGE: 'true' }, { ...on, TURNSTILE_DISABLE: 'true' }]) {
+    const plain = await app(t, env, ask); plain.ban(BAD);
+    for (const path of ['/', '/api/signin']) assert.equal((await plain.visit(BAD, path)).status, 403);
+    assert.equal((await plain.visit(BAD, '/api/person', { turnstile: 'x' })).status, 403);
+  }
 });
 
 test('PROTECTION_DISABLE is the way back in', async (t) => {

@@ -47,6 +47,7 @@ export const SETTINGS: Setting[] = [
   s('honeypot', 'HONEYPOT_LOGS', tx('Folder of its logs, on the honeypot'), 'text', { def: '/var/lib/docker/volumes/honeypot_logs/_data', ok: /^\/[\w./-]+$/ }),
   s('protect', 'RATE_LIMIT', tx('Requests one address may make in a minute (0: no limit)'), 'number', { def: '300', min: 0, max: 100_000 }),
   s('protect', 'PROTECT_ALL', tx('Also keep everyone out that NotTonight blocks elsewhere'), 'switch', { def: 'false' }),
+  s('protect', 'PROTECT_CHALLENGE', tx('Let someone who is kept out show they are a person instead'), 'switch', { def: 'false' }),
   s('traffic', 'TRAFFIC_DOMAINS', tx('Domains to count, with commas between them'), 'list', { ok: HOST }),
   s('turnstile', 'TURNSTILE_SITE_KEY', tx('Site key')),
   s('turnstile', 'TURNSTILE_SECRET_KEY', tx('Secret key'), 'secret'),

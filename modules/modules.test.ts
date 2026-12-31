@@ -20,6 +20,14 @@ test('a list is only taken when it can be trusted', () => {
   for (const [mode, text] of [[null, ''], ['on', ''], ['live', '<html>'], ['live', '192.168.1.1'], ['live', '0.0.0.0/0'], ['live', '203.0.0.0/7']] as const) assert.equal(readList(mode, text), null, text);
 });
 
+test('a check for a person is only asked for when NotTonight says so', async () => {
+  let action: string | null = null;
+  const got: unknown[] = [], blocker: Blocker = { sync: async (...x) => { got.push(x[2]); return { applied: 0 }; }, lift: async () => {} };
+  const r = createRunner(blocker, { url: 'http://nt', key: 'k', say: () => {}, doFetch: (async () => new Response('', { headers: { 'x-mode': 'live', ...(action ? { 'x-action': action } : {}) } })) as typeof fetch });
+  for (action of [null, 'challenge', 'other']) await r.tick();
+  assert.deepEqual(got, [false, true, false]);
+});
+
 test('keeps the last list for 4 hours, lifts it when removed, and reports problems and counts once', async () => {
   let now = 1e12, answer = () => new Response('203.0.113.7\n', { headers: { 'x-mode': 'live' } }), fail = '', heard = true;
   const calls: string[] = [], sent: Row[] = [], said: string[] = [];
@@ -101,6 +109,10 @@ test('Cloudflare: one list and one rule per domain, off in test mode, and nobody
   assert.equal(cf.items.length, 5);
   now += 31_000; await b.sync(five.slice(1), true);
   assert.deepEqual(cf.items.map((x) => x.ip), five.slice(1));
+  await b.sync(five.slice(1), true, true);
+  assert.deepEqual(ours(), Array(2).fill([['managed_challenge', '(ip.src in $nottonight)', true]]));
+  await b.sync(five.slice(1), true);
+  assert.deepEqual(ours(), Array(2).fill([['block', '(ip.src in $nottonight)', true]]));
   await b.lift(false);
   assert.deepEqual([ours(), cf.sets.z1.rules.length, cf.lists.length], [[[], []], 1, 1]);
   await b.lift(true);
@@ -126,6 +138,9 @@ test('Cloudflare: counts visits from addresses that were on the list already', a
   assert.equal((await b.sync(['198.51.100.0/24'], true)).stopped, 0);
   now += 10 * 60_000; assert.equal((await b.sync(['198.51.100.0/24'], true)).stopped, 0); // nothing was on it before
   now += 10 * 60_000; assert.equal((await b.sync(['198.51.100.0/24', '203.0.113.1'], true)).stopped, 7);
+  const visit = (action: string, count: number) => ({ count, dimensions: { clientIP: '203.0.113.1', securityAction: action } });
+  cf.visits = [visit('managedChallenge', 5), visit('managed_challenge', 2), visit('managedChallengeNonInteractiveSolved', 40), visit('managedChallengeBypassed', 80), visit('block', 1)];
+  now += 10 * 60_000; assert.equal((await b.sync(['203.0.113.1'], true, true)).stopped, 8); // who passed the check wasn't stopped
   cf.noAnalytics = true; now += 10 * 60_000;
   assert.equal((await b.sync(['198.51.100.0/24'], true)).stopped, undefined);
 });

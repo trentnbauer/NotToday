@@ -37,6 +37,16 @@ Someone who is banned sees one line of text and no sign-in page.
 
 *Also keep everyone out that NotTonight blocks elsewhere* does the same for addresses that your other engines banned. Be careful with it: if you set off your own honeypot, you can't sign in from there until the ban ends.
 
+## A check instead of a ban
+
+*Let someone who is kept out show they are a person instead*, under *Settings → Protection*, puts Cloudflare Turnstile in front of the sign-in page for a banned address. It is off unless you switch it on, and needs [the two Turnstile keys](Sign-in#cloudflare-turnstile).
+
+- Whoever passes gets to the sign-in page and still has to sign in. It lasts 12 hours, for that address and browser, or until the address is banned again. A restart of NotTonight asks again.
+- If the check can't be done, because Cloudflare can't be reached, a key is missing, or in the first five minutes after a start, the ban stays as it is.
+- It counts for every ban that keeps people out of NotTonight, also the ones you made by hand.
+
+This is only about NotTonight's own pages. For your websites, see [Check for a person instead of blocking](Blocking#check-for-a-person-instead-of-blocking).
+
 ## Who is never kept out
 
 - Home and private addresses.
@@ -54,4 +64,4 @@ Set `PROTECTION_DISABLE=true` in `.env` and run `docker compose up -d`. That swi
 
 *Settings → Protection* shows the last bad visit, how many addresses are kept out now, and what is wrong if something is. If the engine stops, there is a warning on the Blocked page and by [email](Email). NotTonight itself keeps working.
 
-It is tested on every change with the real CrowdSec.
+It is tested on every change with the real CrowdSec, and the check with Cloudflare's own test keys.

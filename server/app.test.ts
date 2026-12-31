@@ -166,6 +166,18 @@ test('visitors are only counted for a server that was asked to', async (t) => {
   assert.equal((await ui('/api/servers/traffic', { id: (await read()).servers[0].id, on: true })).status, 400);
 });
 
+test('only a blocker that can show a page may check for a person instead of blocking', async (t) => {
+  const { server, ui, call } = await app(t), linux = await server('Latte');
+  assert.equal((await ui('/api/servers/challenge', { id: linux.id, on: true })).status, 400);
+  const { key } = (await ui('/api/servers/add', { name: 'Edge', kind: 'cloudflare' })).json, id = linux.id + 1;
+  const action = async () => (await call('/api/v1/blocklist', undefined, { authorization: `Bearer ${key}` })).headers.get('x-action');
+  assert.equal(await action(), null);
+  await ui('/api/servers/challenge', { id, on: true });
+  assert.equal(await action(), 'challenge');
+  await ui('/api/servers/challenge', { id, on: false });
+  assert.equal(await action(), null);
+});
+
 test('BLOCKING_DISABLE puts every server in test mode', async (t) => {
   const { server, ui, db } = await app(t, [], false, true);
   const s = await server('Latte');

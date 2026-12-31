@@ -37,8 +37,8 @@ export function openDb(path: string): DatabaseSync {
   `);
   // Columns that came later.
   for (const [t, c] of [['history', 'who'], ['users', 'lang'], ['users', 'locale'], ['attacks', 'cve']]) if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(t, c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT DEFAULT ''`);
-  // What a blocker is, whether it can count, what is wrong with it, and whether it counts visitors.
-  for (const [name, type] of [['kind', "TEXT DEFAULT 'linux'"], ['counts', 'INTEGER DEFAULT 1'], ['problem', "TEXT DEFAULT ''"], ['trouble', 'INTEGER'], ['traffic', 'INTEGER DEFAULT 0']]) if (!db.prepare("SELECT 1 FROM pragma_table_info('servers') WHERE name = ?").get(name)) db.exec(`ALTER TABLE servers ADD COLUMN ${name} ${type}`);
+  // What a blocker is, whether it can count, what is wrong with it, and whether it counts visitors, and whether it checks for a person instead of blocking.
+  for (const [name, type] of [['kind', "TEXT DEFAULT 'linux'"], ['counts', 'INTEGER DEFAULT 1'], ['problem', "TEXT DEFAULT ''"], ['trouble', 'INTEGER'], ['traffic', 'INTEGER DEFAULT 0'], ['challenge', 'INTEGER DEFAULT 0']]) if (!db.prepare("SELECT 1 FROM pragma_table_info('servers') WHERE name = ?").get(name)) db.exec(`ALTER TABLE servers ADD COLUMN ${name} ${type}`);
   // Where addresses are, from the bans read before this table existed.
   db.exec("INSERT OR IGNORE INTO places SELECT value, max(country) FROM catches WHERE country <> '' GROUP BY value");
   return db;
