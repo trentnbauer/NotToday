@@ -21,6 +21,7 @@ export function shift<T>(data: T, by: number): T {
 /** What the engine's log lines say about one alert. */
 const LINES: Record<string, [string, string][]> = {
   'Tried SSH logins': [['service', 'ssh'], ['target_user', 'root'], ['command', 'uname -a; cat /proc/cpuinfo']], 'Tried Telnet logins': [['service', 'telnet'], ['target_user', 'admin']], 'Asked for /.env': [['service', 'http'], ['http_path', '/.env'], ['http_status', '404']],
+  'Tried a known security hole (NemesIIS, CVE-2026-142748)': [['service', 'appsec'], ['rule_name', 'crowdsecurity/vpatch-CVE-2026-142748']],
   'Looked for weak spots on a website': [['service', 'http'], ['http_path', '/wp-login.php'], ['http_status', '404']], 'Tried Remote Desktop': [['service', 'rdp'], ['target_user', 'Administrator']], 'Failed Plex logins': [['service', 'plex']], 'Opened Redis': [['service', 'redis'], ['command', 'INFO']],
 };
 

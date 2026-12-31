@@ -5,6 +5,7 @@
 - [Blocking](Blocking)
 - [Traffic](Traffic)
 - [Alerts](Alerts)
+- [Security holes](Security-holes)
 - [Honeypot](Honeypot)
 - [Signing in](Sign-in)
 - [Cloudflare tunnel](Cloudflare-tunnel)

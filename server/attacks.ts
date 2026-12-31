@@ -4,6 +4,7 @@ import { formatNet, parseNet } from '../lib/net.ts';
 import { UserError } from './bans.ts';
 import { transaction } from './db.ts';
 import { type Alert, authed, clockOff, type Engine, explain, fromList } from './engines.ts';
+import { holeOf } from './cves.ts';
 import { reason } from './reasons.ts';
 
 // CrowdSec's alerts, one per time an engine caught someone, whether or not it led to a ban. NotTonight keeps them longer than an engine
@@ -23,8 +24,8 @@ export async function readAttacks(db: DatabaseSync, e: Engine, now = Date.now())
   if (!Array.isArray(alerts)) throw new Error(tx('The engine sent something that is not a list of alerts.'));
   const skew = clockOff(r, now);
   transaction(db, () => {
-    const add = db.prepare(`INSERT INTO attacks (source, alert, at, value, country, network, reason, scenario, attempts, banned, raised) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (source, alert, raised) DO UPDATE SET attempts = excluded.attempts, banned = max(banned, excluded.banned)`);
+    const add = db.prepare(`INSERT INTO attacks (source, alert, at, value, country, network, reason, scenario, attempts, banned, raised, cve) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (source, alert, raised) DO UPDATE SET attempts = excluded.attempts, banned = max(banned, excluded.banned), cve = excluded.cve`);
     for (const a of alerts) {
       const raised = Date.parse(a?.created_at), at = raised - (Math.abs(skew) > 5000 ? skew : 0), decisions = a?.decisions ?? [];
       if (!Number.isSafeInteger(a?.id) || !Number.isFinite(at) || at < now - KEEP) continue;
@@ -32,7 +33,7 @@ export async function readAttacks(db: DatabaseSync, e: Engine, now = Date.now())
       const value = text(a.source?.value || a.source?.ip), net = parseNet(value);
       // The engine's own time is part of the key: numbers start again when it is installed again, and our corrected time differs a little on every read.
       add.run(e.id, a.id!, Math.round(at), net ? formatNet(net) : value, text(a.source?.cn, 2), text(a.source?.as_name), reason(a, decisions[0]?.origin ?? ''), text(a.scenario), Math.max(0, Math.trunc(Number(a.events_count)) || 0),
-        Number(decisions.some((d) => d.type === 'ban' && !d.simulated)), text(a.created_at));
+        Number(decisions.some((d) => d.type === 'ban' && !d.simulated)), text(a.created_at), holeOf(a));
     }
   });
   e.lastRead = now;
