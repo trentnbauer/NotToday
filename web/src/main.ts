@@ -146,7 +146,7 @@ function serversPage(): Kid[] {
     dialog(tl('Add a server'), [h('p', { class: 'muted' }, tl('It starts in test mode with nothing shared to it, so it blocks nobody yet.')), field(tl('Name'), n), field(tl('What does the blocking'), kind)], {
       text: tl('Add'), cls: 'primary', ok: async () => {
         const { key } = await change<{ key: string }>('/api/servers/add', { name: n.value, kind: kind.value });
-        showKey(tl('Connect {server}', { server: n.value.trim() }), kind.value === 'linux' ? tl('Put these lines in the .env file next to the blocker’s compose file on that server. The key is shown only once.') : tl('Put these lines in the .env file next to {file}, and fill in the empty ones. The Blocking page of the wiki shows where they come from. The key is shown only once.', { file: `compose.${kind.value}.yaml` }), `NOTTONIGHT_URL=${here()}\nNOTTONIGHT_KEY=${key}${EXTRA[kind.value] ?? ''}`);
+        showKey(tl('Connect {server}', { server: n.value.trim() }), [kind.value === 'linux' ? tl('Put these lines in the .env file next to the blocker’s compose file on that server. The key is shown only once.') : tl('Put these lines in the .env file next to {file}, and fill in the empty ones. The Blocking page of the wiki shows where they come from. The key is shown only once.', { file: `compose.${kind.value}.yaml` }), ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? tl('Replace {host} with the address of the machine NotTonight runs on, or that server can’t find it.', { host: location.hostname }) : ''].filter(Boolean).join(' '), `NOTTONIGHT_URL=${here()}\nNOTTONIGHT_KEY=${key}${EXTRA[kind.value] ?? ''}`);
       },
     });
   };

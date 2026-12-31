@@ -1,7 +1,7 @@
 // What keeps the settings and data safe: the env file, backups, email, and running under a path.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { type AddressInfo, createServer as tcp, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -12,6 +12,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { tx } from '../lib/i18n.ts';
 import { createHandler } from './app.ts';
 import { createBackups } from './backups.ts';
+import { createHoneypot } from './honeypot-live.ts';
 import { openDb } from './db.ts';
 import { envLine } from './envfile.ts';
 import { alertMail, createMail } from './mail.ts';
@@ -21,10 +22,10 @@ import { basePath, openSettings, openVault } from './settings.ts';
 const OWNER = 'o'.repeat(12), KEY = 'k'.repeat(32), HIDDEN = 's'.repeat(20);
 
 async function app(t: TestContext, env: Record<string, string> = {}, doFetch: typeof fetch = () => Promise.reject(new Error('no internet in tests'))) {
-  const dir = mkdtempSync(join(tmpdir(), 'nt-')), db = openDb(':memory:'), vault = openVault(db, KEY), settings = openSettings(db, { APP_PASSWORD: OWNER, ...env }, vault), backups = createBackups(db, settings, join(dir, 'backups'));
-  const s = createServer(createHandler({ db, engines: [], settings, doFetch, started: 0, backups }));
+  const dir = mkdtempSync(join(tmpdir(), 'nt-')), db = openDb(':memory:'), vault = openVault(db, KEY), settings = openSettings(db, { APP_PASSWORD: OWNER, DATA_DIR: dir, ...env }, vault), backups = createBackups(db, settings, join(dir, 'backups')), honeypot = createHoneypot(db, settings, { ssh: 'false' });
+  const s = createServer(createHandler({ db, engines: [], settings, doFetch, started: 0, backups, honeypot }));
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
-  t.after(() => { s.close(); rmSync(dir, { recursive: true }); });
+  t.after(() => { honeypot.stop(); s.close(); rmSync(dir, { recursive: true }); });
   const root = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
   let cookie = '';
   const call = async (path: string, body?: unknown) => {
@@ -123,6 +124,17 @@ test('restoring never brings back a way to sign in that was taken away since', a
   assert.deepEqual((db.prepare('SELECT id FROM passkeys ORDER BY id').all() as { id: string }[]).map((x) => x.id), ['eves', 'stolen']);
 });
 
+test('a restored honeypot is connected to at once', async (t) => {
+  const { call, db, settings, backups } = await app(t), status = async () => (await call('/api/state')).json.honeypot.status;
+  settings.save({ HONEYPOT_SSH: 'root@192.0.2.10' });
+  const name = await backups.make('manual');
+  db.exec("DELETE FROM settings WHERE name = 'HONEYPOT_SSH'"); // as on a new server
+  assert.equal(await status(), 'off');
+  assert.equal((await call('/api/backups/restore', { name })).status, 200);
+  await call('/api/login', { password: OWNER });
+  assert.notEqual(await status(), 'off');
+});
+
 test('a backup that is damaged or named oddly changes nothing', async (t) => {
   const { call, db, dir, backups } = await app(t);
   await backups.make('manual');
@@ -132,6 +144,9 @@ test('a backup that is damaged or named oddly changes nothing', async (t) => {
     writeFileSync(join(dir, name), data);
     assert.equal((await call('/api/backups/restore', { name })).status, 400, n);
   }
+  // One that this user may not read, such as a file that was copied in as root. A folder can't be read by anyone.
+  mkdirSync(join(dir, 'nottonight-2026-01-04T000000-manual.db.gz'));
+  assert.match((await call('/api/backups/restore', { name: 'nottonight-2026-01-04T000000-manual.db.gz' })).json.error, /can’t read/);
   for (const name of ['../../etc/passwd', '', null, 'nottonight-2026-01-09T000000-manual.db.gz']) assert.equal((await call('/api/backups/restore', { name })).status, 404);
   assert.equal((await call(`/api/backups/file?name=${encodeURIComponent('../secret.key')}`)).status, 404);
   assert.equal(db.prepare('SELECT * FROM never').all().length, 1);

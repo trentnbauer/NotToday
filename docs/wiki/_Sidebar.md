@@ -1,6 +1,7 @@
 **[Home](Home)**
 
 - [Installation](Installation)
+- [Trying it out](Trial)
 - [Blocking](Blocking)
 - [Traffic](Traffic)
 - [Alerts](Alerts)
