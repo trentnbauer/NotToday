@@ -49,13 +49,27 @@ export function live(draw: () => Kid[], props: Record<string, unknown> = {}): HT
   lives.push({ el, draw });
   return el;
 }
+/** Runs something that replaces parts of the page, and puts the keyboard back on the same button or link. False when that one is gone. */
+export function keepFocus(run: () => void): boolean {
+  const active = document.activeElement, key = keyOf(active);
+  run();
+  return active === document.activeElement || focusOn(key);
+}
+/** A button by its data-k, a link by where it goes and what it says. */
+const keyOf = (x: Element | null): string => (x instanceof HTMLElement && x.dataset.k) || (x instanceof HTMLAnchorElement ? `${x.getAttribute('href')} ${x.textContent}` : '');
+function focusOn(key: string): boolean {
+  const x = key ? [...document.querySelectorAll<HTMLElement>('[data-k], a[href]')].find((e) => keyOf(e) === key && e.offsetParent) : undefined;
+  x?.focus({ preventScroll: true });
+  return !!x;
+}
 export function redraw(force = false): void {
-  const active = document.activeElement as HTMLElement | null, key = active?.dataset.k;
-  for (const { el, draw } of lives) {
-    if (!force && active?.matches('input:not([type=checkbox])') && el.contains(active)) continue;
-    el.replaceChildren(...draw().filter((x): x is Node | string => x != null && x !== false));
-  }
-  if (key && document.activeElement !== active) [...document.querySelectorAll<HTMLElement>('[data-k]')].find((x) => x.dataset.k === key && x.offsetParent)?.focus();
+  const active = document.activeElement;
+  keepFocus(() => {
+    for (const { el, draw } of lives) {
+      if (!force && active?.matches('input:not([type=checkbox])') && el.contains(active)) continue;
+      el.replaceChildren(...draw().filter((x): x is Node | string => x != null && x !== false));
+    }
+  });
   after();
 }
 
@@ -98,10 +112,14 @@ export function toast(text: string): void {
 }
 
 /** The one dialog. `ok` runs on the main button: it closes the dialog, or shows the error in it. */
-export function dialog(title: string, body: Kid[], action?: { text: string; cls: string; ok: () => Promise<unknown> }): void {
-  const err = h('p', { class: 'err', role: 'alert' });
+export function dialog(title: string, body: Kid[], action?: { text: string; cls: string; ok: () => Promise<unknown>; cancel?: string }): void {
+  const err = h('p', { class: 'err', role: 'alert' }), from = keyOf(document.activeElement);
   const id = `dialog-title-${document.querySelectorAll('dialog').length}`, close = (): void => d.close();
-  const d: HTMLDialogElement = h('dialog', { 'aria-labelledby': id, onclose: () => d.remove(), onmousedown: (e: MouseEvent) => { if (e.target === d && outside(d, e)) close(); } },
+  const d: HTMLDialogElement = h('dialog', { 'aria-labelledby': id, onclose: () => {
+    d.remove();
+    // The page may have been built again under it. Back to the same button, or to the heading when its row is gone.
+    if (document.activeElement === document.body && !focusOn(from)) document.querySelector<HTMLElement>('main h1')?.focus({ preventScroll: true });
+  }, onmousedown: (e: MouseEvent) => { if (e.target === d && outside(d, e)) close(); } },
     h('form', {
       onsubmit: async (e: Event) => {
         e.preventDefault();
@@ -111,7 +129,7 @@ export function dialog(title: string, body: Kid[], action?: { text: string; cls:
         try { await action.ok(); close(); } catch (x) { err.textContent = (x as Error).message; b.disabled = false; }
       },
     }, h('h2', { id }, title), body, err,
-    h('div', { class: 'acts' }, action && button(tl('Cancel'), close), h('button', { type: 'submit', class: action?.cls ?? 'primary' }, action?.cls === 'danger' && h('span', { role: 'img', 'aria-label': tl('Warning') }, '⚠ '), action?.text ?? tl('Done')))));
+    h('div', { class: 'acts' }, action && button(action.cancel ?? tl('Cancel'), close), h('button', { type: 'submit', class: action?.cls ?? 'primary' }, action?.cls === 'danger' && h('span', { role: 'img', 'aria-label': tl('Warning') }, '⚠ '), action?.text ?? tl('Done')))));
   document.body.append(d);
   d.showModal();
 }
@@ -134,6 +152,17 @@ export const silent = (s: Server) => !s.seen || st.now - s.seen > 2 * MIN;
 export const status = (s: Server) => !s.seen ? h('span', { class: 'muted' }, tl('Never connected')) : silent(s) ? h('span', { class: 'bad' }, tl('No contact for {time}', { time: span(st.now - s.seen) }))
   : s.mode === 'live' ? h('span', { class: 'ok' }, tl('Blocking')) : h('span', { class: 'muted' }, tl('Test mode, not blocking'));
 
-export const table = (heads: string[], rows: HTMLElement[], empty: string) => !rows.length ? h('div', { class: 'card empty' }, empty)
+/** What a page says while no CrowdSec engine is set up. */
+export const noEngines = (): Kid[] => [tl('No engines yet. They are set in the .env file.'), ' ', h('a', { href: 'https://github.com/trentnbauer/NotTonight/wiki/Installation', target: '_blank', rel: 'noreferrer' }, tl('How to add one'))];
+
+let rowId = 0;
+/** Ties a row's buttons to its first cell, so a screen reader says which row a "Remove" belongs to. */
+function describe(row: HTMLElement): void {
+  const buttons = row.querySelectorAll('.act button:not([aria-label])'), first = row.querySelector('td');
+  if (!buttons.length || !first) return;
+  first.id = `row${++rowId}`;
+  for (const b of buttons) b.setAttribute('aria-describedby', first.id);
+}
+export const table = (heads: string[], rows: HTMLElement[], empty: Kid | Kid[]) => (rows.forEach(describe), !rows.length) ? h('div', { class: 'card empty' }, empty)
   : h('div', { class: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, heads.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', {}, rows)));
-export const head = (title: string, sub: HTMLElement | string, action?: HTMLElement) => h('div', { class: 'head' }, h('div', {}, h('h1', {}, title), typeof sub === 'string' ? h('p', { class: 'muted' }, sub) : sub), action);
+export const head = (title: string, sub: HTMLElement | string, action?: HTMLElement) => h('div', { class: 'head' }, h('div', {}, h('h1', { tabindex: -1 }, title), typeof sub === 'string' ? h('p', { class: 'muted' }, sub) : sub), action);

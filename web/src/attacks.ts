@@ -1,6 +1,6 @@
 // The Alerts page: what the engines caught, as charts and as a list, for one period, engine and search at a time.
 import { locale, tl, tlog } from '../../lib/i18n.ts';
-import { api, button, country, dialog, h, head, type Kid, live, MIN, num, select, sourceName, st, table, toast } from './ui.ts';
+import { api, button, country, dialog, h, head, type Kid, keepFocus, live, MIN, noEngines, num, select, sourceName, st, table, toast } from './ui.ts';
 
 type Attack = { id: number; source: string; at: number; value: string; country: string; network: string; reason: string; scenario: string; attempts: number; banned: number };
 type Count = { key: string; n: number };
@@ -58,7 +58,7 @@ export function topList(title: string, items: { text: string; n: number; pick: (
   return h('div', { class: 'card' }, h('h2', {}, title), h('div', { class: 'top' }, items.map((x) => {
     const bar = h('i');
     bar.style.width = `${Math.max(1, (x.n / most) * 100)}%`;
-    return h('button', { type: 'button', onclick: x.pick }, h('span', {}, x.text), h('span', {}, num(x.n)), bar);
+    return h('button', { type: 'button', 'data-k': `t${title}/${x.text}`, onclick: x.pick }, h('span', {}, x.text), h('span', {}, num(x.n)), bar);
   })));
 }
 
@@ -70,7 +70,7 @@ export async function attackDetails(a: Attack, block: (address: string) => void,
   const fill = (d?: Detail) => facts.replaceChildren(...[...row(tl('What they did'), `${tlog(a.reason)}${a.attempts ? ` (${tries(a.attempts)})` : ''}`), ...row(tl('Caught by'), sourceName(a.source)), ...row(tl('Rule'), a.scenario), ...row(tl('Country'), country(a.country)), ...row(tl('Network'), a.network),
     ...row(tl('Raised'), when(a.at)), ...(d ? [...row(tl('First attempt'), d.began ? when(d.began, { dateStyle: 'medium', timeStyle: 'medium' }) : ''), ...row(tl('Last attempt'), d.ended ? when(d.ended, { dateStyle: 'medium', timeStyle: 'medium' }) : ''), ...row(tl('In the engine’s words'), d.message)] : [])] as Node[]);
   fill();
-  dialog(a.value, [facts, box], { text: banned ? tl('Unblock') : tl('Block'), cls: 'primary', ok: async () => { if (banned) await unblock(a.value); else block(a.value); } });
+  dialog(a.value, [facts, box], { text: banned ? tl('Unblock') : tl('Block'), cls: 'primary', ok: async () => { if (banned) await unblock(a.value); else block(a.value); }, cancel: tl('Close') });
   try {
     const d = await api<Detail>('/api/attacks/one', { id: a.id });
     fill(d);
@@ -83,7 +83,8 @@ export async function attackDetails(a: Attack, block: (address: string) => void,
 let period = 'week';
 export function attacksPage(block: (address: string) => void, unblock: (address: string) => unknown): Kid[] {
   let limit = 25, typing = 0, asked = 0;
-  const sub = h('p', { class: 'muted' }), body = h('div', {});
+  const sub = h('p', { class: 'muted', role: 'status' }), body = h('div', {}, h('div', { class: 'card empty' }, tl('Counting…')));
+  let drawn = false;
   const search = h('input', { type: 'search', placeholder: tl('Search address, country, network or attack'), 'aria-label': tl('Search address, country, network or attack'), oninput: () => { clearTimeout(typing); typing = window.setTimeout(again, 300); } });
   const dates = select({ 'aria-label': tl('Period'), onchange: () => { period = dates.value; again(); } }, Object.entries(PERIODS).map(([k, p]): [string, string] => [k, p.name()]), period);
   const from = select({ 'aria-label': tl('Caught by'), onchange: () => again() }, [['', tl('All engines')], ...st.engines.map((e): [string, string] => [e.id, e.name])], '');
@@ -97,7 +98,7 @@ export function attacksPage(block: (address: string) => void, unblock: (address:
       if (me !== asked) return; // a newer question is on its way
       sub.textContent = d.total === 1 ? tl('1 alert') : tl('{n} alerts from {m} addresses', { n: num(d.total), m: num(d.addresses) });
       const top = (title: string, items: Count[], text: (k: string) => string, pick: (k: string) => void) => !!items.length && topList(title, items.map(({ key, n }) => ({ text: text(key), n, pick: () => pick(key) })));
-      body.replaceChildren(...[
+      const kept = keepFocus(() => body.replaceChildren(...[
         !!d.total && h('div', { class: 'charts' },
           columns(tl('Alerts over time'), starts.map((s, i) => ({ label: when(s, p.label), n: d.counts[i] })), (n) => (n === 1 ? tl('1 alert') : tl('{n} alerts', { n: num(n) }))),
           top(tl('What they did'), d.top.reason, (k) => tlog(k), find), top(tl('Countries'), d.top.country, country, (k) => find(country(k))), top(tl('Addresses'), d.top.value, (k) => k, find),
@@ -108,10 +109,12 @@ export function attacksPage(block: (address: string) => void, unblock: (address:
           h('td', { title: a.scenario || null }, h('div', {}, tlog(a.reason)), h('div', { class: 'muted small' }, [a.attempts ? tries(a.attempts) : '', a.banned ? '' : tl('not banned')].filter(Boolean).join(', '))),
           h('td', { 'data-l': tl('Caught by') }, sourceName(a.source)),
           h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `a${a.id}`, 'aria-label': tl('Details of {address}', { address: a.value }), onclick: () => attackDetails(a, block, unblock) }, tl('Details')))))),
-        search.value || from.value ? tl('Nothing matches.') : st.engines.length ? tl('No alerts in this period.') : tl('No engines yet. Add them to .env, as the Installation page of the wiki shows.')),
-        d.rows.length < d.total && (limit < 1000 ? h('div', { class: 'row' }, button(tl('Show more'), () => { limit = Math.min(1000, limit * 2); void draw(); })) : h('p', { class: 'muted small' }, tl('Showing {n} of {all}. Search to find the rest.', { n: num(d.rows.length), all: num(d.total) }))),
-      ].filter((x) => x !== false));
-    } catch (e) { if (me === asked) toast((e as Error).message); } finally { if (me === asked) body.classList.remove('busy'); }
+        search.value || from.value ? tl('Nothing matches.') : st.engines.length ? tl('No alerts in this period.') : noEngines()),
+        d.rows.length < d.total && (limit < 1000 ? h('div', { class: 'row' }, button(tl('Show more'), () => { limit = Math.min(1000, limit * 2); void draw(); }, '', 'more')) : h('p', { class: 'muted small' }, tl('Showing {n} of {all}. Search to find the rest.', { n: num(d.rows.length), all: num(d.total) }))),
+      ].filter((x) => x !== false)));
+      if (!kept) from.focus(); // what was used is gone, such as the list of engines after one is picked
+      drawn = true;
+    } catch (e) { if (me === asked) { if (drawn) toast((e as Error).message); else body.replaceChildren(h('div', { class: 'card empty bad', role: 'alert' }, (e as Error).message)); } } finally { if (me === asked) body.classList.remove('busy'); }
   }
   void draw();
   // Kept up to date, but never while someone is using what would be replaced.
