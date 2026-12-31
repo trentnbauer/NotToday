@@ -1,6 +1,7 @@
 // The online demo: answers the pages' own calls in the browser, from data that scripts/demo.ts took from the real server.
 // A few changes work, on a copy that is gone after a reload. Everything else is refused.
 import { tl } from '../../lib/i18n.ts';
+import type { View } from '../src/traffic.ts';
 import type { State } from '../src/ui.ts';
 
 export type Demo = { made: number; answers: Record<string, unknown> };
@@ -20,6 +21,11 @@ export function createDemo({ made, answers }: Demo, start = Date.now()) {
   const server = (id: unknown) => state.servers.find((s) => s.id === id)!;
   const edits: Record<string, (b: Body) => unknown> = {
     '/api/me/lang': () => ({}),
+    '/api/traffic': (b) => { // one sample for every period
+      const t = all['/api/traffic'] as View, find = String(b.find ?? '').trim().toLowerCase();
+      return { ...t, rows: t.rows.filter((r) => (!b.source || r.sources.includes(String(b.source))) && r.value.includes(find)) };
+    },
+    '/api/servers/traffic': (b) => { server(b.id).traffic = b.on === true; },
     '/api/block': (b) => {
       const value = String(b.target ?? '').trim();
       if (!/^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/.test(value)) throw new Error(tl('That is not an address or a network. Write it like 203.0.113.7 or 203.0.113.0/24.'));

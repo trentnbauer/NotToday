@@ -3,7 +3,7 @@ import { locale, tl, tlog } from '../../lib/i18n.ts';
 import { group, settingsCard } from './settings.ts';
 import { act, api, button, country, h, head, type Kid, live, num, redraw, select, span, st, table, toast } from './ui.ts';
 
-type View = {
+export type View = {
   totals: { source: string; visitors: number; passed: number; stopped: number }[]; more: boolean;
   rows: { value: string; country: string; passed: number; stopped: number; sources: string[]; blocked: boolean }[];
   sites: { domain: string; problem: string; read: number | null; missing: string[]; full: boolean }[];

@@ -156,6 +156,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       log(db, s.name, b.on === true ? tx('Started counting visitors') : tx('Stopped counting visitors'));
     },
     'POST /api/traffic': (b) => traffic.view(b),
+    'GET /api/traffic': () => traffic.view({}), // the demo's copy of the page
     'GET /api/forecast': () => forecast(db),
     'POST /api/link': (b) => {
       const s = server(b.server), source = String(b.source);
