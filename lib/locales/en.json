@@ -218,7 +218,7 @@
  "It was emailed to them.": "It was emailed to them.",
  "Its engine is missing. Start NotTonight with compose.crowdsec.yaml.": "Its engine is missing. Start NotTonight with compose.crowdsec.yaml.",
  "Its key stops working and its blocker lifts every block. This can’t be undone, but you can add the server again with a new key.": "Its key stops working and its blocker lifts every block. This can’t be undone, but you can add the server again with a new key.",
- "Its list grew to more than three times its last size, so NotTonight stopped to ask. Removals still go through.": "Its list grew to more than three times its last size, so NotTonight stopped to ask. Removals still go through.",
+ "Its list grew very fast, or would block a large part of the internet, so NotTonight stopped to ask. Removals still go through.": "Its list grew very fast, or would block a large part of the internet, so NotTonight stopped to ask. Removals still go through.",
  "Joined by signing in": "Joined by signing in",
  "Keep the note under 200 characters.": "Keep the note under 200 characters.",
  "Keep the reason under 200 characters.": "Keep the reason under 200 characters.",

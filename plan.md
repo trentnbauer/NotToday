@@ -56,7 +56,7 @@ Why it is built this way:
 - A new server starts in **test mode** with nothing shared to it. It only counts what it would have blocked.
 - Home and private addresses, and replies to connections the server made itself, are always let through.
 - Addresses on the never-block list always win, including against a banned network that contains them.
-- **Safety stop:** if a list has more than 200 entries and has grown to more than three times its last size, new entries wait until someone accepts them. Removals still go through.
+- **Safety stop:** if a list has more than 200 entries and has grown to more than three times its last size, new entries wait until someone accepts them. So do new large networks when a list would block more than about 2% of the internet. Removals still go through.
 - Each server has a limit on list size (5,000 by default).
 - If NotTonight can't be reached, a server keeps its last list for up to 4 hours. If an engine can't be reached, its last known bans stay until they expire.
 - Stopping the module removes all of its firewall rules.

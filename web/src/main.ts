@@ -8,7 +8,7 @@ import { act, api, button, change, clearLives, country, dialog, field, h, HAND, 
 
 /** The safety stop: a list that grew too fast waits here until someone looks at it. */
 const waiting = () => [st.blockingOff && h('div', { class: 'card notice' }, h('strong', {}, tl('Blocking is switched off by BLOCKING_DISABLE in .env. Every server is in test mode.'))), ...st.servers.filter((s) => s.held).map((s) => h('div', { class: 'card notice', role: 'status' },
-  h('div', {}, h('strong', {}, tl('{n} new entries for {server} are waiting', { n: num(s.held), server: s.name })), h('p', { class: 'muted small' }, tl('Its list grew to more than three times its last size, so NotTonight stopped to ask. Removals still go through.'))),
+  h('div', {}, h('strong', {}, tl('{n} new entries for {server} are waiting', { n: num(s.held), server: s.name })), h('p', { class: 'muted small' }, tl('Its list grew very fast, or would block a large part of the internet, so NotTonight stopped to ask. Removals still go through.'))),
   button(tl('Accept them'), () => act('/api/servers/accept', { id: s.id }, tl('Accepted. {server} gets them on its next check.', { server: s.name })), '', `accept${s.id}`)))];
 
 /** Everything that needs attention now. */

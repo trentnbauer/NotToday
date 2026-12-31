@@ -197,6 +197,25 @@ test('the safety stop holds new entries until someone accepts them, and lets rem
   assert.deepEqual([(await s.list()).entries.length, (await read()).servers[0].over], [10, 339]);
 });
 
+test('the safety stop also holds a few huge networks, and lets ordinary bans through', async (t) => {
+  const a = await pretend(t);
+  a.ban('203.0.113.1');
+  const { read, server, ui } = await app(t, [a]);
+  await read();
+  const s = await server('Latte', 'e0');
+  assert.equal((await s.list()).entries.length, 1);
+  for (let i = 20; i < 60; i++) a.ban(`${i}.0.0.0/8`);
+  a.ban('203.0.113.2');
+  await read();
+  assert.deepEqual((await s.list()).entries.sort(), ['203.0.113.1', '203.0.113.2']);
+  assert.equal((await read()).servers[0].held, 40);
+  await ui('/api/servers/accept', { id: s.id });
+  assert.equal((await s.list()).entries.length, 42);
+  a.ban('60.0.0.0/8');
+  await read();
+  assert.equal((await s.list()).entries.length, 42); // accepting once isn't accepting whatever comes next
+});
+
 test('each key opens only its own calls', async (t) => {
   const { ui, call, server, db } = await app(t);
   const key = async (scope: string) => ({ authorization: `Bearer ${(await ui('/api/keys/add', { name: scope, scope })).json.key}` });
