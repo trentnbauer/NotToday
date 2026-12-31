@@ -65,10 +65,10 @@ export function createHoneypot(db: DatabaseSync, settings: Settings, { ssh = 'ss
     c.stdout.setEncoding('utf8').on('data', splitter((lines) => { try { keep(db, lines); } catch (e) { console.error(e); } }));
     c.stderr.setEncoding('utf8').on('data', splitter((lines) => {
       if (me !== round) return;
-      for (const l of lines.map((x) => x.trim()).filter(Boolean)) {
+      for (const l of lines.map((x) => x.replace(/[\0-\x1f\x7f-\x9f]/g, ' ').trim()).filter(Boolean)) {
         const gone = /cannot open '?([^':]+)'?/.exec(l)?.[1] ?? /can't open '?([^':]+)'?/.exec(l)?.[1], back = /'?(\/[^':]+)'? has (?:appeared|become accessible|been replaced)/.exec(l)?.[1];
         if (/^Authenticated to /.test(l)) { worked = true; rmSync(dir, { recursive: true, force: true }); }
-        else if (gone) missing.add(gone);
+        else if (gone) { if (files().includes(gone)) missing.add(gone); }
         else if (back) missing.delete(back);
         else if (/Permission denied/.test(l)) why = tx('The honeypot doesn’t know NotTonight’s key. Add the line shown in Settings, Honeypot, on the honeypot.');
         else if (/Host key verification failed|IDENTIFICATION HAS CHANGED/.test(l)) why = tx('The honeypot has a different host key than before. If you installed it again, choose “Trust it again” in Settings, Honeypot. If not, find out why first.');

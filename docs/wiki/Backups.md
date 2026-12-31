@@ -4,7 +4,7 @@ NotTonight backs itself up every day to the `backups` volume and keeps the last 
 
 **What is in one:** servers, sharing, block lists, the never-block list, settings, people and the history. It is a gzipped SQLite file.
 
-**What is left out:** saved keys and passwords (API tokens, client secrets, the mail password), people's passwords, authenticator codes, and who is signed in. A backup can't be used to get in. The email addresses and network addresses in it are still private, so keep it where others can't read it.
+**What is left out:** saved keys and passwords (API tokens, client secrets, the mail password), people's passwords, authenticator codes, who is signed in, and the visitor counts of the [Traffic](Traffic) page. A backup can't be used to get in. The email addresses and network addresses in it are still private, so keep it where others can't read it.
 
 ## Going back
 

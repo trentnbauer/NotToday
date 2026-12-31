@@ -20,6 +20,7 @@ Keys and passwords are never shown, only that they are set.
 - downloading is off until you allow it, and you need to have signed in within the last 5 minutes;
 - it goes off again after one download;
 - the file contains `ALLOW_ENV_EXPORT=false`, so a server that runs on it can't give the secrets out again. Remove that line if you want to export from there later;
+- while `AUTH_DISABLE=true` switches signing in off, nobody can download it;
 - `ALLOW_ENV_EXPORT=false` in `.env` locks it off altogether.
 
 Not in the file:

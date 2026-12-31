@@ -8,7 +8,7 @@ import { problems } from './alerts.ts';
 import { acceptLangs, createHandler } from './app.ts';
 import { BY_HAND } from './bans.ts';
 import { openDb } from './db.ts';
-import { enginesFromEnv, goDuration, poll } from './engines.ts';
+import { capped, enginesFromEnv, goDuration, poll, readMetrics } from './engines.ts';
 import { reason } from './reasons.ts';
 import { openSettings, openVault } from './settings.ts';
 
@@ -87,6 +87,13 @@ test('stops password guessing, per address', async (t) => {
   assert.equal((await from('203.0.113.8', PASSWORD)).status, 200);
 });
 
+test('many guesses at the same moment count one by one', async (t) => {
+  const { call } = await app(t, [], true);
+  const got = await Promise.all(Array.from({ length: 30 }, () => call('/api/login', { password: 'wrong' }, { 'x-forwarded-for': '203.0.113.9' })));
+  assert.equal(got.filter((r) => r.status === 403).length, 10);
+  assert.equal(got.filter((r) => r.status === 429).length, 20);
+});
+
 test('only plain JSON objects get in', async (t) => {
   const { ui } = await app(t);
   for (const body of [[], null, 'x', 5]) assert.equal((await ui('/api/block', body)).status, 400);
@@ -136,6 +143,27 @@ test('a blocker says what it is, what is wrong, and whether it can count', async
   await s.report({ applied: 1, stopped: 2, problem: '' });
   assert.deepEqual(alerts(), []);
   assert.equal((await s.report({ applied: 1, problem: 'x'.repeat(301) })).status, 400);
+  await s.report({ applied: 1, problem: 'bad\u001b[2J\nline' });
+  assert.equal((await ui('/api/state')).json.servers.find((x: { id: number }) => x.id === s.id).problem, 'bad [2J line');
+  // One blocker that counts wildly can't make the total too big to read, which would take every page down.
+  db.prepare('UPDATE servers SET stopped = ?').run(Number.MAX_SAFE_INTEGER - 1);
+  await s.report({ applied: 1, stopped: 1e12 });
+  assert.equal((await ui('/api/state')).status, 200);
+});
+
+test('visitors are only counted for a server that was asked to', async (t) => {
+  const { read, server, ui, call } = await app(t), s = await server('Latte'), body = { visitors: [['203.0.113.7', 2, 1]] };
+  const counting = async () => (await call('/api/v1/blocklist', undefined, { authorization: s.authorization })).headers.get('x-traffic'), report = () => call('/api/v1/traffic', body, { authorization: s.authorization }), rows = async () => (await ui('/api/traffic', { days: 1 })).json.rows.length;
+  assert.equal(await counting(), null);
+  assert.deepEqual([(await report()).status, await rows()], [200, 0]);
+  await ui('/api/servers/traffic', { id: s.id, on: true });
+  assert.deepEqual([await counting(), (await report()).status, await rows(), (await read()).servers[0].traffic], ['on', 200, 1, true]);
+  assert.equal((await call('/api/v1/traffic', body)).status, 401);
+  assert.equal((await ui('/api/forecast')).json.ready, false);
+  await ui('/api/servers/remove', { id: s.id });
+  assert.equal(await rows(), 0);
+  await ui('/api/servers/add', { name: 'Edge', kind: 'cloudflare' });
+  assert.equal((await ui('/api/servers/traffic', { id: (await read()).servers[0].id, on: true })).status, 400);
 });
 
 test('BLOCKING_DISABLE puts every server in test mode', async (t) => {
@@ -182,6 +210,23 @@ test('an engine that stops answering keeps its last known bans', async (t) => {
   assert.match(s.engines[0].error, /500/);
 });
 
+test('an engine that was broken into can’t break NotTonight', async (t) => {
+  const a = await pretend(t);
+  a.ban('203.0.113.7');
+  Object.assign(a.alerts[0], { source: { cn: '__proto__' }, scenario: 'x'.repeat(5000), events_count: 'many' });
+  const { read } = await app(t, [a]), [b] = (await read()).bans;
+  assert.deepEqual([b.value, b.country, b.attempts, b.scenarios[0].length, b.reasons[0].length], ['203.0.113.7', '', 0, 200, 200]);
+  await assert.rejects(capped(new Response('x'.repeat(11)), 10).text(), /too much data/);
+  assert.equal(await capped(new Response('x'.repeat(10)), 10).text(), 'x'.repeat(10));
+  // Its metrics address can't send NotTonight on to somewhere else.
+  let visits = 0;
+  const other = createServer((_, res) => { visits++; res.end('cs_filesource_hits_total 5\n'); }), there = await listen(other), send = createServer((_, res) => { res.writeHead(302, { location: there }).end(); });
+  t.after(() => { other.close(); send.close(); });
+  const e = { ...enginesFromEnv({ CONFIG_INSTANCES_0_LAPI_URL: a.url })[0], metrics: await listen(send) };
+  await readMetrics(e);
+  assert.deepEqual([visits, e.reading], [0, undefined]);
+});
+
 test('blocking by hand refuses mistakes, your own address included', async (t) => {
   const { ui, server } = await app(t, [], true);
   const block = (target: unknown, hours: unknown = 1) => ui('/api/block', { target, hours }, { 'x-forwarded-for': '203.0.113.50' });
@@ -211,6 +256,25 @@ test('the safety stop holds new entries until someone accepts them, and lets rem
   assert.equal((await s.list()).entries.length, 349);
   await ui('/api/servers/max', { id: s.id, max: 10 });
   assert.deepEqual([(await s.list()).entries.length, (await read()).servers[0].over], [10, 339]);
+});
+
+test('the safety stop also holds a few huge networks, and lets ordinary bans through', async (t) => {
+  const a = await pretend(t);
+  a.ban('203.0.113.1');
+  const { read, server, ui } = await app(t, [a]);
+  await read();
+  const s = await server('Latte', 'e0');
+  assert.equal((await s.list()).entries.length, 1);
+  for (let i = 20; i < 60; i++) a.ban(`${i}.0.0.0/8`);
+  a.ban('203.0.113.2');
+  await read();
+  assert.deepEqual((await s.list()).entries.sort(), ['203.0.113.1', '203.0.113.2']);
+  assert.equal((await read()).servers[0].held, 40);
+  await ui('/api/servers/accept', { id: s.id });
+  assert.equal((await s.list()).entries.length, 42);
+  a.ban('60.0.0.0/8');
+  await read();
+  assert.equal((await s.list()).entries.length, 42); // accepting once isn't accepting whatever comes next
 });
 
 test('each key opens only its own calls', async (t) => {

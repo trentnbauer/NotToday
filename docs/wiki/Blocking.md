@@ -72,7 +72,7 @@ One blocker covers every host, virtual machine and container of a cluster, throu
 
 4. Share engines with it. In test mode it writes nothing at Proxmox. *Start blocking* when you are ready.
 
-It adds the addresses to the datacenter's `blacklist` IP set, marked *NotTonight*. Entries of your own stay. The addresses of the hosts and those in the `management` IP set are never added. A machine is only covered when the firewall is on for the datacenter, for the machine and on its network card.
+It adds the addresses to the datacenter's `blacklist` IP set, marked *NotTonight*. Entries of your own stay. The addresses of the hosts and those in the `management` IP set, aliases included, are never added. A machine is only covered when the firewall is on for the datacenter, for the machine and on its network card.
 
 - A long list takes a few minutes the first time, because Proxmox takes one address at a time.
 - Proxmox can't tell how many visits it stopped, so no count is shown.
@@ -119,7 +119,7 @@ The **Blocked** page shows a notice when:
 - Home and private addresses, and answers to connections the server made itself, are always let through.
 - The never-block list always wins, and so do [allowlists](Alerts#allowlists) you ticked. If a banned network contains an address on it, everything around that address is still blocked.
 - You can't block your own address by hand. NotTonight can only tell when it sees your public address.
-- **Safety stop:** when a list has more than 200 entries and has grown to more than three times its last size, the new entries wait until you accept them. Removals still go through. Sharing a busy engine with a new server sets this off too.
+- **Safety stop:** when a list has more than 200 entries and has grown to more than three times its last size, the new entries wait until you accept them. Removals still go through. Large networks also wait when the whole list would block more than four /8 networks (2% of the internet), or four /16 networks in IPv6. So a broken list or a hacked engine can't shut out most of the internet with a few lines. Sharing a busy engine with a new server sets this off too.
 - Each server has a limit on its list, 5,000 by default. The newest bans go first.
 - When NotTonight can't be reached, a server keeps its last list for up to 4 hours, then lifts every block.
 - When an engine can't be reached, its last known bans stay until they expire.

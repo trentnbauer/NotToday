@@ -136,6 +136,7 @@ function pretendProxmox(sets: Record<string, Row[]> = {}) {
   const call = (async (method: string, path: string, params: Row = {}) => {
     p.calls.push(`${method} ${path}`);
     if (path === '/cluster/firewall/options') return { enable: p.enable };
+    if (path === '/cluster/firewall/aliases') return [{ name: 'Office', cidr: '192.0.2.64/26' }, { name: 'home', cidr: '2001:db8::7' }];
     if (path === '/cluster/status') return [{ type: 'cluster', name: 'c' }, { type: 'node', ip: '198.51.100.10' }];
     const [, name, cidr] = /^\/cluster\/firewall\/ipset(?:\/([^/]+)(?:\/(.+))?)?$/.exec(path)!;
     if (!name) { if (method === 'GET') return Object.keys(p.sets).map((x) => ({ name: x })); if (p.sets[params.name]) throw new Error('already exists'); p.sets[params.name] = []; return null; }
@@ -164,8 +165,8 @@ test('Proxmox: fills the blacklist only when live, and leaves other entries alon
 });
 
 test('Proxmox: never blocks the hosts or where they are managed from, and never switches the firewall on', async () => {
-  const p = pretendProxmox({ management: [{ cidr: '203.0.113.128/25' }, { cidr: 'some_alias' }] }), b = createProxmox(p.call);
-  await b.sync(['198.51.100.10', '203.0.113.0/24', '203.0.113.200'], true);
+  const p = pretendProxmox({ management: [{ cidr: '203.0.113.128/25' }, { cidr: 'dc/office' }, { cidr: 'home' }, { cidr: 'gone' }] }), b = createProxmox(p.call);
+  await b.sync(['198.51.100.10', '203.0.113.0/24', '203.0.113.200', '192.0.2.70', '2001:db8::7'], true);
   assert.deepEqual(p.sets.blacklist.map((x) => x.cidr), ['203.0.113.0/25']);
   p.enable = 0;
   const off = createProxmox(p.call);

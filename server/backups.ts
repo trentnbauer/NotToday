@@ -11,7 +11,7 @@ import type { Settings } from './settings.ts';
 const NAME = /^nottonight-\d{4}-\d{2}-\d{2}T\d{6}-(daily|manual|before-restore)\.db\.gz$/;
 const EVERY: Record<string, number> = { daily: 86_400_000, weekly: 7 * 86_400_000 };
 /** Never in a backup, and never touched by a restore. */
-const KEPT = ['secrets', 'sessions'];
+const KEPT = ['secrets', 'sessions', 'traffic'];
 const MOST = 500 * 1024 * 1024;
 
 export function createBackups(db: DatabaseSync, settings: Settings, dir: string) {
@@ -28,7 +28,7 @@ export function createBackups(db: DatabaseSync, settings: Settings, dir: string)
       rmSync(part, { force: true });
       await backup(db, part);
       const copy = new DatabaseSync(part);
-      try { copy.exec("PRAGMA journal_mode = DELETE; PRAGMA secure_delete = ON; DELETE FROM secrets; DELETE FROM sessions; UPDATE users SET hash = '', codes = '[]', invite = ''; VACUUM;"); } finally { copy.close(); }
+      try { copy.exec("PRAGMA journal_mode = DELETE; PRAGMA secure_delete = ON; DELETE FROM secrets; DELETE FROM sessions; DELETE FROM traffic; UPDATE users SET hash = '', codes = '[]', invite = ''; VACUUM;"); } finally { copy.close(); }
       // shortcut: the whole file in memory, fine up to a few hundred MB; stream it if the honeypot history outgrows that.
       writeFileSync(`${part}.gz`, gzipSync(readFileSync(part)), { mode: 0o600 });
       renameSync(`${part}.gz`, join(dir, name));
