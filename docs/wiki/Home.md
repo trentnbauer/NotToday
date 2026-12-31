@@ -4,6 +4,8 @@ NotTonight shares CrowdSec bans between your servers: when one catches an attack
 
 It does not replace the CrowdSec engines that find attackers. It reads their bans, and a small blocker on each server enforces them.
 
+**[Try the demo](https://trentnbauer.github.io/NotTonight/)**, with a made-up homelab.
+
 - [Installation](Installation): run it with Docker Compose.
 - [Blocking](Blocking): add a server, test mode, sharing and the safety rules.
 - [Signing in](Sign-in): accounts, passkeys, providers, and what to do when locked out.
@@ -16,4 +18,5 @@ It does not replace the CrowdSec engines that find attackers. It reads their ban
 - [Environment variables](Environment-variables): every setting you can put in `.env`.
 - [Versions and releases](Versions-and-releases): how versions are numbered and how to update.
 - [Translating](Translating): add a language, and write text that can be translated.
+- [Demo pages](Demo-pages): the online demo, and how it is made.
 - [Development](Development): working on the code, and setting up a new repository from the template.

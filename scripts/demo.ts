@@ -1,0 +1,102 @@
+// Builds the online demo into dist-demo/: the real pages, with sample data taken from the real server while it runs on a made-up homelab.
+// So a new page is in the demo as soon as it is in the app. Give it something to show by adding to sample() below.
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { stripTypeScriptTypes } from 'node:module';
+import type { AddressInfo } from 'node:net';
+import { randomBytes } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
+import { createHandler } from '../server/app.ts';
+import { openDb } from '../server/db.ts';
+import type { Engine } from '../server/engines.ts';
+import { openSettings, openVault } from '../server/settings.ts';
+import type { Demo } from '../web/demo/demo.ts';
+
+const root = new URL('../', import.meta.url).pathname, HOUR = 3_600_000;
+const read = (f: string) => readFileSync(join(root, f), 'utf8');
+type Call = (path: string, body?: unknown) => Promise<{ status: number; body: any }>;
+
+/** The made-up homelab. Only addresses that are reserved for examples. */
+async function sample(db: DatabaseSync, call: Call): Promise<void> {
+  const now = Date.now(), nets = ['203.0.113', '198.51.100', '192.0.2'], from = ['NL', 'BR', 'US', 'VN', 'IN', 'DE', 'CN', 'RU', 'FR', 'SG'];
+  const kinds: [string, string, string, number][] = [ // engine, reason, scenario, attempts
+    ['honeypot', 'Tried SSH logins', 'homelab/honeypot', 14], ['honeypot', 'Tried Telnet logins', 'homelab/honeypot', 5], ['honeypot', 'Asked for /.env', 'homelab/honeypot', 3], ['wings', 'Looked for weak spots on a website', 'crowdsecurity/http-probing', 11],
+    ['honeypot', 'Tried Remote Desktop', 'homelab/honeypot', 22], ['plex', 'Failed Plex logins', 'homelab/plex-bf', 6], ['honeypot', 'Opened Redis', 'homelab/honeypot', 1], ['wings', 'Guessed SSH passwords', 'crowdsecurity/ssh-bf', 9], ['nottonight', 'Guessed at the NotTonight sign-in', 'nottonight/sign-in', 6]];
+  const ban = db.prepare('INSERT OR IGNORE INTO bans VALUES (?, ?, ?, ?, ?, ?, ?, ?)'), caught = db.prepare('INSERT OR IGNORE INTO catches VALUES (?, ?, ?, ?, ?)'), past = db.prepare('INSERT INTO history (at, target, text, who) VALUES (?, ?, ?, ?)');
+  for (const [name, live, sources] of [['Honeypot host', true, ['honeypot']], ['Media server', true, ['honeypot', 'wings', 'plex']], ['Game server', true, ['honeypot', 'wings']], ['Desktops', false, ['honeypot']]] as const) {
+    await call('/api/servers/add', { name });
+    const { id: s } = db.prepare('SELECT max(id) AS id FROM servers').get() as { id: number };
+    if (live) await call('/api/servers/mode', { id: s, live });
+    for (const source of sources) await call('/api/link', { source, server: s, on: true });
+    db.prepare('UPDATE servers SET seen = ?, applied = 20, stopped = ?, day = ? WHERE id = ?').run(now + 5 * 60_000, [12, 418, 96, 31][s - 1], new Date().toLocaleDateString('sv'), s);
+  }
+  await call('/api/lists/save', { name: 'My own list', use: 'block', typed: '203.0.113.200\n198.51.100.128/27' });
+  await call('/api/never/add', { target: '203.0.113.250', note: 'Office' });
+  await call('/api/never/add', { target: '198.51.100.250', note: 'Monitoring service' });
+  await call('/api/block', { target: '192.0.2.240/29', hours: 168, reason: 'Scans every night' });
+  await call('/api/keys/add', { name: 'Home Assistant', scope: 'read' });
+  await call('/api/people/add', { email: 'sam@example.com', name: 'Sam' });
+  await call('/api/settings', { APP_HOSTNAME: 'nottonight.example.com', SMTP_HOST: 'smtp.example.com', SMTP_FROM: 'nottonight@example.com', ALERT_EMAILS: 'alex@example.com' });
+  await call('/api/backups/make', {});
+  db.exec('DELETE FROM history'); // setting all this up isn't worth showing
+  const names: Record<string, string> = { honeypot: 'Honeypot', wings: 'Wings', plex: 'Plex', nottonight: 'NotTonight' };
+  for (let i = 27; i >= 0; i--) {
+    const [engine, reason, scenario, n] = kinds[i % kinds.length], value = `${nets[i % 3]}.${(i * 47 + 66) % 200 + 1}`, country = from[(i * 7) % from.length], since = now - i * 8 * 60_000 - 90_000;
+    ban.run(engine, value, since + 4 * HOUR, since, reason, scenario, n + (i % 3), country);
+    if (i % 6 === 1) ban.run('wings', value, since + 4 * HOUR + 60_000, since + 60_000, 'Looked for weak spots on a website', 'crowdsecurity/http-probing', 4, country);
+    past.run(since, value, `Caught by ${names[engine]}: ${reason}`, '');
+  }
+  past.run(now - 80_000, 'Media server', 'Started blocking', 'Alex');
+  past.run(now - 60_000, '192.0.2.240/29', 'Blocked by hand', 'Sam');
+  for (let i = 0; i < 1400; i++) { const [engine, reason] = kinds[(i * 7) % kinds.length]; caught.run(now - HOUR - Math.round((i + Math.sin(i / 9) * 6) * 0.5 * HOUR), engine, `${nets[i % 3]}.${(i * 37) % 254 + 1}`, from[(i * i) % from.length], reason); }
+}
+
+/** Every path the pages ask for, answered by the real server. */
+export async function demoData(): Promise<Demo> {
+  const dir = join(tmpdir(), `nt-demo-${process.pid}`), password = randomBytes(12).toString('hex'), db = openDb(':memory:'), now = Date.now();
+  const engines = [['honeypot', 'Honeypot'], ['wings', 'Wings'], ['plex', 'Plex'], ['nottonight', 'NotTonight']].map(([id, name]): Engine => ({ id, name, url: 'http://192.0.2.10:8080', user: '', password: '', error: '', answered: now, metrics: '', reading: { lines: 48_210, at: now } }));
+  const env = { APP_PASSWORD: password, BACKUP_DIR: join(dir, 'backups'), PROTECTION: 'crowdsec', PROTECTION_DIR: join(dir, 'protection'), CONFIG_INSTANCES_0_ID: 'honeypot', CONFIG_INSTANCES_0_NAME: 'Honeypot', CONFIG_INSTANCES_0_LAPI_URL: 'http://192.0.2.10:8080' };
+  const s = createServer(createHandler({ db, engines, settings: openSettings(db, env, openVault(db, randomBytes(16).toString('hex'))), doFetch: () => Promise.reject(new Error('offline')) }));
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+  let cookie = '';
+  const call: Call = async (path, body) => {
+    const r = await fetch(`http://127.0.0.1:${(s.address() as AddressInfo).port}${path}`, { headers: { cookie, 'content-type': 'application/json' }, ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }) }), text = await r.text();
+    cookie = r.headers.getSetCookie()[0]?.split(';')[0] ?? cookie;
+    return { status: r.status, body: /^[[{]/.test(text) ? JSON.parse(text) : text };
+  };
+  try {
+    await call('/api/login', { password });
+    const { invite } = (await call('/api/people/add', { email: 'alex@example.com', name: 'Alex' })).body;
+    await call('/api/login/invite', { invite, password });
+    await sample(db, call);
+    db.prepare("UPDATE sessions SET ip = '203.0.113.250', agent = 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0'").run();
+    const paths = new Set(readdirSync(join(root, 'web/src')).filter((f) => f.endsWith('.ts')).flatMap((f) => [...read(`web/src/${f}`).matchAll(/['"`](\/api\/[\w/-]+)['"`]/g)].map((m) => m[1])));
+    const answers: Demo['answers'] = {};
+    for (const p of [...paths].sort()) { const r = await call(p); if (r.status === 200 && typeof r.body === 'object') answers[p] = r.body; }
+    const at = answers['/api/state'] as { me: string; meHome: boolean };
+    at.me = '203.0.113.250'; at.meHome = false;
+    return { made: Date.now(), answers };
+  } finally { s.close(); s.closeAllConnections(); rmSync(dir, { recursive: true, force: true }); }
+}
+
+export async function build(out: string): Promise<void> {
+  rmSync(out, { recursive: true, force: true });
+  const js = (s: string) => stripTypeScriptTypes(s).replace(/(from\s*'[^']+|import\('[^']+)\.ts'/g, "$1.js'"); // GitHub Pages serves .ts as a video
+  for (const d of ['web/src', 'web/demo', 'lib']) {
+    mkdirSync(join(out, d), { recursive: true });
+    for (const f of readdirSync(join(root, d))) {
+      if (/^\w+\.ts$/.test(f) && f !== 'net.ts') writeFileSync(join(out, d, f.replace(/ts$/, 'js')), js(read(`${d}/${f}`)));
+      else if (/\.(js|css|svg|json)$/.test(f)) cpSync(join(root, d, f), join(out, d, f));
+    }
+  }
+  const version = (process.env.DEMO_VERSION ?? '').replace(/[^\w.-]/g, '');
+  const page = read('web/index.html').replace('<html ', `<html data-version="${version}" `).replace('src="web/src/main.ts"', 'src="web/src/main.js"')
+    .replace('  <script type="module"', '  <script type="module" src="web/demo/demo.js"></script>\n  <script type="module"');
+  for (const f of ['index.html', '404.html']) writeFileSync(join(out, f), page);
+  writeFileSync(join(out, '.nojekyll'), '');
+  writeFileSync(join(out, 'demo.json'), JSON.stringify(await demoData()));
+}
+
+if (import.meta.main) { await build(join(root, 'dist-demo')); console.log('The demo is in dist-demo/.'); process.exit(0); }

@@ -12,4 +12,5 @@
 - [Environment variables](Environment-variables)
 - [Versions and releases](Versions-and-releases)
 - [Translating](Translating)
+- [Demo pages](Demo-pages)
 - [Development](Development)

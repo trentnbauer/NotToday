@@ -1,0 +1,46 @@
+name: Publish demo
+
+# The online demo: the real pages with made-up data, on GitHub Pages (wiki: Demo pages).
+on:
+  workflow_dispatch:
+  # After each merge has its version, so the demo shows the release it was built from.
+  workflow_run:
+    workflows: [Create Version and Docker Container]
+    types: [completed]
+    branches: [main]
+  # And when the pages change, in case versioning is switched off.
+  push:
+    branches: [main]
+    paths: ['web/**', 'lib/**', 'server/**', 'scripts/demo.ts', '.github/workflows/demo-pages.yml']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: demo-pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: DEMO_VERSION="$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null | sed 's/^v//')" npm run demo
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist-demo
+          include-hidden-files: true
+      - id: deployment
+        uses: actions/deploy-pages@v5
