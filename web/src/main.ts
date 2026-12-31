@@ -4,6 +4,7 @@ import { openEntry } from './address.ts';
 import { attacksPage } from './attacks.ts';
 import { ownPage, settingsPage, showKey, themePicker } from './settings.ts';
 import { signIn } from './signin.ts';
+import { trafficPage } from './traffic.ts';
 import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, live, load, MIN, num, KINDS, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
 
 /** The safety stop: a list that grew too fast waits here until someone looks at it. */
@@ -56,9 +57,9 @@ function blocked(): Kid[] {
     h('div', { class: 'bar' }, search, pick, button(tl('Block an address'), () => blockDialog())), list];
 }
 
-function blockDialog(address?: string): void {
+function blockDialog(address = '', time = '24'): void {
   const target = h('input', { required: true, autofocus: true, autocomplete: 'off', placeholder: '203.0.113.7', value: address }), why = h('input', { maxlength: 200, autocomplete: 'off' });
-  const hours = select({}, [['4', tl('4 hours')], ['24', tl('1 day')], ['168', tl('7 days')], ['720', tl('30 days')], ['8760', tl('1 year')]], '24');
+  const hours = select({}, [['4', tl('4 hours')], ['24', tl('1 day')], ['168', tl('7 days')], ['720', tl('30 days')], ['8760', tl('1 year')]], time);
   dialog(tl('Block an address'), [field(tl('Address or network'), target), field(tl('For how long'), hours), field(tl('Reason (optional)'), why)], {
     text: tl('Block'), cls: 'primary', ok: async () => {
       const { value } = await change<{ value: string }>('/api/block', { target: target.value, hours: Number(hours.value), reason: why.value });
@@ -188,7 +189,7 @@ const engineLists = (): Kid[] => [h('h2', {}, tl('Allowlists on your engines')),
 // ---- Frame ----
 
 const PAGES: Record<string, { name: () => string; page: () => Kid[] }> = {
-  overview: { name: () => tl('Overview'), page: () => overviewPage(notices, serverStrip, entry) }, blocked: { name: () => tl('Blocked'), page: blocked }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock) }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage }, history: { name: () => tl('History'), page: historyPage }, sharing: { name: () => tl('Sharing'), page: sharing },
+  overview: { name: () => tl('Overview'), page: () => overviewPage(notices, serverStrip, entry) }, blocked: { name: () => tl('Blocked'), page: blocked }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock) }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage }, history: { name: () => tl('History'), page: historyPage }, traffic: { name: () => tl('Traffic'), page: () => trafficPage(blockDialog) }, sharing: { name: () => tl('Sharing'), page: sharing },
   servers: { name: () => tl('Servers'), page: serversPage }, never: { name: () => tl('Never block'), page: never }, settings: { name: () => tl('Settings'), page: settingsPage },
 };
 let signedIn = false;

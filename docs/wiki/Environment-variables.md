@@ -77,6 +77,14 @@ See [Protection](Protection).
 | `PROTECTION_DISABLE` | `false` | The way back in: `true` switches the limit and the bans off. |
 | `COMPOSE_FILE` | none | `compose.yaml:compose.crowdsec.yaml` adds CrowdSec for every `docker compose` command. That file sets `PROTECTION` itself. |
 
+## Traffic
+
+See [Traffic](Traffic).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `TRAFFIC_DOMAINS` | none | Domains whose visitors are read from Cloudflare, with commas between them. Needs `CLOUDFLARE_API_TOKEN`. |
+
 ## Email and backups
 
 Also under *Settings → Email* and *Settings → Backups*. See [Email](Email) and [Backups](Backups).

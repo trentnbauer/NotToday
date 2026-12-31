@@ -151,6 +151,21 @@ test('a blocker says what it is, what is wrong, and whether it can count', async
   assert.equal((await ui('/api/state')).status, 200);
 });
 
+test('visitors are only counted for a server that was asked to', async (t) => {
+  const { read, server, ui, call } = await app(t), s = await server('Latte'), body = { visitors: [['203.0.113.7', 2, 1]] };
+  const counting = async () => (await call('/api/v1/blocklist', undefined, { authorization: s.authorization })).headers.get('x-traffic'), report = () => call('/api/v1/traffic', body, { authorization: s.authorization }), rows = async () => (await ui('/api/traffic', { days: 1 })).json.rows.length;
+  assert.equal(await counting(), null);
+  assert.deepEqual([(await report()).status, await rows()], [200, 0]);
+  await ui('/api/servers/traffic', { id: s.id, on: true });
+  assert.deepEqual([await counting(), (await report()).status, await rows(), (await read()).servers[0].traffic], ['on', 200, 1, true]);
+  assert.equal((await call('/api/v1/traffic', body)).status, 401);
+  assert.equal((await ui('/api/forecast')).json.ready, false);
+  await ui('/api/servers/remove', { id: s.id });
+  assert.equal(await rows(), 0);
+  await ui('/api/servers/add', { name: 'Edge', kind: 'cloudflare' });
+  assert.equal((await ui('/api/servers/traffic', { id: (await read()).servers[0].id, on: true })).status, 400);
+});
+
 test('BLOCKING_DISABLE puts every server in test mode', async (t) => {
   const { server, ui, db } = await app(t, [], false, true);
   const s = await server('Latte');
