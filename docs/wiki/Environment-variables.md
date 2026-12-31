@@ -75,6 +75,7 @@ See [Protection](Protection).
 
 | Variable | Default | What it does |
 |---|---|---|
+| `CTI_KEY` | none | Your CrowdSec CTI key, to [ask what others reported](Blocking#ask-crowdsec-about-an-address) about an address. |
 | `REPEAT_MAX_DAYS` | `30` | The longest [block for someone who keeps coming back](Blocking#who-comes-back), in days. `0`: never longer than the engine says. |
 | `RATE_LIMIT` | `300` | Requests one address may make in a minute. `0` is no limit. |
 | `PROTECT_ALL` | `false` | `true` also keeps everyone out of NotToday that your other engines banned. |

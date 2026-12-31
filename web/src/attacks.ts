@@ -1,5 +1,6 @@
 // The Alerts page: what the engines caught, as charts and as a list, for one period, engine and search at a time.
 import { locale, tl, tlog } from '../../lib/i18n.ts';
+import { ctiPart } from './cti.ts';
 import { api, button, country, dialog, h, head, type Kid, keepFocus, live, MIN, noEngines, num, select, sourceName, st, table, toast } from './ui.ts';
 
 type Attack = { id: number; source: string; at: number; value: string; country: string; network: string; reason: string; scenario: string; attempts: number; banned: number };
@@ -70,7 +71,7 @@ export async function attackDetails(a: Attack, block: (address: string) => void,
   const fill = (d?: Detail) => facts.replaceChildren(...[...row(tl('What they did'), `${tlog(a.reason)}${a.attempts ? ` (${tries(a.attempts)})` : ''}`), ...row(tl('Caught by'), sourceName(a.source)), ...row(tl('Rule'), a.scenario), ...row(tl('Country'), country(a.country)), ...row(tl('Network'), a.network),
     ...row(tl('Raised'), when(a.at)), ...(d ? [...row(tl('First attempt'), d.began ? when(d.began, { dateStyle: 'medium', timeStyle: 'medium' }) : ''), ...row(tl('Last attempt'), d.ended ? when(d.ended, { dateStyle: 'medium', timeStyle: 'medium' }) : ''), ...row(tl('In the engine’s words'), d.message)] : [])] as Node[]);
   fill();
-  dialog(a.value, [facts, box], st.guest ? undefined : { text: banned ? tl('Unblock') : tl('Block'), cls: 'primary', ok: async () => { if (banned) await unblock(a.value); else block(a.value); }, cancel: tl('Close') });
+  dialog(a.value, [facts, !st.guest && ctiPart(a.value), box], st.guest ? undefined : { text: banned ? tl('Unblock') : tl('Block'), cls: 'primary', ok: async () => { if (banned) await unblock(a.value); else block(a.value); }, cancel: tl('Close') });
   if (st.guest) return;
   try {
     const d = await api<Detail>('/api/attacks/one', { id: a.id });

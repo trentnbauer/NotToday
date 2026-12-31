@@ -35,6 +35,8 @@ jobs:
       - run: for f in compose.blocker.yaml compose.cloudflare.yaml compose.proxmox.yaml; do docker compose -f "$f" config --quiet; done
       - name: Sign-in against the real Cloudflare Turnstile
         run: node --disable-warning=ExperimentalWarning scripts/turnstile-live.ts
+      - name: A wrong key at the real CrowdSec CTI
+        run: node --disable-warning=ExperimentalWarning scripts/cti-live.ts
       - name: An alert through a real ntfy server
         run: |
           docker run -d --name ntfy -p 127.0.0.1:8099:80 binwiederhier/ntfy serve

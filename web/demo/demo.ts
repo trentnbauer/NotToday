@@ -4,6 +4,7 @@ import { tl } from '../../lib/i18n.ts';
 import type { View } from '../src/traffic.ts';
 import { country, type State } from '../src/ui.ts';
 import type { Attack, Detail } from '../../server/attacks.ts';
+import type { Cti } from '../../server/cti.ts';
 
 export type Demo = { made: number; answers: Record<string, unknown>; attacks: Attack[] };
 type Reply = { status: number; body: unknown };
@@ -27,6 +28,7 @@ const LINES: Record<string, [string, string][]> = {
 
 export function createDemo({ made, answers, attacks }: Demo, start = Date.now()) {
   const all = shift(answers, start - made), alerts = shift(attacks, start - made), state = all['/api/state'] as State & { now: number };
+  const known = new Map<string, number>(); // addresses CrowdSec was asked about
   const note = (target: string, text: string) => state.history.unshift({ at: Date.now(), target, text, who: state.account.who } as State['history'][number]);
   const lift = (target: string) => { const had = state.bans.some((b) => b.value === target); state.bans = state.bans.filter((b) => b.value !== target); if (had) note(target, 'Unblocked'); return { lifted: had ? [target] : [] }; };
   const server = (id: unknown) => state.servers.find((s) => s.id === id)!;
@@ -47,6 +49,11 @@ export function createDemo({ made, answers, attacks }: Demo, start = Date.now())
     '/api/attacks/one': (b): Detail => {
       const a = alerts.find((x) => x.id === b.id)!, shown = Math.min(3, a.attempts), at = (i: number) => a.at - (shown - i) * 4000;
       return { problem: '', message: `Ip ${a.value} performed '${a.scenario}' (${a.attempts} events)`, began: at(0), ended: a.at, more: a.attempts - shown, events: Array.from({ length: shown }, (_, i) => ({ at: at(i), meta: [['source_ip', a.value], ...(LINES[a.reason] ?? [])] })) };
+    },
+    '/api/cti': (b): Cti => {
+      const target = String(b.target);
+      if (b.ask === true) known.set(target, Date.now());
+      return { set: true, at: known.get(target) ?? null, report: known.has(target) ? { reputation: 'malicious', confidence: 'high', noise: 'high', network: 'Example Hosting', host: 'scanner.example.net', first: start - 40 * 86_400_000, last: start - 3_600_000, did: ['SSH Bruteforce', 'HTTP Scan'], tags: ['CrowdSec Community Blocklist'], harmless: [], cves: ['CVE-2021-44228'] } : null };
     },
     '/api/block': (b) => {
       const value = String(b.target ?? '').trim();

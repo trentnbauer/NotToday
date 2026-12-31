@@ -34,7 +34,7 @@ Visitors don't see:
 - settings, keys, accounts, email addresses and the history of who did what;
 - your servers, their status, the sharing between them, the countries they block, problems with an engine, and whether blocking is paused. Your engines' names do show, unless a name looks like an address;
 - the never-block list, your visitors' traffic, and the software you run;
-- log lines, and notes someone typed with a ban;
+- log lines, what CrowdSec knows about an address, and notes someone typed with a ban;
 - anything from your own addresses: home addresses, everything on the never-block list or an engine's allowlist, and wherever someone is signed in from.
 
 **The honeypot.** A password you typed there during a test could be a real one. So usernames, passwords, commands and requests show as `•••` until the same text has come from three different networks. Attackers share their lists, so the common ones do show. Put your public address on the never-block list before you turn this on. Then your own tests are left out altogether. The same goes for the reason of a ban: a page only a few asked the honeypot for shows as *Opened the fake website*.

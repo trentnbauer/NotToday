@@ -40,6 +40,8 @@ test('the demo builds, holds nothing private, and its few changes work', async (
   const caught = state().bans.find((b) => b.sources.includes('honeypot'))!, about = ask('/api/address', { target: caught.value }).body as { usernames: unknown[]; alerts: { id: number }[] };
   assert.ok(about.usernames.length && about.alerts.length);
   assert.equal(ask('/api/attacks/one', { id: about.alerts[0].id }).status, 200);
+  const cti = (more = {}) => (ask('/api/cti', { target: caught.value, ...more }).body as { report: unknown }).report;
+  assert.ok(!cti() && cti({ ask: true }) && cti());
   const modes = () => state().servers.map((s) => s.mode), before = modes();
   ask('/api/pause', { on: true });
   assert.ok(state().paused && before.includes('live') && !modes().includes('live'));

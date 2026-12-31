@@ -133,6 +133,20 @@ Choose a row on the *Blocked* page, or an address under *Latest blocks* on the *
 
 Usernames and commands come from the honeypot. For an address only another engine caught, *Log lines* shows what that engine wrote down, as long as it keeps it.
 
+## Ask CrowdSec about an address
+
+CrowdSec collects reports from everyone who runs it. With a key for its CTI (threat intelligence), the details of a blocked address, and of an alert, get an *Ask CrowdSec* button. It shows whether CrowdSec finds the address malicious and how sure it is, what others reported it for, whose network it is in, and whether it may be harmless, such as a known scanner.
+
+1. Sign in at [app.crowdsec.net](https://app.crowdsec.net/), open *Settings → CTI API Keys* and make a key. The free plan includes one.
+2. Save it in NotToday under *Settings → General → CrowdSec CTI*, or as `CTI_KEY` in `.env`.
+
+- **The limit.** A free key has [120 questions a month](https://docs.crowdsec.net/u/cti_api/intro). So NotToday only asks when you press the button. It shows the last answer until then, and asks about the same address once a day at most. Answers are kept for 90 days.
+- **What CrowdSec sees.** The address you ask about, and your key. Nothing else about you or your servers.
+- **It blocks nobody.** It only helps you decide. Networks and home addresses can't be asked about.
+- People who [look without signing in](Sign-in#looking-without-signing-in) see neither the button nor the answers.
+
+**This has not been tried with a real key yet.** It is written from CrowdSec's documentation and tested against a pretend one.
+
 ## Who comes back
 
 An engine usually bans someone for 4 hours. Many attackers just wait and return, so NotToday blocks them for longer each time they are caught again after a block ended, on every server that gets that engine's bans:
