@@ -10,7 +10,7 @@ export function createReleases(doFetch: typeof fetch = fetch) {
     if (Date.now() < next) return list;
     next = Date.now() + 10 * 60_000;
     try {
-      const r = await doFetch('https://api.github.com/repos/trentnbauer/NotTonight/releases?per_page=20', { headers: { accept: 'application/vnd.github+json', 'user-agent': 'nottonight' }, signal: AbortSignal.timeout(8000) });
+      const r = await doFetch('https://api.github.com/repos/trentnbauer/NotToday/releases?per_page=20', { headers: { accept: 'application/vnd.github+json', 'user-agent': 'nottoday' }, signal: AbortSignal.timeout(8000) });
       if (!r.ok) return list;
       list = (await r.json() as { draft: boolean; prerelease: boolean; tag_name: string; published_at: string; html_url: string; body: string | null }[]).filter((x) => !x.draft && !x.prerelease)
         .map((x) => ({ version: x.tag_name.replace(/^v/, ''), date: x.published_at.slice(0, 10), url: /^https:\/\/github\.com\//.test(x.html_url) ? x.html_url : '', items: (x.body ?? '').split(/\r?\n/).filter((l) => /^[-*]\s/.test(l)).map(plain).filter(Boolean).slice(0, 30) }));

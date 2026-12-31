@@ -132,7 +132,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     const u = accounts.byEmail(out.email)!, link = `${site.url}/#invite=${out.invite}`;
     const [l, l2] = u.lang ? langOf(u) : [lang(), locale()];
     try {
-      await inLang(l, l2, () => mail.send(u.email, tl('Your NotTonight account'), tl('Someone gave you access to NotTonight. Open this link to choose a password. It works once, for 7 days:\n\n{link}\n\nIf you didn’t expect this, you can ignore it.', { link })));
+      await inLang(l, l2, () => mail.send(u.email, tl('Your NotToday account'), tl('Someone gave you access to NotToday. Open this link to choose a password. It works once, for 7 days:\n\n{link}\n\nIf you didn’t expect this, you can ignore it.', { link })));
       return { ...out, emailed: true };
     } catch (e) { return { ...out, problem: tlog((e as Error).message) }; }
   };
@@ -253,7 +253,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/mail/test': async (b, _, s) => {
       const to = emailOf(b.to);
       accounts.fresh(s);
-      await mail.send(to, tl('NotTonight can send email'), tl('This is the test you asked for. Everything works.'));
+      await mail.send(to, tl('NotToday can send email'), tl('This is the test you asked for. Everything works.'));
     },
     'POST /api/mail/weekly': async (b, _, s) => { const to = emailOf(b.to); accounts.fresh(s); await weekly.send(to); },
     'POST /api/phone/test': async (b, _, s) => { accounts.fresh(s); await phone.test(b.way); },
@@ -341,7 +341,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       const out = guarded && protect.keepOut(me, req.headers.cookie, signedIn), mayAsk = out && settings.on('PROTECT_CHALLENGE') && !!turnstile.siteKey();
       // The query of /auth/callback holds a sign-in code, so the web firewall doesn't get it.
       if ((out && !mayAsk) || (guarded && await protect.attack(me, req, path === '/auth/callback' ? path : url, signedIn))) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Your address is blocked, because of what was tried from it. It ends by itself after a while.')); return; }
-      // Behind Cloudflare Access, NotTonight checks for itself that Access let this visit in. No valid proof: nothing to see.
+      // Behind Cloudflare Access, NotToday checks for itself that Access let this visit in. No valid proof: nothing to see.
       const access = far && tunnel.access() ? await tunnel.who(req) : null;
       if (far && tunnel.access() && !access && !tunnel.isPublic(path)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Cloudflare Access didn’t vouch for this visit.')); return; }
       if (f) { res.writeHead(200, { 'content-type': f.type }).end(f.body); return; }

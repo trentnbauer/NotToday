@@ -1,6 +1,6 @@
 # Backups
 
-NotTonight backs itself up every day to the `backups` volume and keeps the last 14. Change that under *Settings → Backups*, or with `BACKUP_EVERY` and `BACKUP_KEEP`.
+NotToday backs itself up every day to the `backups` volume and keeps the last 14. Change that under *Settings → Backups*, or with `BACKUP_EVERY` and `BACKUP_KEEP`.
 
 **What is in one:** servers, sharing, block lists, the never-block list, the software you run, settings, people and the history. It is a gzipped SQLite file.
 
@@ -8,7 +8,7 @@ NotTonight backs itself up every day to the `backups` volume and keeps the last 
 
 ## Going back
 
-Press *Restore* next to a backup. NotTonight first makes a backup of how things are now, then puts the old one back. It doesn't need a restart.
+Press *Restore* next to a backup. NotToday first makes a backup of how things are now, then puts the old one back. It doesn't need a restart.
 
 - Everyone is signed out.
 - Saved keys stay as they are now. People who are still here keep their password, passkeys and authenticator app.
@@ -17,19 +17,19 @@ Press *Restore* next to a backup. NotTonight first makes a backup of how things 
 
 ## On a new server
 
-1. Install NotTonight and sign in once with `APP_PASSWORD`. Don't add people yet: once there are any, passkeys in the backup are left out.
-2. Copy the backup file into the `backups` volume, with its name unchanged. Use this rather than `docker compose cp`, which makes a file that NotTonight may not read:
+1. Install NotToday and sign in once with `APP_PASSWORD`. Don't add people yet: once there are any, passkeys in the backup are left out.
+2. Copy the backup file into the `backups` volume, with its name unchanged. Use this rather than `docker compose cp`, which makes a file that NotToday may not read:
 
    ```bash
-   f=nottonight-2026-01-31T040000-daily.db.gz   # your file
+   f=nottoday-2026-01-31T040000-daily.db.gz   # your file
    docker compose exec -T app sh -c "umask 077; cat > /backups/$f" < "$f"
    ```
 
 3. Restore it under *Settings → Backups*.
 4. Enter the keys and passwords again, or carry them over with the [env file](Env-file). The engines are in `.env`, not in the backup.
-5. If NotTonight's address changed, change `NOTTONIGHT_URL` in the `.env` of every blocker and run `docker compose -f compose.blocker.yaml up -d` there. The keys still work. Until then those servers keep their last list for 4 hours, and then block nobody.
+5. If NotToday's address changed, change `NOTTODAY_URL` in the `.env` of every blocker and run `docker compose -f compose.blocker.yaml up -d` there. The keys still work. Until then those servers keep their last list for 4 hours, and then block nobody.
 6. If it reads a [honeypot](Honeypot), add the new line there.
 
 To keep copies on another machine, back up the `backups` volume with whatever you use for the rest of that server.
 
-If a backup fails, NotTonight shows it as a warning on the Blocked page and tries again an hour later.
+If a backup fails, NotToday shows it as a warning on the Blocked page and tries again an hour later.

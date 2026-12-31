@@ -1,4 +1,4 @@
-// Reads the honeypot's logs over SSH, as they are written. NotTonight connects to the honeypot, never the other way round,
+// Reads the honeypot's logs over SSH, as they are written. NotToday connects to the honeypot, never the other way round,
 // and its key can do one thing there: read the two log files.
 import { type ChildProcess, execFile, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -38,13 +38,13 @@ export function createHoneypot(db: DatabaseSync, settings: Settings, { ssh = 'ss
     Object.assign(state, { status, error });
   };
 
-  /** NotTonight's own key, made the first time it is needed. The private half is kept encrypted. */
+  /** NotToday's own key, made the first time it is needed. The private half is kept encrypted. */
   const key = () => making ??= (async () => {
     const saved = settings.vault.get('honeypot:key');
     if (saved) return JSON.parse(saved) as { key: string; pub: string };
     const dir = mkdtempSync(join(tmpdir(), 'nt-key-')), file = join(dir, 'key');
     try {
-      await promisify(execFile)('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'nottonight', '-f', file]);
+      await promisify(execFile)('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', 'nottoday', '-f', file]);
       const pair = { key: readFileSync(file, 'utf8'), pub: readFileSync(`${file}.pub`, 'utf8').trim() };
       settings.vault.set('honeypot:key', JSON.stringify(pair));
       return pair;
@@ -70,7 +70,7 @@ export function createHoneypot(db: DatabaseSync, settings: Settings, { ssh = 'ss
         if (/^Authenticated to /.test(l)) { worked = true; rmSync(dir, { recursive: true, force: true }); }
         else if (gone) { if (files().includes(gone)) missing.add(gone); }
         else if (back) missing.delete(back);
-        else if (/Permission denied/.test(l)) why = tx('The honeypot doesn’t know NotTonight’s key. Add the line shown in Settings, Honeypot, on the honeypot.');
+        else if (/Permission denied/.test(l)) why = tx('The honeypot doesn’t know NotToday’s key. Add the line shown in Settings, Honeypot, on the honeypot.');
         else if (/Host key verification failed|IDENTIFICATION HAS CHANGED/.test(l)) why = tx('The honeypot has a different host key than before. If you installed it again, choose “Trust it again” in Settings, Honeypot. If not, find out why first.');
         else if (/refused|timed out|No route|unreachable|resolve|not known/i.test(l)) why = tx('The honeypot can’t be reached: {details}', { details: l.slice(0, 200) });
         else last = l;

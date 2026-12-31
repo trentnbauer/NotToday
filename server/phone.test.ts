@@ -17,8 +17,8 @@ test('phone alerts: each service gets what it expects, and nobody is called by a
   const got = new Map<string, { body: Record<string, unknown>; auth: string | null }>();
   const phone = createPhone(db, settings, (async (url: string, init: RequestInit) => { got.set(url, { body: JSON.parse(String(init.body)), auth: new Headers(init.headers).get('authorization') }); return new Response(null, { status: 204 }); }) as typeof fetch);
   await phone.tell([{ key: 'a', text: '@everyone *Wings* has stopped answering', since: 1 }]);
-  assert.deepEqual(got.get('https://ntfy.example.com/'), { auth: `Bearer ${WORD}`, body: { topic: 'home', title: 'NotTonight', message: '@everyone *Wings* has stopped answering', click: 'https://nt.example.com/' } });
-  assert.deepEqual(got.get(HOOK), { auth: null, body: { content: '**NotTonight**\n@everyone \\*Wings\\* has stopped answering\nhttps://nt.example.com/', allowed_mentions: { parse: [] } } });
+  assert.deepEqual(got.get('https://ntfy.example.com/'), { auth: `Bearer ${WORD}`, body: { topic: 'home', title: 'NotToday', message: '@everyone *Wings* has stopped answering', click: 'https://nt.example.com/' } });
+  assert.deepEqual(got.get(HOOK), { auth: null, body: { content: '**NotToday**\n@everyone \\*Wings\\* has stopped answering\nhttps://nt.example.com/', allowed_mentions: { parse: [] } } });
   assert.equal(got.get(`https://api.telegram.org/bot${BOT}/sendMessage`)!.body.chat_id, '-42');
   assert.equal(got.size, 3);
   got.clear();
@@ -38,7 +38,7 @@ test('phone alerts: tried again while the alert lasts, reported without the key,
   assert.deepEqual(phone.problems(), [['phone:discord', 'Alerts through Discord don’t arrive: Can’t be reached (ENOTFOUND)']]);
   answer = () => new Response(null, { status: 204 });
   await minute('two', 'three'); // the first is over
-  assert.deepEqual(sent, ['**NotTonight**\ntwo is wrong\nthree is wrong']);
+  assert.deepEqual(sent, ['**NotToday**\ntwo is wrong\nthree is wrong']);
   assert.deepEqual(phone.problems(), []);
   await minute('two', 'three');
   assert.equal(sent.length, 1);

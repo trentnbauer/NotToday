@@ -1,6 +1,6 @@
 # Web firewall
 
-CrowdSec's web firewall (AppSec) looks at each request before your website answers it, and stops known attacks such as [NemesIIS](Security-holes). It protects NotTonight itself without any setup, see [Protection](Protection). This page is about your other websites.
+CrowdSec's web firewall (AppSec) looks at each request before your website answers it, and stops known attacks such as [NemesIIS](Security-holes). It protects NotToday itself without any setup, see [Protection](Protection). This page is about your other websites.
 
 ## Which websites can use it
 
@@ -33,11 +33,11 @@ labels:
 
 Don't publish port 7422 in the compose file. The website reaches it over their shared Docker network.
 
-**3. Ban after one attack.** Without this, CrowdSec stops the request but only bans after two different attacks within a minute. NotTonight shares bans, so your other servers would not hear about the first. Save this as `/etc/crowdsec/scenarios/appsec-once.yaml`:
+**3. Ban after one attack.** Without this, CrowdSec stops the request but only bans after two different attacks within a minute. NotToday shares bans, so your other servers would not hear about the first. Save this as `/etc/crowdsec/scenarios/appsec-once.yaml`:
 
 ```yaml
 type: trigger
-name: nottonight/appsec-once
+name: nottoday/appsec-once
 description: Stopped by the web firewall
 filter: evt.Meta.log_type == 'appsec-block'
 groupby: evt.Meta.source_ip
@@ -55,4 +55,4 @@ New rules arrive when the engine updates its Hub files, see [Security holes](Sec
 
 ## What was tested
 
-NotTonight's own use of the firewall is tested on every change, with the real CrowdSec and a real NemesIIS request. For Frames, its own code was run once against the real CrowdSec 1.8.3: a normal request got through and a NemesIIS request was refused. It has not been tried on a running Frames website yet.
+NotToday's own use of the firewall is tested on every change, with the real CrowdSec and a real NemesIIS request. For Frames, its own code was run once against the real CrowdSec 1.8.3: a normal request got through and a NemesIIS request was refused. It has not been tried on a running Frames website yet.

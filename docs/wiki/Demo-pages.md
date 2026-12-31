@@ -1,6 +1,6 @@
 # Demo pages
 
-[trentnbauer.github.io/NotTonight](https://trentnbauer.github.io/NotTonight/) shows NotTonight with a made-up homelab. There is no server behind it: everything runs in your browser, and what you change is gone after a reload.
+[trentnbauer.github.io/NotToday](https://trentnbauer.github.io/NotToday/) shows NotToday with a made-up homelab. There is no server behind it: everything runs in your browser, and what you change is gone after a reload.
 
 You can block and unblock, draw lines on the Sharing page, start a server and edit the never-block list. The rest can be looked at, not used.
 

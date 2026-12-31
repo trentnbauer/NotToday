@@ -8,7 +8,7 @@ import { log, UserError } from './bans.ts';
 import { transaction } from './db.ts';
 import type { Settings } from './settings.ts';
 
-const NAME = /^nottonight-\d{4}-\d{2}-\d{2}T\d{6}-(daily|manual|before-restore)\.db\.gz$/;
+const NAME = /^nottoday-\d{4}-\d{2}-\d{2}T\d{6}-(daily|manual|before-restore)\.db\.gz$/;
 const EVERY: Record<string, number> = { daily: 86_400_000, weekly: 7 * 86_400_000 };
 /** Never in a backup, and never touched by a restore. */
 const KEPT = ['secrets', 'sessions', 'traffic'];
@@ -22,7 +22,7 @@ export function createBackups(db: DatabaseSync, settings: Settings, dir: string)
   async function make(kind: 'daily' | 'manual' | 'before-restore'): Promise<string> {
     if (busy) throw new UserError(tx('A backup or restore is already running.'), 409);
     busy = true;
-    const name = `nottonight-${new Date().toISOString().replace(/\.\d+Z/, '').replaceAll(':', '')}-${kind}.db.gz`, part = join(dir, `.part-${process.pid}`);
+    const name = `nottoday-${new Date().toISOString().replace(/\.\d+Z/, '').replaceAll(':', '')}-${kind}.db.gz`, part = join(dir, `.part-${process.pid}`);
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       rmSync(part, { force: true });
@@ -57,7 +57,7 @@ export function createBackups(db: DatabaseSync, settings: Settings, dir: string)
     async restore(name: unknown, who: string): Promise<void> {
       const from = path(name), tmp = join(dir, `.restore-${process.pid}`);
       let file: Buffer, raw: Buffer;
-      try { file = readFileSync(from); } catch { throw new UserError(tx('NotTonight can’t read that backup file. The Backups page of the wiki shows how to copy one in.')); }
+      try { file = readFileSync(from); } catch { throw new UserError(tx('NotToday can’t read that backup file. The Backups page of the wiki shows how to copy one in.')); }
       try { raw = gunzipSync(file, { maxOutputLength: MOST }); } catch { throw new UserError(tx('That backup is damaged.')); }
       await make('before-restore');
       busy = true;

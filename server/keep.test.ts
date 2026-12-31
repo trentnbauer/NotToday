@@ -140,14 +140,14 @@ test('a backup that is damaged or named oddly changes nothing', async (t) => {
   await backups.make('manual');
   await call('/api/never/add', { target: '203.0.113.7', note: '' });
   for (const [n, data] of [['01', 'not gzip'], ['02', gzipSync('not a database')], ['03', gzipSync(Buffer.alloc(0))]] as const) {
-    const name = `nottonight-2026-01-${n}T000000-manual.db.gz`;
+    const name = `nottoday-2026-01-${n}T000000-manual.db.gz`;
     writeFileSync(join(dir, name), data);
     assert.equal((await call('/api/backups/restore', { name })).status, 400, n);
   }
   // One that this user may not read, such as a file that was copied in as root. A folder can't be read by anyone.
-  mkdirSync(join(dir, 'nottonight-2026-01-04T000000-manual.db.gz'));
-  assert.match((await call('/api/backups/restore', { name: 'nottonight-2026-01-04T000000-manual.db.gz' })).json.error, /can’t read/);
-  for (const name of ['../../etc/passwd', '', null, 'nottonight-2026-01-09T000000-manual.db.gz']) assert.equal((await call('/api/backups/restore', { name })).status, 404);
+  mkdirSync(join(dir, 'nottoday-2026-01-04T000000-manual.db.gz'));
+  assert.match((await call('/api/backups/restore', { name: 'nottoday-2026-01-04T000000-manual.db.gz' })).json.error, /can’t read/);
+  for (const name of ['../../etc/passwd', '', null, 'nottoday-2026-01-09T000000-manual.db.gz']) assert.equal((await call('/api/backups/restore', { name })).status, 404);
   assert.equal((await call(`/api/backups/file?name=${encodeURIComponent('../secret.key')}`)).status, 404);
   assert.equal(db.prepare('SELECT * FROM never').all().length, 1);
   assert.equal((await call('/api/state')).status, 200);
@@ -159,7 +159,7 @@ test('backups run on schedule, old ones go, and a failure is reported instead of
   await backups.tick();
   await backups.tick();
   assert.equal(backups.list().length, 1);
-  for (const d of ['01', '02', '03']) writeFileSync(join(dir, `nottonight-2026-01-${d}T000000-daily.db.gz`), '');
+  for (const d of ['01', '02', '03']) writeFileSync(join(dir, `nottoday-2026-01-${d}T000000-daily.db.gz`), '');
   await backups.make('daily');
   assert.equal(backups.list().length, 2);
   assert.ok(!backups.list().some((b) => /2026-01-0[12]/.test(b.name)));

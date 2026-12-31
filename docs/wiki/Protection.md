@@ -1,6 +1,6 @@
 # Protection
 
-NotTonight can block people on all your servers, so its own sign-in is worth guarding. This page is about NotTonight itself. For your other servers, see [Blocking](Blocking).
+NotToday can block people on all your servers, so its own sign-in is worth guarding. This page is about NotToday itself. For your other servers, see [Blocking](Blocking).
 
 ## Always on
 
@@ -9,10 +9,10 @@ NotTonight can block people on all your servers, so its own sign-in is worth gua
 
 ## Banning who keeps trying
 
-Add a small CrowdSec next to NotTonight. Download its compose file next to `compose.yaml`:
+Add a small CrowdSec next to NotToday. Download its compose file next to `compose.yaml`:
 
 ```bash
-curl -O https://raw.githubusercontent.com/trentnbauer/NotTonight/main/compose.crowdsec.yaml
+curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/compose.crowdsec.yaml
 ```
 
 Then add this line to `.env`, so every `docker compose` command uses both files:
@@ -21,9 +21,9 @@ Then add this line to `.env`, so every `docker compose` command uses both files:
 COMPOSE_FILE=compose.yaml:compose.crowdsec.yaml
 ```
 
-And start it with `docker compose up -d`. There is nothing else to set up: the engine makes its own login for NotTonight. After a minute, *Settings → Protection* says **CrowdSec is watching**.
+And start it with `docker compose up -d`. There is nothing else to set up: the engine makes its own login for NotToday. After a minute, *Settings → Protection* says **CrowdSec is watching**.
 
-An engine called **NotTonight** appears on the Sharing page. Draw a line from it to your servers if they should block those addresses too.
+An engine called **NotToday** appears on the Sharing page. Draw a line from it to your servers if they should block those addresses too.
 
 ## What gets an address banned
 
@@ -36,27 +36,27 @@ For 4 hours, and [longer for who comes back](Blocking#who-comes-back):
 
 Someone who is banned sees one line of text and no sign-in page.
 
-*Also keep everyone out that NotTonight blocks elsewhere* does the same for addresses that your other engines banned. Be careful with it: if you set off your own honeypot, you can't sign in from there until the ban ends.
+*Also keep everyone out that NotToday blocks elsewhere* does the same for addresses that your other engines banned. Be careful with it: if you set off your own honeypot, you can't sign in from there until the ban ends.
 
 ## A check instead of a ban
 
 *Let someone who is kept out show they are a person instead*, under *Settings → Protection*, puts Cloudflare Turnstile in front of the sign-in page for a banned address. It is off unless you switch it on, and needs [the two Turnstile keys](Sign-in#cloudflare-turnstile).
 
-- Whoever passes gets to the sign-in page and still has to sign in. It lasts 12 hours, for that address and browser, or until the address is banned again. A restart of NotTonight asks again.
+- Whoever passes gets to the sign-in page and still has to sign in. It lasts 12 hours, for that address and browser, or until the address is banned again. A restart of NotToday asks again.
 - If the check can't be done, because Cloudflare can't be reached, a key is missing, or in the first five minutes after a start, the ban stays as it is.
-- It counts for every ban that keeps people out of NotTonight, also the ones you made by hand.
+- It counts for every ban that keeps people out of NotToday, also the ones you made by hand.
 
-This is only about NotTonight's own pages. For your websites, see [Check for a person instead of blocking](Blocking#check-for-a-person-instead-of-blocking).
+This is only about NotToday's own pages. For your websites, see [Check for a person instead of blocking](Blocking#check-for-a-person-instead-of-blocking).
 
 ## The web firewall
 
-The CrowdSec next to NotTonight also checks each request before NotTonight answers it. This is CrowdSec's web firewall (AppSec), with its rules for known security holes, [NemesIIS](Security-holes) included. An attack is stopped, and one is enough to get its address banned.
+The CrowdSec next to NotToday also checks each request before NotToday answers it. This is CrowdSec's web firewall (AppSec), with its rules for known security holes, [NemesIIS](Security-holes) included. An attack is stopped, and one is enough to get its address banned.
 
 There is nothing to switch on. The rules are downloaded a moment after the engine starts, and new ones every day. *Settings → Protection* says **The web firewall checks each request**.
 
 It only sees the address, the method and the headers of requests from people who aren't signed in. Passwords, cookies and sign-in codes are never sent to it. If it doesn't answer, visitors get in as usual and the other checks go on.
 
-It guards NotTonight only. For your websites, see [Web firewall](Web-firewall).
+It guards NotToday only. For your websites, see [Web firewall](Web-firewall).
 
 ## Who is never kept out
 
@@ -65,7 +65,7 @@ It guards NotTonight only. For your websites, see [Web firewall](Web-firewall).
 - Browsers that are signed in.
 - Your other servers and apps, which come with their own key.
 
-If NotTonight sits behind a reverse proxy, set `TRUST_PROXY=true`. Without it every visitor seems to come from the proxy's address, so nobody is ever banned.
+If NotToday sits behind a reverse proxy, set `TRUST_PROXY=true`. Without it every visitor seems to come from the proxy's address, so nobody is ever banned.
 
 ## Locked out?
 
@@ -73,6 +73,6 @@ Set `PROTECTION_DISABLE=true` in `.env` and run `docker compose up -d`. That swi
 
 ## Is it working?
 
-*Settings → Protection* shows the last bad visit, how many attacks the web firewall stopped, how many addresses are kept out now, and what is wrong if something is. If the engine stops, or its web firewall doesn't work for ten minutes, there is a warning on the Blocked page and by [email](Email). NotTonight itself keeps working.
+*Settings → Protection* shows the last bad visit, how many attacks the web firewall stopped, how many addresses are kept out now, and what is wrong if something is. If the engine stops, or its web firewall doesn't work for ten minutes, there is a warning on the Blocked page and by [email](Email). NotToday itself keeps working.
 
 It is tested on every change with the real CrowdSec, and the check with Cloudflare's own test keys.

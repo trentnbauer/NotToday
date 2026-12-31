@@ -10,7 +10,7 @@ export type Known = {
   alerts: Attack[]; alertCount: number; history: { at: number; text: string; who: string }[];
 };
 
-/** Everything NotTonight knows about one blocked address, or about every address in a blocked network. */
+/** Everything NotToday knows about one blocked address, or about every address in a blocked network. */
 export function known(db: DatabaseSync, target: unknown, from: '' | 'open_' = ''): Known {
   const net = parseNet(String(target ?? ''));
   if (!net) throw new UserError(tx('That is not an address or a network. Write it like 203.0.113.7 or 203.0.113.0/24.'));

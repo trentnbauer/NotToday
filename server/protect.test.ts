@@ -21,7 +21,7 @@ async function app(t: TestContext, more: Record<string, string> = {}, doFetch?: 
   const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
   const visit = (from: string, path = '/', body?: unknown, cookie = '') => fetch(base + path, { headers: { 'x-forwarded-for': from, 'content-type': 'application/json', cookie }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) });
   const signIn = async (from: string) => (await visit(from, '/api/login', { password: OWNER })).headers.getSetCookie()[0]?.split(';')[0] ?? '';
-  const ban = (value: string, source = 'nottonight') => db.prepare('INSERT INTO bans VALUES (?, ?, ?, ?, ?, ?, 0, ?)').run(source, value, Date.now() + 1e6, Date.now(), 'x', '', '');
+  const ban = (value: string, source = 'nottoday') => db.prepare('INSERT INTO bans VALUES (?, ?, ?, ?, ?, ?, 0, ?)').run(source, value, Date.now() + 1e6, Date.now(), 'x', '', '');
   return { ...protect, dir, db, settings, visit, signIn, ban, log: () => readFileSync(join(dir, 'auth.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => l.replace(/^\d{10} /, '')) };
 }
 
@@ -31,7 +31,7 @@ test('wrong sign-ins and probes are logged, but never from home or the never-blo
   db.prepare("INSERT INTO never VALUES (?, '')").run(GOOD);
   for (const from of [BAD, GOOD, HOME]) { await visit(from, '/api/login', { password: 'wrong' }); await visit(from, '/.env'); await visit(from, '/nothing-here'); }
   await visit(BAD, '/api/login', { password: OWNER });
-  assert.deepEqual(log(), [`nottonight_auth ${BAD}`, `nottonight_probe ${BAD}`]);
+  assert.deepEqual(log(), [`nottoday_auth ${BAD}`, `nottoday_probe ${BAD}`]);
   assert.deepEqual(['/.git/config', '/wp-login.php', '/index.PHP', '/', '/web/src/main.ts', '/api/state'].map(isProbe), [true, true, true, false, false, false]);
 });
 
@@ -99,7 +99,7 @@ test('too many requests are refused, and a flood is reported once', async (t) =>
   const got = [];
   for (let i = 0; i < 15; i++) got.push((await visit(BAD, '/api/signin')).status);
   assert.deepEqual(got.slice(0, 5), [200, 200, 200, 429, 429]);
-  assert.deepEqual(log(), [`nottonight_flood ${BAD}`]);
+  assert.deepEqual(log(), [`nottoday_flood ${BAD}`]);
   for (let i = 0; i < 5; i++) assert.equal((await visit(HOME, '/api/signin')).status, 200);
 });
 

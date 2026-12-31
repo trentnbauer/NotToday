@@ -7,7 +7,7 @@ import { type Alert, authed, clockOff, type Engine, explain, fromList } from './
 import { holeOf } from './cves.ts';
 import { reason } from './reasons.ts';
 
-// CrowdSec's alerts, one per time an engine caught someone, whether or not it led to a ban. NotTonight keeps them longer than an engine
+// CrowdSec's alerts, one per time an engine caught someone, whether or not it led to a ban. NotToday keeps them longer than an engine
 // does (7 days by default), and asks the engine for the details only when someone opens one. Its own warnings are in alerts.ts.
 
 export type Attack = { id: number; source: string; alert: number; at: number; value: string; country: string; network: string; reason: string; scenario: string; attempts: number; banned: number };

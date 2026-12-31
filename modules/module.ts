@@ -1,4 +1,4 @@
-// What every blocker that isn't the Linux one shares: asking NotTonight for the list, reporting back, and lifting everything when it should.
+// What every blocker that isn't the Linux one shares: asking NotToday for the list, reporting back, and lifting everything when it should.
 // A blocker only says how its own firewall takes a list. See the wiki's Writing a blocker page.
 import { writeFileSync } from 'node:fs';
 import { tx } from '../lib/i18n.ts';
@@ -20,21 +20,21 @@ export type Blocker = {
   /** Makes the firewall match the list. Called every 10 seconds, so it does nothing when nothing changed. In test mode (live = false) nobody may be blocked.
    * `challenge`: visitors get a check that they are a person instead of a block. Only a service that shows web pages can do that; the others are never asked to. */
   sync(entries: string[], live: boolean, challenge?: boolean, countries?: Countries): Promise<Result>;
-  /** Lifts every block, also those of an earlier run. `gone`: the server was removed in NotTonight, so nothing should stay behind. */
+  /** Lifts every block, also those of an earlier run. `gone`: the server was removed in NotToday, so nothing should stay behind. */
   lift(gone: boolean): Promise<void>;
   /** Told to stop: a long sync ends early. */
   stopping?: () => void;
 };
 
-/** How long the last list stays when NotTonight can't be reached. */
+/** How long the last list stays when NotToday can't be reached. */
 export const KEEP = 4 * 3_600_000;
 const RETRY = 60_000;
 
-/** The list NotTonight sent, or null when it is something else, such as a sign-in page. */
+/** The list NotToday sent, or null when it is something else, such as a sign-in page. */
 export function readList(mode: string | null, text: string): { live: boolean; entries: string[] } | null {
   const entries = text.split('\n').filter(Boolean);
   if (mode !== 'live' && mode !== 'test') return null;
-  // NotTonight never sends a private or huge network. A list that has one isn't to be trusted at all.
+  // NotToday never sends a private or huge network. A list that has one isn't to be trusted at all.
   return entries.every((x) => { const n = parseNet(x); return n && !isPrivate(n) && !tooBroad(n); }) ? { live: mode === 'live', entries } : null;
 }
 
@@ -60,14 +60,14 @@ export function createRunner(blocker: Blocker, { url, key, doFetch = fetch, now 
   async function tick(): Promise<void> {
     let r: Response, text: string;
     try { r = await ask('/api/v1/blocklist'); text = await r.text(); } catch (e) {
-      if (now() - heard > KEEP) return lift(false, 'No contact with NotTonight for 4 hours. All blocks are lifted.');
-      return once(`Can’t reach NotTonight (${((e as Error).cause as { code?: string } | undefined)?.code ?? (e as Error).message}). Keeping the last list for up to 4 hours.`);
+      if (now() - heard > KEEP) return lift(false, 'No contact with NotToday for 4 hours. All blocks are lifted.');
+      return once(`Can’t reach NotToday (${((e as Error).cause as { code?: string } | undefined)?.code ?? (e as Error).message}). Keeping the last list for up to 4 hours.`);
     }
-    if (r.status === 401) return lift(true, 'NotTonight doesn’t know this key: the server was removed there, or NOTTONIGHT_KEY is wrong. All blocks are lifted.');
+    if (r.status === 401) return lift(true, 'NotToday doesn’t know this key: the server was removed there, or NOTTODAY_KEY is wrong. All blocks are lifted.');
     const list = r.status === 200 ? readList(r.headers.get('x-mode'), text) : null;
     if (!list) {
-      if (now() - heard > KEEP) return lift(false, 'No list from NotTonight for 4 hours. All blocks are lifted.');
-      return once(`What answered at ${url} is not a NotTonight list (HTTP ${r.status}), so nothing was changed.`);
+      if (now() - heard > KEEP) return lift(false, 'No list from NotToday for 4 hours. All blocks are lifted.');
+      return once(`What answered at ${url} is not a NotToday list (HTTP ${r.status}), so nothing was changed.`);
     }
     const challenge = r.headers.get('x-action') === 'challenge'; // anything else is a block
     heard = now();
@@ -105,7 +105,7 @@ export function need(name: string, ok = /./): string {
 
 /** Runs a blocker until the container is stopped. */
 export function run(name: string, blocker: Blocker): void {
-  const url = need('NOTTONIGHT_URL', /^https?:\/\/[^/]/), key = need('NOTTONIGHT_KEY');
+  const url = need('NOTTODAY_URL', /^https?:\/\/[^/]/), key = need('NOTTODAY_KEY');
   const say = (text: string) => console.log(`${new Date().toLocaleString('sv')} ${text}`);
   const runner = createRunner(blocker, { url, key, say });
   let stop = false, wake = () => {};

@@ -24,9 +24,9 @@ export async function signIn(done: () => Promise<void>, message = ''): Promise<v
   const [, kind, value] = /^#(second|error|invite)=(.*)$/.exec(location.hash) ?? [];
   if (kind) history.replaceState(null, '', location.pathname); // one-time codes don't stay in the address bar
   for (const d of document.querySelectorAll('dialog')) d.close();
-  document.title = 'NotTonight';
+  document.title = 'NotToday';
   const err = h('p', { class: 'err', role: 'alert' });
-  const page = (...kids: Kid[]) => { document.body.replaceChildren(h('main', { class: 'signin card' }, h('h1', {}, 'NotTonight'), ...kids)); document.querySelector<HTMLElement>('.signin [autofocus]')?.focus(); };
+  const page = (...kids: Kid[]) => { document.body.replaceChildren(h('main', { class: 'signin card' }, h('h1', {}, 'NotToday'), ...kids)); document.querySelector<HTMLElement>('.signin [autofocus]')?.focus(); };
   /** A form that says what went wrong under its fields. */
   const form = (kids: Kid[], text: string, send: () => Promise<Next>) => h('form', { onsubmit: async (e: Event) => {
     e.preventDefault();

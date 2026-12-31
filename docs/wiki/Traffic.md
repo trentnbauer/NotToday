@@ -17,7 +17,7 @@ A blocker from before this feature has to be updated first: `docker compose -f c
 1. Give the API token under *Settings → Cloudflare tunnel* two permissions: **Zone (Read)** and **Analytics (Read)**. No tunnel is needed for this.
 2. On the **Traffic** page, enter your domains. Subdomains are included and listed by name.
 
-NotTonight asks Cloudflare every 5 minutes. The first time it goes back one day. Cloudflare works these numbers out from a sample, so they are estimates. If your plan doesn't say what was blocked, every visit counts as let through, and the page says so.
+NotToday asks Cloudflare every 5 minutes. The first time it goes back one day. Cloudflare works these numbers out from a sample, so they are estimates. If your plan doesn't say what was blocked, every visit counts as let through, and the page says so.
 
 This was tested against a pretend Cloudflare only, not yet with a real account.
 

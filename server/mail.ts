@@ -45,8 +45,8 @@ export function createMail(settings: Settings, { timeout = 20_000, verify = true
       const talk = async (): Promise<void> => {
         if (safe) await tls(); else listen(connect({ host, port }));
         await say(null, 220);
-        let can = await say('EHLO nottonight.local', 250);
-        if (!safe && /^250[ -]STARTTLS/im.test(can)) { await say('STARTTLS', 220); await tls(sock); safe = true; can = await say('EHLO nottonight.local', 250); }
+        let can = await say('EHLO nottoday.local', 250);
+        if (!safe && /^250[ -]STARTTLS/im.test(can)) { await say('STARTTLS', 220); await tls(sock); safe = true; can = await say('EHLO nottoday.local', 250); }
         if (user) {
           if (!safe) throw new UserError(tx('The mail server {at} offers no encryption, so the password was not sent.', { at }), 409);
           if (/^250[ -]AUTH .*PLAIN/im.test(can)) await say(`AUTH PLAIN ${b64(`\0${user}\0${get('SMTP_PASSWORD')}`)}`, 235);
@@ -66,7 +66,7 @@ export function createMail(settings: Settings, { timeout = 20_000, verify = true
 }
 export type Mail = ReturnType<typeof createMail>;
 
-/** NotTonight's own address, for a link in a message. Only known when it runs the tunnel. */
+/** NotToday's own address, for a link in a message. Only known when it runs the tunnel. */
 export const appLink = (settings: Settings): string => { const host = settings.on('TUNNEL_ENABLED') && settings.get('APP_HOSTNAME'); return host ? `https://${host}/` : ''; };
 
 /** Tells everyone in ALERT_EMAILS what just went wrong, in their own language. Called from a timer: never throws. */
@@ -75,7 +75,7 @@ export async function alertMail(db: DatabaseSync, settings: Settings, mail: Mail
   const link = appLink(settings);
   await Promise.all(settings.list('ALERT_EMAILS').map((to) => {
     const [l, l2] = langOf(db.prepare('SELECT lang, locale FROM users WHERE email = ?').get(to) as { lang: string; locale: string } | undefined);
-    return inLang(l, l2, () => mail.send(to, texts.length === 1 ? tlog(texts[0]) : tl('NotTonight: {n} things need a look', { n: texts.length }), [...texts.map((x) => tlog(x)), ...(link ? ['', link] : [])].join('\n')))
+    return inLang(l, l2, () => mail.send(to, texts.length === 1 ? tlog(texts[0]) : tl('NotToday: {n} things need a look', { n: texts.length }), [...texts.map((x) => tlog(x)), ...(link ? ['', link] : [])].join('\n')))
       .catch((e: Error) => console.log(`An alert could not be emailed: ${e.message}`));
   }));
 }

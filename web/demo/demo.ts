@@ -95,7 +95,7 @@ if (typeof window !== 'undefined') {
   };
   const version = document.documentElement.dataset.version, bar = document.createElement('p'), link = document.createElement('a');
   bar.className = 'demo';
-  link.href = 'https://github.com/trentnbauer/NotTonight';
+  link.href = 'https://github.com/trentnbauer/NotToday';
   link.textContent = version ? tl('Version {version} on GitHub', { version }) : 'GitHub';
   bar.append(tl('This is a demo. Everything in it is made up, and what you change is gone after a reload.'), ' ', link);
   document.body.before(bar); // the pages replace everything inside the body

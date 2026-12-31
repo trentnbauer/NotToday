@@ -73,7 +73,7 @@ function pretend(t: TestContext, script: string, more: Record<string, string> = 
   const dir = mkdtempSync(join(tmpdir(), 'nt-test-')), ssh = join(dir, 'ssh'), db = openDb(':memory:');
   writeFileSync(ssh, `#!/bin/sh\necho "$@" >> ${dir}/args\n${script}\n`); chmodSync(ssh, 0o755);
   const settings = openSettings(db, { DATA_DIR: dir, HONEYPOT_SSH: 'root@192.0.2.10:2200', ...more }, openVault(db, 'y'.repeat(32)));
-  settings.vault.set('honeypot:key', JSON.stringify({ key: 'private', pub: 'ssh-ed25519 public nottonight' }));
+  settings.vault.set('honeypot:key', JSON.stringify({ key: 'private', pub: 'ssh-ed25519 public nottoday' }));
   const honeypot = createHoneypot(db, settings, { ssh, pause: 50 });
   t.after(() => { honeypot.stop(); rmSync(dir, { recursive: true, force: true }); });
   return { dir, db, honeypot, args: () => (existsSync(join(dir, 'args')) ? readFileSync(join(dir, 'args'), 'utf8').trim().split('\n') : []) };
@@ -81,7 +81,7 @@ function pretend(t: TestContext, script: string, more: Record<string, string> = 
 
 test('follows the logs, says what is missing, and connects again', async (t) => {
   const { honeypot, args, db } = pretend(t, `echo 'Authenticated to 192.0.2.10 using "publickey".' >&2; echo "tail: cannot open '/logs/cowrie.json' for reading: No such file or directory" >&2; sleep 0.2; echo "tail: '/logs/cowrie.json' has appeared;  following new file" >&2; echo '${cowrie('session.connect')}'; sleep 0.3`, { HONEYPOT_LOGS: '/logs/' });
-  assert.equal((await honeypot.line()).line, 'restrict,command="tail -q -n +1 -F /logs/cowrie.json /logs/opencanary.json" ssh-ed25519 public nottonight');
+  assert.equal((await honeypot.line()).line, 'restrict,command="tail -q -n +1 -F /logs/cowrie.json /logs/opencanary.json" ssh-ed25519 public nottoday');
   honeypot.sync();
   await until(() => /no log at \/logs\/cowrie.json/.test(honeypot.view().error));
   await until(() => honeypot.view().status === 'connected' && !honeypot.view().error);
@@ -92,7 +92,7 @@ test('follows the logs, says what is missing, and connects again', async (t) => 
 });
 
 test('says in plain words why it can’t connect', async (t) => {
-  for (const [says, error] of [['root@192.0.2.10: Permission denied (publickey).', /doesn’t know NotTonight’s key/], ['Host key verification failed.', /different host key/], ['ssh: connect to host 192.0.2.10 port 22: Connection refused', /can’t be reached/]] as const) {
+  for (const [says, error] of [['root@192.0.2.10: Permission denied (publickey).', /doesn’t know NotToday’s key/], ['Host key verification failed.', /different host key/], ['ssh: connect to host 192.0.2.10 port 22: Connection refused', /can’t be reached/]] as const) {
     const { honeypot } = pretend(t, `echo '${says}' >&2; exit 255`);
     honeypot.sync();
     await until(() => honeypot.view().status === 'broken');

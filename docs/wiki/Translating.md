@@ -1,16 +1,16 @@
-# Translating NotTonight
+# Translating NotToday
 
-NotTonight is ready for other languages. Every word it shows goes through one translation step: pages, messages, emails, notifications and error messages. A language is one file. If you'd like NotTonight in your language, add that file.
+NotToday is ready for other languages. Every word it shows goes through one translation step: pages, messages, emails, notifications and error messages. A language is one file. If you'd like NotToday in your language, add that file.
 
 ## How it works
 
-- **The English text is the key.** In the code, text is written as `tl('Save')`. The file `lib/locales/en.json` lists every text NotTonight shows. A language file maps each English text to its translation:
+- **The English text is the key.** In the code, text is written as `tl('Save')`. The file `lib/locales/en.json` lists every text NotToday shows. A language file maps each English text to its translation:
 
   ```json
   { "Save": "Speichern", "{n} items": "{n} Einträge" }
   ```
 
-- **Placeholders** in braces, such as `{n}` or `{name}`, are filled in by NotTonight. Keep each one exactly as it is, in whatever position your language needs. A test checks this.
+- **Placeholders** in braces, such as `{n}` or `{name}`, are filled in by NotToday. Keep each one exactly as it is, in whatever position your language needs. A test checks this.
 - **Anything left out stays in English.** You can translate a file bit by bit.
 - **Dates, numbers and money** follow each person's locale on their own. You don't translate them.
 - **Which language a person sees:** their own choice in Settings, else their browser's language, else English.

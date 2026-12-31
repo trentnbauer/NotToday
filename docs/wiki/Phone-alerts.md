@@ -1,6 +1,6 @@
 # Phone alerts
 
-NotTonight can send its warnings to your phone: an attack starting, an engine or server that has gone quiet, a list that can't be read or a failed backup. Set it up under *Settings → Phone alerts*. Use ntfy, Discord or Telegram, or more than one: each gets every warning.
+NotToday can send its warnings to your phone: an attack starting, an engine or server that has gone quiet, a list that can't be read or a failed backup. Set it up under *Settings → Phone alerts*. Use ntfy, Discord or Telegram, or more than one: each gets every warning.
 
 Save first, then press *Send a test*. If it fails, the message says what the service answered.
 
@@ -28,9 +28,9 @@ Your own ntfy server works too. If its topic is protected, add an access token.
 ## Good to know
 
 - Each warning is sent once, when it starts. Nothing is sent when it is over.
-- When a service can't be reached, NotTonight tries again every minute for as long as the warning lasts. It also shows a warning of its own on the pages, and sends that by email and the other services you set up.
+- When a service can't be reached, NotToday tries again every minute for as long as the warning lasts. It also shows a warning of its own on the pages, and sends that by email and the other services you set up.
 - The messages contain the names of your engines, servers and lists, and pass through the service you choose.
-- If NotTonight itself or its internet connection is down, nothing can be sent.
+- If NotToday itself or its internet connection is down, nothing can be sent.
 - The addresses and tokens are encrypted, and never shown again after saving.
 
 ntfy is tested against a real ntfy server. Discord and Telegram are tested against a stand-in only.

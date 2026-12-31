@@ -1,10 +1,10 @@
-# NotTonight: plan and handover
+# NotToday: plan and handover
 
-Written 31 December 2026 for whoever picks this up next, person or coding agent. Read [AGENTS.md](AGENTS.md), [TEMPLATE.md](TEMPLATE.md) and [DESIGN.md](DESIGN.md) as well: they hold the working rules, and this file only covers what is particular to NotTonight.
+Written 31 December 2026 for whoever picks this up next, person or coding agent. Read [AGENTS.md](AGENTS.md), [TEMPLATE.md](TEMPLATE.md) and [DESIGN.md](DESIGN.md) as well: they hold the working rules, and this file only covers what is particular to NotToday.
 
 ## In short
 
-NotTonight is a web app for people who run [CrowdSec](https://www.crowdsec.net/) on several servers. When one server catches an attacker, the others block them too, and everything is managed from one page.
+NotToday is a web app for people who run [CrowdSec](https://www.crowdsec.net/) on several servers. When one server catches an attacker, the others block them too, and everything is managed from one page.
 
 It started with one wish: anyone who touches the honeypot should be blocked on every other server. It will also replace two things in Trent's homelab: the CrowdSec Web UI, and the honeypot's Grafana dashboard.
 
@@ -25,7 +25,7 @@ It started with one wish: anyone who touches the honeypot should be blocked on e
 | Decision | What it means |
 |---|---|
 | Build our own app | Not a fork of the CrowdSec Web UI, and not based on `hhftechnology/crowdsec_manager`. |
-| Replace the CrowdSec Web UI and the Grafana dashboard | Both keep running until NotTonight has proven it can do their job. |
+| Replace the CrowdSec Web UI and the Grafana dashboard | Both keep running until NotToday has proven it can do their job. |
 | Block on each server, not at the router | The router can't do it, and CrowdSec on the UniFi gateway broke the gateway. Don't rely on either. |
 | One row per attacker | An address must never show up once per engine. |
 | Easy to unblock | For example, after Trent sets off the honeypot during a test. |
@@ -38,17 +38,17 @@ It started with one wish: anyone who touches the honeypot should be blocked on e
 ## How it works
 
 ```
-CrowdSec engines ──(app reads bans)──> NotTonight ──(block list)──> module on each server
+CrowdSec engines ──(app reads bans)──> NotToday ──(block list)──> module on each server
 ```
 
-- **Engines** find attackers. NotTonight signs in to each one and reads its bans every 10 seconds. It ignores CrowdSec's community list.
-- **NotTonight** merges the bans into one row per attacker and works out which server should block what, following the lines on the Sharing page.
-- **Modules** do the blocking. Each is a small separate container that asks NotTonight for its list with its own key and reports back. A module never sees an engine's login.
+- **Engines** find attackers. NotToday signs in to each one and reads its bans every 10 seconds. It ignores CrowdSec's community list.
+- **NotToday** merges the bans into one row per attacker and works out which server should block what, following the lines on the Sharing page.
+- **Modules** do the blocking. Each is a small separate container that asks NotToday for its list with its own key and reports back. A module never sees an engine's login.
 
 Why it is built this way:
 
 - **Bans are never copied into the other engines.** The first design did that, and it filled the list with duplicates.
-- **Connections only go towards the honeypot.** NotTonight connects to the honeypot's engine. The honeypot server never connects to NotTonight and holds no secrets, because it is meant to be attacked.
+- **Connections only go towards the honeypot.** NotToday connects to the honeypot's engine. The honeypot server never connects to NotToday and holds no secrets, because it is meant to be attacked.
 - **Block lists go to modules, not engines**, for the same reason: no duplicates.
 
 ### Safety rules to keep
@@ -58,7 +58,7 @@ Why it is built this way:
 - Addresses on the never-block list always win, including against a banned network that contains them.
 - **Safety stop:** if a list has more than 200 entries and has grown to more than three times its last size, new entries wait until someone accepts them. So do new large networks when a list would block more than about 2% of the internet. Removals still go through.
 - Each server has a limit on list size (5,000 by default).
-- If NotTonight can't be reached, a server keeps its last list for up to 4 hours. If an engine can't be reached, its last known bans stay until they expire.
+- If NotToday can't be reached, a server keeps its last list for up to 4 hours. If an engine can't be reached, its last known bans stay until they expire.
 - Stopping the module removes all of its firewall rules.
 - Unblocking works even while an engine is offline. A new attack after that bans the address again.
 
@@ -131,11 +131,11 @@ The prototype was written before this repository existed, so it doesn't follow t
 
 ### Things learned the hard way
 
-- **Unbanning:** `DELETE /v1/decisions?value=<address>` works, but `scope=Ip` makes CrowdSec 1.8.3 answer with HTTP 500. NotTonight deletes by id (`/v1/decisions/<id>`), so a ban made after the unblock survives.
-- **Signing in to CrowdSec** needs a `User-Agent` such as `nottonight/1.0`.
+- **Unbanning:** `DELETE /v1/decisions?value=<address>` works, but `scope=Ip` makes CrowdSec 1.8.3 answer with HTTP 500. NotToday deletes by id (`/v1/decisions/<id>`), so a ban made after the unblock survives.
+- **Signing in to CrowdSec** needs a `User-Agent` such as `nottoday/1.0`.
 - **Docker traffic:** published container ports skip the firewall's `input` chain. The module has to check `forward` as well, before Docker's own rules.
 - **Existing setups:** the prototype reads the same `CONFIG_INSTANCES_n_…` lines as the CrowdSec Web UI, so its `.env` can be reused. When there is no password in `.env`, it uses the login that Trent's Web UI stack saved in its secrets volume.
-- **`no-new-privileges` stopped a container from starting on the server NotTonight is planned for** ("operation not permitted", probably because Docker was installed from snap). The template's `compose.yaml` sets it, so test this first.
+- **`no-new-privileges` stopped a container from starting on the server NotToday is planned for** ("operation not permitted", probably because Docker was installed from snap). The template's `compose.yaml` sets it, so test this first.
 
 ## Build order
 
@@ -186,7 +186,7 @@ Each part should be useful on its own.
 - [x] Website visitors from Cloudflare, read from its GraphQL analytics, which are sampled. Not yet tried on a real account.
 - [x] Cloudflare module, because websites behind the tunnel are not covered by a server's firewall. Not yet tried on a real account.
 - [x] Proxmox module. One covers every virtual machine. Its safety test runs against a pretend Proxmox only: Trent chose to leave a real one for later.
-- [x] A check that a visitor is a person instead of a ban, asked for by Trent as an option: Cloudflare's own check for websites behind it, Turnstile for NotTonight itself. The Cloudflare one is not yet tried on a real account.
+- [x] A check that a visitor is a person instead of a ban, asked for by Trent as an option: Cloudflare's own check for websites behind it, Turnstile for NotToday itself. The Cloudflare one is not yet tried on a real account.
 - [x] Blocking whole countries for each server, asked for by Trent: on Linux with the registries' networks, at Cloudflare in the same rule. Proxmox can't. The Cloudflare side is not yet tried on a real account.
 - [x] Forecasts, such as which networks attack most
 - [x] A short guide to writing a module
