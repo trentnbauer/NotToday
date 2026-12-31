@@ -51,6 +51,7 @@ Check visible changes in the real app, in both themes, with long names and on a 
 - **Keyboard:** a button or link inside `live()` keeps the focus when the page refreshes: links by themselves, buttons when they have a `data-k`. A new page starts at its heading. Buttons in a table row are read out with the first cell of their row. A dialog that only shows something closes with *Close*, not *Cancel*.
 - **Lists:** the search comes first above a list, then its filters. On a phone, a row with one button has it at the side, and rows with more have them underneath. Small facts on one line are separated by commas.
 - **Charts** use one colour, `--accent-line`, and are drawn by `columns()` and `topList()` in `web/src/attacks.ts`. Every value can also be read without hovering.
+- **Logo** (`web/src/logo.svg`): a sun for “today” with the bar of a no-entry sign for “not”. The same file is the favicon and sits beside the name, through `logo()`. `web/src/touch-icon.png` is the same picture without round corners, for a phone's home screen: change both together.
 - The accent is amber (`--accent`), always with dark text on it. Lines and outlines use `--accent-line`, which is darker in the light theme.
 - Text from engines and attackers is only ever added as text (`h()` in `web/src/main.ts`), never as HTML.
 - **Nobody is blocked** (paused, or `BLOCKING_DISABLE`): a red-edged notice on top of every page, for as long as it lasts. *Pause blocking* sits under the menu, on a phone in the top bar.

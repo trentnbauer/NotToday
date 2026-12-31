@@ -70,7 +70,7 @@ async function app(t: TestContext, engines: { url: string }[] = [], trustProxy =
 test('answers /healthz, the pages and 404, and needs a sign-in for everything else', async (t) => {
   const { call, ui } = await app(t);
   assert.equal((await call('/healthz')).text, 'ok');
-  for (const path of ['/', '/web/src/main.ts', '/web/src/theme.js', '/web/src/styles.css', '/lib/i18n.ts']) assert.equal((await call(path)).status, 200, path);
+  for (const path of ['/', '/web/src/main.ts', '/web/src/theme.js', '/web/src/styles.css', '/web/src/logo.svg', '/web/src/touch-icon.png', '/lib/i18n.ts']) assert.equal((await call(path)).status, 200, path);
   assert.doesNotMatch((await call('/web/src/main.ts')).text, /interface Window/); // the browser can't read types
   for (const path of ['/nope', '/server/app.ts', '/lib/../package.json']) assert.equal((await call(path)).status, 404, path);
   for (const path of ['/api/state', '/api/nope', '/api/v1/bans', '/api/v1/blocklist']) assert.equal((await call(path)).status, 401, path);

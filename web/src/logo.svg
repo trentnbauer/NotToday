@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A sun for "today", with the bar of a no-entry sign for "not". -->
+  <rect width="32" height="32" rx="7" fill="#14171a"/>
+  <path d="M16 2.4L18.6 6.1L22.8 4.2L23.2 8.8L27.8 9.2L25.9 13.4L29.6 16L25.9 18.6L27.8 22.8L23.2 23.2L22.8 27.8L18.6 25.9L16 29.6L13.4 25.9L9.2 27.8L8.8 23.2L4.2 22.8L6.1 18.6L2.4 16L6.1 13.4L4.2 9.2L8.8 8.8L9.2 4.2L13.4 6.1z" fill="#f3b13f" stroke="#f3b13f" stroke-linejoin="round"/>
+  <rect x="9.5" y="13.8" width="13" height="4.4" rx="1" fill="#14171a"/>
+</svg>
