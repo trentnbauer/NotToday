@@ -117,6 +117,13 @@ api /api/link "{\"source\":\"list:$list\",\"server\":1,\"on\":true}" >/dev/null
 until_ok 30 "a shared list blocks the attacker" blocked attacker
 until_ok 1 "but not an address on the never-block list" visits bystander
 
+counts() { api /api/traffic '{"days":1}' | jq -e --arg a "$1" ".rows[] | select(.value == \$a) | $2"; }
+api /api/servers/traffic '{"id":1,"on":true}' >/dev/null
+sleep 12
+visits bystander >/dev/null; visits attacker >/dev/null || true
+until_ok 100 "with counting on, the bystander is counted as let through" counts "$BYSTANDER" '.passed > 0 and .stopped == 0'
+until_ok 5 "and the attacker as stopped" counts "$ATTACKER" '.passed == 0 and .stopped > 0'
+until_ok 1 "and still can't get in" blocked attacker
 docker exec "$p-engine" cscli allowlists create friends -d "Never ban" >/dev/null
 docker exec "$p-engine" cscli allowlists add friends "$ATTACKER" >/dev/null
 until_ok 80 "NotTonight reads the engine's allowlist" has ".allowlists[0].name == \"friends\" and .allowlists[0].entries[0].value == \"$ATTACKER\" and .allowlists[0].entries[0].until == 0"

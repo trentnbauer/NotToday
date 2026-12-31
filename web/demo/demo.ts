@@ -1,6 +1,7 @@
 // The online demo: answers the pages' own calls in the browser, from data that scripts/demo.ts took from the real server.
 // A few changes work, on a copy that is gone after a reload. Everything else is refused.
 import { tl } from '../../lib/i18n.ts';
+import type { View } from '../src/traffic.ts';
 import { country, type State } from '../src/ui.ts';
 import type { Attack, Detail } from '../../server/attacks.ts';
 
@@ -30,6 +31,11 @@ export function createDemo({ made, answers, attacks }: Demo, start = Date.now())
   const server = (id: unknown) => state.servers.find((s) => s.id === id)!;
   const edits: Record<string, (b: Body) => unknown> = {
     '/api/me/lang': () => ({}),
+    '/api/traffic': (b) => { // one sample for every period
+      const t = all['/api/traffic'] as View, find = String(b.find ?? '').trim().toLowerCase();
+      return { ...t, rows: t.rows.filter((r) => (!b.source || r.sources.includes(String(b.source))) && r.value.includes(find)) };
+    },
+    '/api/servers/traffic': (b) => { server(b.id).traffic = b.on === true; },
     '/api/attacks': (b) => { // the same answer as attacks() in server/attacks.ts
       const starts = b.starts as number[], q = String(b.q).trim().toLowerCase();
       const found = alerts.filter((a) => a.at >= starts[0] && (!b.source || a.source === b.source) && [a.value, a.network, a.reason, a.scenario, country(a.country)].join('\n').toLowerCase().includes(q));

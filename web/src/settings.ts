@@ -184,18 +184,17 @@ function tunnel(): Kid[] {
 
 // ---- Protection of NotTonight itself ----
 
-type Protection = { mode: 'off' | 'crowdsec' | 'fail2ban'; disabled: boolean; problem: string; last: { at: number; kind: string; address: string } | null; bans: { address: string; until: number }[]; caught: number };
+type Protection = { on: boolean; disabled: boolean; problem: string; last: { at: number; kind: string; address: string } | null; caught: number };
 const KINDS: Record<string, () => string> = { auth: () => tl('a wrong sign-in'), probe: () => tl('looking for weak spots'), flood: () => tl('too many requests') };
 function protection(): Kid[] {
-  const state = (p: Protection) => (p.disabled ? tl('Switched off by PROTECTION_DISABLE in .env') : p.mode === 'off' ? tl('No bans yet, only the limit below') : p.problem ? tl('Not working') : p.mode === 'crowdsec' ? tl('CrowdSec is watching') : tl('fail2ban is watching'));
+  const state = (p: Protection) => (p.disabled ? tl('Switched off by PROTECTION_DISABLE in .env') : !p.on ? tl('No bans yet, only the limit below') : p.problem ? tl('Not working') : tl('CrowdSec is watching'));
   return [h('p', { class: 'muted' }, tl('Keeps out whoever guesses at the sign-in of NotTonight itself. Home addresses, the never-block list and people who are signed in are always let through.')), h('br'),
-    later<Protection>('/api/protection', (p, again) => [
-      h('div', { class: 'card ticks form' }, h('strong', { class: p.mode === 'off' || p.disabled ? '' : p.problem ? 'bad' : 'ok' }, state(p)), p.mode === 'off'
-        ? [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)), h('p', { class: 'muted small' }, tl('Start NotTonight with compose.crowdsec.yaml or compose.fail2ban.yaml to ban addresses that keep trying. The Protection page of the wiki shows how.'))]
+    later<Protection>('/api/protection', (p) => [
+      h('div', { class: 'card ticks form' }, h('strong', { class: !p.on || p.disabled ? '' : p.problem ? 'bad' : 'ok' }, state(p)), !p.on
+        ? [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)), h('p', { class: 'muted small' }, tl('Start NotTonight with compose.crowdsec.yaml to ban addresses that keep trying. The Protection page of the wiki shows how.'))]
         : [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)),
           h('p', { class: 'muted small' }, p.last ? tl('Last bad visit: {kind} from {address}, {time} ago', { kind: KINDS[p.last.kind](), address: p.last.address, time: span(Date.now() - p.last.at) }) : tl('No bad visits since the last start.')),
-          h('p', { class: 'muted small' }, tl('Kept out now: {n}', { n: num(p.caught) }))]), h('br'),
-      p.bans.length > 0 && table([tl('Address'), tl('Ends in'), ''], p.bans.map((b) => h('tr', {}, h('td', { class: 'mono' }, b.address), h('td', { 'data-l': tl('Ends in') }, span(b.until - Date.now())), h('td', { class: 'act' }, h('div', {}, button(tl('Unblock'), () => api('/api/protection/lift', { address: b.address }).then(again, say), 'sm'))))), '')]), h('br'),
+          h('p', { class: 'muted small' }, tl('Kept out now: {n}', { n: num(p.caught) }))])]), h('br'),
     settingsCard(tl('Limits'), null, group('protect'))];
 }
 

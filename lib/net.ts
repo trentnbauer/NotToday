@@ -67,3 +67,5 @@ export const PRIVATE = nets('0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.
 export const isPrivate = (n: Net) => PRIVATE.some((p) => contains(p, n));
 /** Too much of the internet for one ban: a typo here could lock everyone out. */
 export const tooBroad = (n: Net) => n.len < (n.v === 4 ? 8 : 16);
+/** How much a written network holds, where 1 is the biggest one ban may be: a /8, or a /16 for IPv6. */
+export const sizeOf = (net: string): number => { const [ip, len] = net.split('/'), v6 = ip.includes(':'); return 2 ** ((v6 ? 16 : 8) - Number(len ?? (v6 ? 128 : 32))); };

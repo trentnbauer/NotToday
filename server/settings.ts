@@ -11,6 +11,7 @@ export type Setting = { name: string; group: string; label: string; kind: Kind; 
 
 /** How many sign-in providers there can be. shortcut: a fixed number, raise it when someone needs a fifth. */
 export const PROVIDERS = [1, 2, 3, 4];
+const HOST = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i;
 const s = (group: string, name: string, label: string, kind: Kind = 'text', more: Partial<Setting> = {}): Setting => ({ group, name, label, kind, def: '', ...more });
 export const SETTINGS: Setting[] = [
   s('signin', 'SESSION_DAYS', tx('Days a sign-in lasts'), 'number', { def: '14', min: 1, max: 365 }),
@@ -26,7 +27,7 @@ export const SETTINGS: Setting[] = [
   s('tunnel', 'TUNNEL_ENABLED', tx('Run the tunnel'), 'switch', { def: 'false' }),
   s('tunnel', 'CLOUDFLARE_API_TOKEN', tx('API token'), 'secret'),
   s('tunnel', 'CLOUDFLARE_ACCOUNT_ID', tx('Account ID'), 'text', { ok: /^[0-9a-f]{32}$/i }),
-  s('tunnel', 'APP_HOSTNAME', tx('Address, such as nottonight.example.com'), 'text', { ok: /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/i }),
+  s('tunnel', 'APP_HOSTNAME', tx('Address, such as nottonight.example.com'), 'text', { ok: HOST }),
   s('tunnel', 'TUNNEL_NAME', tx('Name of the tunnel at Cloudflare'), 'text', { def: 'NotTonight' }),
   s('tunnel', 'TUNNEL_ACCESS', tx('Cloudflare Access in front: only people with an account get through'), 'switch', { def: 'true' }),
   s('tunnel-own', 'TUNNEL_TOKEN', tx('Tunnel token'), 'secret'),
@@ -46,6 +47,7 @@ export const SETTINGS: Setting[] = [
   s('honeypot', 'HONEYPOT_LOGS', tx('Folder of its logs, on the honeypot'), 'text', { def: '/var/lib/docker/volumes/honeypot_logs/_data', ok: /^\/[\w./-]+$/ }),
   s('protect', 'RATE_LIMIT', tx('Requests one address may make in a minute (0: no limit)'), 'number', { def: '300', min: 0, max: 100_000 }),
   s('protect', 'PROTECT_ALL', tx('Also keep everyone out that NotTonight blocks elsewhere'), 'switch', { def: 'false' }),
+  s('traffic', 'TRAFFIC_DOMAINS', tx('Domains to count, with commas between them'), 'list', { ok: HOST }),
   s('turnstile', 'TURNSTILE_SITE_KEY', tx('Site key')),
   s('turnstile', 'TURNSTILE_SECRET_KEY', tx('Secret key'), 'secret'),
 ];

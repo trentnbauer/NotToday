@@ -32,7 +32,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: docker compose config --quiet
-      - run: docker compose -f compose.blocker.yaml config --quiet
+      - run: for f in compose.blocker.yaml compose.cloudflare.yaml compose.proxmox.yaml; do docker compose -f "$f" config --quiet; done
       - name: Sign-in against the real Cloudflare Turnstile
         run: node --disable-warning=ExperimentalWarning scripts/turnstile-live.ts
 
@@ -130,6 +130,13 @@ jobs:
             docker pull "$BLOCKER_IMAGE"
           fi
           docker/crowdsec/test.sh
+      - name: Start the Cloudflare and Proxmox blockers from this image
+        env:
+          RELEASE_VERSION: ${{ inputs.release-version }}
+          APP_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          APP_IMAGE=app:ci; [ -z "$RELEASE_VERSION" ] || APP_IMAGE="$IMAGE@$APP_DIGEST"
+          APP_IMAGE="$APP_IMAGE" docker/modules/test.sh
       - name: Read a real honeypot, and copy its history from a real Grafana and Loki
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
@@ -137,6 +144,13 @@ jobs:
         run: |
           APP_IMAGE=app:ci; [ -z "$RELEASE_VERSION" ] || APP_IMAGE="$IMAGE@$APP_DIGEST"
           APP_IMAGE="$APP_IMAGE" docker/honeypot/test.sh
+      - name: Guess at the sign-in, with the real CrowdSec next to the app
+        env:
+          RELEASE_VERSION: ${{ inputs.release-version }}
+          APP_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          export APP_IMAGE=app:ci; [ -z "$RELEASE_VERSION" ] || APP_IMAGE="$IMAGE@$APP_DIGEST"
+          docker/protect/test.sh
       - name: A real Cloudflare tunnel, with the app checking who comes through
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
@@ -144,14 +158,6 @@ jobs:
         run: |
           APP_IMAGE=app:ci; [ -z "$RELEASE_VERSION" ] || APP_IMAGE="$IMAGE@$APP_DIGEST"
           APP_IMAGE="$APP_IMAGE" docker/tunnel/test.sh
-      - name: Guess at the sign-in, with the real CrowdSec and the real fail2ban next to the app
-        env:
-          RELEASE_VERSION: ${{ inputs.release-version }}
-          APP_DIGEST: ${{ steps.build.outputs.digest }}
-        run: |
-          export APP_IMAGE=app:ci; [ -z "$RELEASE_VERSION" ] || APP_IMAGE="$IMAGE@$APP_DIGEST"
-          docker/protect/test.sh crowdsec
-          docker/protect/test.sh fail2ban
       - name: Record tested digest
         if: inputs.release-version != ''
         env:

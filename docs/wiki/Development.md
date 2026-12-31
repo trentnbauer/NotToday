@@ -21,19 +21,21 @@ docker build -f docker/blocker/Dockerfile -t nottonight-blocker:ci .
 APP_IMAGE=nottonight:ci BLOCKER_IMAGE=nottonight-blocker:ci docker/crowdsec/test.sh
 ```
 
+`docker/modules/test.sh` starts the Cloudflare and Proxmox blockers from the app's image. It checks that they run and report to NotTonight, not that they block.
+
 ## The test with a real honeypot
 
 `docker/honeypot/test.sh` starts Cowrie, OpenCanary, an SSH server, Loki and Grafana. A visitor logs in and types a command, and the app has to show it, connect again after the honeypot was away, and copy the old history without counting anything twice. It runs in CI on every pull request: `APP_IMAGE=nottonight:ci docker/honeypot/test.sh`.
 
 ## The test of NotTonight's own protection
 
-`docker/protect/test.sh crowdsec` and `docker/protect/test.sh fail2ban` start the compose files the way users do, from a folder with nothing else in it. One visitor guesses passwords and gets banned, another mistypes once and doesn't. It also runs in CI:
+`docker/protect/test.sh` starts the compose files the way users do, from a folder with nothing else in it. One visitor guesses passwords and gets banned, another mistypes once and doesn't. It also runs in CI:
 
 ```bash
-APP_IMAGE=nottonight:ci docker/protect/test.sh crowdsec
+APP_IMAGE=nottonight:ci docker/protect/test.sh
 ```
 
-What the two containers start with is in `docker/protect/`. It ships in NotTonight's image, which copies it to the shared volume at every start, so users never download it.
+What the engine starts with is in `docker/protect/`. It ships in NotTonight's image, which copies it to the shared volume at every start, so users never download it.
 
 ## Setting up a new repository from the template
 

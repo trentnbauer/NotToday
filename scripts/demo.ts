@@ -51,6 +51,9 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
     if (i % 6 === 1) ban.run('wings', value, since + 4 * HOUR + 60_000, since + 60_000, 'Looked for weak spots on a website', 'crowdsecurity/http-probing', 4, country);
     past.run(since, value, `Caught by ${names[engine]}: ${reason}`, '');
   }
+  db.exec('UPDATE servers SET traffic = 1 WHERE id = 2');
+  const visit = db.prepare('INSERT INTO traffic VALUES (?, ?, ?, ?, ?, ?)'), day = new Date().toLocaleDateString('sv');
+  for (let i = 1; i < 60; i++) { const bad = i % 4 === 0; visit.run(day, ['server:2', 'site:photos.example.com', 'site:example.com'][i % 3], `${nets[i % 3]}.${i * 3}`, i % 3 ? from[i % from.length] : '', bad ? 0 : Math.round(2400 / i), bad ? i * 7 : 0); }
   past.run(now - 80_000, 'Media server', 'Started blocking', 'Alex');
   past.run(now - 60_000, '192.0.2.240/29', 'Blocked by hand', 'Sam');
   const attack = db.prepare("INSERT INTO attacks (source, alert, at, value, country, network, reason, scenario, attempts, banned, raised) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')"), hosts = ['Example Hosting', 'Example Telecom', 'Example Cloud'];

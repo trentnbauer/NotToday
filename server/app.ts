@@ -7,7 +7,7 @@ import { inLang, lang, langContext, langOf, locale, localeFor, resolveLang, tl, 
 import { formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
 import { type Accounts, createAccounts, type Session } from './accounts.ts';
 import { newKey, sha256, visitor } from './auth.ts';
-import { activeBans, actor, block, BY_HAND, listFor, log, type Server, unblock, UserError } from './bans.ts';
+import { activeBans, actor, block, BY_HAND, KINDS, listFor, log, type Server, unblock, UserError } from './bans.ts';
 import { allowlists, useAllowlist } from './allowlists.ts';
 import { attack, attacks } from './attacks.ts';
 import { openAlerts, pace } from './alerts.ts';
@@ -19,6 +19,8 @@ import { createMail } from './mail.ts';
 import { createReleases } from './releases.ts';
 import { createProtect, isProbe, type Protect } from './protect.ts';
 import { basePath, envBool, type Settings } from './settings.ts';
+import { forecast } from './forecast.ts';
+import { createTraffic, type Traffic } from './traffic.ts';
 import { known } from './address.ts';
 import { honeypotPage, overviewPage } from './honeypot.ts';
 import { createHoneypot, type Honeypot } from './honeypot-live.ts';
@@ -71,7 +73,7 @@ const count = (v: unknown, max: number): number => {
 };
 const today = () => new Date().toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
 
-export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), honeypot = createHoneypot(db, settings) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; honeypot?: Honeypot }) {
+export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), honeypot = createHoneypot(db, settings), traffic = createTraffic(db, settings, { doFetch }) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; honeypot?: Honeypot; traffic?: Traffic }) {
   const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
   const base = basePath(env.BASE_URL), mail = createMail(settings), envFile = createEnvFile(settings), releases = createReleases(doFetch);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
@@ -99,7 +101,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     bans: activeBans(db),
     servers: servers().map((s) => {
       const { entries, held, over } = listFor(db, s);
-      return { id: s.id, name: s.name, mode: mode(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over };
+      return { id: s.id, name: s.name, mode: mode(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem, traffic: !!s.traffic };
     }),
     lists: allLists(db).map(({ entries, ...l }) => ({ ...l, source: sourceOf(l.id), count: (JSON.parse(entries) as string[]).length })),
     presets: PRESETS, allowlists: allowlists(db),
@@ -121,6 +123,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     } catch (e) { return { ...out, problem: tlog((e as Error).message) }; }
   };
 
+  /** With sign-in switched off nobody knows who is asking, so the secrets stay here. */
+  const mayExport = (s: Session) => { if (accounts.openDoor) throw new UserError(tx('Signing in is switched off by AUTH_DISABLE in .env, so the file can’t be downloaded.'), 403); accounts.fresh(s, 5); };
   type Site = { host: string; id: string; url: string };
   type Handler = (body: Record<string, unknown>, me: Net | null, s: Session, site: Site) => unknown;
   // The pages' own calls, all behind sign-in.
@@ -131,7 +135,9 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/unblock-me': (_, me) => { const lifted = me ? unblock(db, formatNet(me)) : []; void tellEngines(); return { lifted }; },
     'POST /api/servers/add': (b) => {
       const key = newKey(), n = name(b.name);
-      insert('INSERT INTO servers (name, hash) VALUES (?, ?)', n, sha256(key));
+      const kind = b.kind ?? 'linux';
+      if (typeof kind !== 'string' || !KINDS.includes(kind)) throw new UserError(tx('Choose what does the blocking.'));
+      insert('INSERT INTO servers (name, hash, kind) VALUES (?, ?, ?)', n, sha256(key), kind);
       log(db, n, tx('Server added'));
       return { key };
     },
@@ -147,7 +153,16 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       db.prepare('UPDATE servers SET served = ? WHERE id = ?').run(JSON.stringify(listFor(db, s).wanted), s.id);
       log(db, s.name, tx('Waiting entries accepted'));
     },
-    'POST /api/servers/remove': (b) => { const s = server(b.id); db.prepare('DELETE FROM servers WHERE id = ?').run(s.id); log(db, s.name, tx('Server removed')); },
+    'POST /api/servers/remove': (b) => { const s = server(b.id); db.prepare('DELETE FROM servers WHERE id = ?').run(s.id); traffic.forget(s.id); log(db, s.name, tx('Server removed')); },
+    'POST /api/servers/traffic': (b) => {
+      const s = server(b.id);
+      if (s.kind !== 'linux') throw new UserError(tx('Only a Linux server counts its own visitors.'));
+      db.prepare('UPDATE servers SET traffic = ? WHERE id = ?').run(Number(b.on === true), s.id);
+      log(db, s.name, b.on === true ? tx('Started counting visitors') : tx('Stopped counting visitors'));
+    },
+    'POST /api/traffic': (b) => traffic.view(b),
+    'GET /api/traffic': () => traffic.view({}), // the demo's copy of the page
+    'GET /api/forecast': () => forecast(db),
     'POST /api/link': (b) => {
       const s = server(b.server), source = String(b.source);
       const from = source === BY_HAND ? tx('Blocked by hand') : engines.find((e) => e.id === source)?.name ?? allLists(db).find((l) => l.use === 'block' && sourceOf(l.id) === source)?.name;
@@ -201,7 +216,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       accounts.fresh(s);
       if (b.AUTH_2FA === 'required' && settings.get('AUTH_2FA') !== 'required') accounts.mayRequire(s);
       for (const name of settings.save(b)) log(db, name, tx('Setting changed'));
-      void tunnel.sync(); honeypot.sync();
+      void tunnel.sync(); void traffic.tick(); honeypot.sync();
     },
     'POST /api/me/lang': (_b, _, s) => accounts.speaks(s, lang(), locale()),
     'POST /api/mail/test': async (b, _, s) => {
@@ -216,10 +231,9 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/backups/remove': (b, _, s) => { accounts.fresh(s); backups.remove(b.name); },
     'POST /api/backups/restore': async (b, _, s) => { accounts.fresh(s); await backups.restore(b.name, s.who); for (const e of engines) e.lastRead = undefined; void tunnel.sync(); },
     'GET /api/protection': () => protect.view(),
-    'POST /api/protection/lift': (b) => { protect.lift(b.address); log(db, String(b.address), tx('Unblocked')); },
     'GET /api/env': () => envFile.view(),
-    'POST /api/env/allow': (b, _, s) => { accounts.fresh(s, 5); envFile.allow(b.on === true); log(db, '', b.on === true ? tx('Downloading the env file allowed') : tx('Downloading the env file switched off')); },
-    'POST /api/env/file': (_b, _, s) => { accounts.fresh(s, 5); const text = envFile.file(version); log(db, '', tx('Env file downloaded, secrets included')); return { text }; },
+    'POST /api/env/allow': (b, _, s) => { mayExport(s); envFile.allow(b.on === true); log(db, '', b.on === true ? tx('Downloading the env file allowed') : tx('Downloading the env file switched off')); },
+    'POST /api/env/file': (_b, _, s) => { mayExport(s); const text = envFile.file(version); log(db, '', tx('Env file downloaded, secrets included')); return { text }; },
     'POST /api/address': (b) => known(db, b.target),
     'POST /api/overview': (b) => overviewPage(db, count(b.hours, 100_000)),
     'POST /api/honeypot': (b) => honeypotPage(db, count(b.hours, 100_000)),
@@ -243,13 +257,22 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
         allow('module');
         const { entries } = listFor(db, module!);
         db.prepare('UPDATE servers SET served = ?, seen = ? WHERE id = ?').run(JSON.stringify(entries), Date.now(), module!.id);
-        res.writeHead(200, { 'content-type': 'text/plain', 'x-mode': mode(module!) }).end(entries.map((x) => `${x}\n`).join(''));
+        res.writeHead(200, { 'content-type': 'text/plain', 'x-mode': mode(module!), ...(module!.traffic ? { 'x-traffic': 'on' } : {}) }).end(entries.map((x) => `${x}\n`).join(''));
         return;
       }
       case 'POST /api/v1/status': {
         allow('module');
-        const b = await readBody(req), applied = count(b.applied, 1e9), stopped = count(b.stopped, 1e12), day = today();
-        db.prepare('UPDATE servers SET seen = ?, applied = ?, stopped = CASE WHEN day = ? THEN stopped ELSE 0 END + ?, day = ? WHERE id = ?').run(Date.now(), applied, day, stopped, day, module!.id);
+        // No "stopped": this blocker can't count what it stops. A "problem" is shown on the pages, and becomes an alert when it lasts.
+        const b = await readBody(req), applied = count(b.applied, 1e9), counts = b.stopped !== undefined, stopped = counts ? count(b.stopped, 1e12) : 0, day = today(), now = Date.now();
+        if (b.problem !== undefined && (typeof b.problem !== 'string' || b.problem.length > 300)) throw new UserError(tx('Keep the problem under 300 characters.'));
+        const problem = String(b.problem ?? '').replace(/[\0-\x1f\x7f-\x9f]/g, ' ').trim(); // it is also written to the log
+        db.prepare("UPDATE servers SET seen = ?, applied = ?, stopped = min(CASE WHEN day = ? THEN stopped ELSE 0 END + ?, 9007199254740991), day = ?, counts = ?, problem = ?, trouble = CASE WHEN ? = '' THEN NULL ELSE coalesce(trouble, ?) END WHERE id = ?").run(now, applied, day, stopped, day, Number(counts), problem, problem, now, module!.id);
+        return {};
+      }
+      case 'POST /api/v1/traffic': {
+        allow('module');
+        const { visitors } = await readBody(req, 1_000_000);
+        if (module!.traffic) traffic.report(module!.id, visitors); // switched off meanwhile: not kept
         return {};
       }
       case 'GET /api/v1/bans': allow('read', 'write'); return activeBans(db);

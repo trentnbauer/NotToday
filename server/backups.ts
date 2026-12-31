@@ -11,7 +11,7 @@ import type { Settings } from './settings.ts';
 const NAME = /^nottonight-\d{4}-\d{2}-\d{2}T\d{6}-(daily|manual|before-restore)\.db\.gz$/;
 const EVERY: Record<string, number> = { daily: 86_400_000, weekly: 7 * 86_400_000 };
 /** Never in a backup, and never touched by a restore. */
-const KEPT = ['secrets', 'sessions'];
+const KEPT = ['secrets', 'sessions', 'traffic'];
 const MOST = 500 * 1024 * 1024;
 
 export function createBackups(db: DatabaseSync, settings: Settings, dir: string) {
@@ -28,7 +28,7 @@ export function createBackups(db: DatabaseSync, settings: Settings, dir: string)
       rmSync(part, { force: true });
       await backup(db, part);
       const copy = new DatabaseSync(part);
-      try { copy.exec("PRAGMA journal_mode = DELETE; PRAGMA secure_delete = ON; DELETE FROM secrets; DELETE FROM sessions; UPDATE users SET hash = '', codes = '[]', invite = ''; VACUUM;"); } finally { copy.close(); }
+      try { copy.exec("PRAGMA journal_mode = DELETE; PRAGMA secure_delete = ON; DELETE FROM secrets; DELETE FROM sessions; DELETE FROM traffic; UPDATE users SET hash = '', codes = '[]', invite = ''; VACUUM;"); } finally { copy.close(); }
       // shortcut: the whole file in memory, fine up to a few hundred MB; stream it if the honeypot history outgrows that.
       writeFileSync(`${part}.gz`, gzipSync(readFileSync(part)), { mode: 0o600 });
       renameSync(`${part}.gz`, join(dir, name));
@@ -72,14 +72,16 @@ export function createBackups(db: DatabaseSync, settings: Settings, dir: string)
           const there = tables('old');
           db.exec('PRAGMA foreign_keys = OFF');
           transaction(db, () => {
-            const mine = db.prepare("SELECT id, email, hash, codes FROM users").all() as { id: number; email: string; hash: string; codes: string }[];
+            const mine = db.prepare('SELECT id, email, created, hash, codes, totp, step FROM users').all() as { id: number; email: string; created: number; hash: string; codes: string; totp: number; step: number }[];
+            // Who can sign in stays as it is now: a passkey that was removed because it was stolen, or whose owner was removed, must not come back. Only a new server takes them from the backup.
+            const kept = mine.length ? [...KEPT, 'passkeys'] : KEPT;
             for (const t of tables('main')) {
-              if (KEPT.includes(t) || !there.has(t)) continue;
+              if (kept.includes(t) || !there.has(t)) continue;
               const has = columns('old', t), both = columns('main', t).filter((c) => has.includes(c)).map((c) => `"${c}"`).join(', '), rows = t === 'settings' ? " WHERE name NOT LIKE 'state:%'" : ''; // what was made at Cloudflare is as it is now
               db.exec(`DELETE FROM main."${t}"${rows}; INSERT INTO main."${t}" (${both}) SELECT ${both} FROM old."${t}"${rows};`);
             }
-            // People who are still the same keep their password and recovery codes. An authenticator app without its secret would lock its owner out.
-            for (const u of mine) db.prepare('UPDATE users SET hash = ?, codes = ? WHERE id = ? AND email = ?').run(u.hash, u.codes, u.id, u.email);
+            // People who are still the same keep their password and second steps. An authenticator app without its secret would lock its owner out.
+            for (const u of mine) if (!db.prepare('UPDATE users SET hash = ?, codes = ?, totp = ?, step = ? WHERE id = ? AND (email = ? OR created = ?)').run(u.hash, u.codes, u.totp, u.step, u.id, u.email, u.created).changes) db.prepare('DELETE FROM passkeys WHERE user = ?').run(u.id);
             db.exec("UPDATE users SET totp = 0 WHERE totp = 1 AND 'totp:' || id NOT IN (SELECT name FROM secrets); DELETE FROM secrets WHERE name LIKE 'totp:%' AND substr(name, 6) NOT IN (SELECT id FROM users); DELETE FROM sessions;");
           });
         } finally { db.exec('PRAGMA foreign_keys = ON; DETACH old'); }

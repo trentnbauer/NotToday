@@ -17,7 +17,7 @@ export function createEnvFile(settings: Settings) {
   const { env, vault } = settings, allowed = env.ALLOW_ENV_EXPORT === undefined || !env.ALLOW_ENV_EXPORT.trim() || envBool(env.ALLOW_ENV_EXPORT);
   let on = false; // switched on in the app, and off again by the download or a restart
   const known = new Set([...SETTINGS.map((x) => x.name), ...ENV_ONLY, 'ALLOW_ENV_EXPORT', 'APP_SECRET_KEY', 'APP_SECRET_KEY_PREVIOUS', 'EMERGENCY_LOGIN', 'BACKUP_DIR']);
-  const unknown = Object.keys(env).filter((k) => /^(AUTH|TUNNEL|TURNSTILE|ACCESS|SMTP|BACKUP|ALERT|HONEYPOT)_/.test(k) && !known.has(k));
+  const unknown = Object.keys(env).filter((k) => /^(AUTH|TUNNEL|TURNSTILE|ACCESS|SMTP|BACKUP|ALERT|HONEYPOT|TRAFFIC)_/.test(k) && !known.has(k));
   if (unknown.length) console.log(`Not a setting, so ignored: ${unknown.join(', ')}`);
 
   function rows() {

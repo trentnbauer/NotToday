@@ -13,6 +13,7 @@ import { createBackups } from './backups.ts';
 import { alertMail, createMail } from './mail.ts';
 import { createHoneypot } from './honeypot-live.ts';
 import { createProtect } from './protect.ts';
+import { createTraffic } from './traffic.ts';
 import { createTunnel } from './tunnel.ts';
 import { openSettings, openVault, secretKeys } from './settings.ts';
 
@@ -28,14 +29,14 @@ if (!engines.length) console.log('No engines yet. Add CONFIG_INSTANCES_0_LAPI_UR
 for (const e of engines) if (!e.password) console.log(`${e.name}: ${e.error}`);
 if (env.APP_PASSWORD && env.APP_PASSWORD.length < 12) console.log('APP_PASSWORD is not used: it needs 12 characters or more.');
 
-const tunnel = createTunnel(db, settings), honeypot = createHoneypot(db, settings), mail = createMail(settings), backups = createBackups(db, settings, env.BACKUP_DIR || join(dataDir, 'backups'));
+const tunnel = createTunnel(db, settings), honeypot = createHoneypot(db, settings), traffic = createTraffic(db, settings), mail = createMail(settings), backups = createBackups(db, settings, env.BACKUP_DIR || join(dataDir, 'backups'));
 const protect = createProtect(db, settings, engines);
-const server = createServer(createHandler({ db, engines, settings, tunnel, backups, protect, honeypot }))
+const server = createServer(createHandler({ db, engines, settings, tunnel, backups, protect, honeypot, traffic }))
   .listen(port, host, () => { console.log(`Listening on ${host}:${port} (version ${version})`); void tunnel.sync(); honeypot.sync(); });
 
 const started = Date.now();
 const minute = async (): Promise<void> => {
-  await Promise.all([refreshLists(db), tunnel.sync(false), backups.tick(), ...engines.map((e) => readMetrics(e))]);
+  await Promise.all([refreshLists(db), tunnel.sync(false), backups.tick(), traffic.tick(), ...engines.map((e) => readMetrics(e))]);
   const problem = backups.view().problem, open = Date.now() - started > 120_000 ? protect.problem() : '', fresh = checkAlerts(db, engines, started, Date.now(), [...(problem ? [['backup', tx('The last backup failed: {details}', { details: problem })] as [string, string]] : []), ...(open ? [['protect', open] as [string, string]] : [])]);
   for (const a of fresh) console.log(a.text);
   if (fresh.length) await alertMail(db, settings, mail, fresh.map((a) => a.text));

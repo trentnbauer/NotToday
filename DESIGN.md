@@ -46,7 +46,7 @@ Check visible changes in the real app, in both themes, with long names and on a 
 
 ## App-specific
 
-- Pages: Overview (the first), Blocked, Alerts, Honeypot, History, Sharing, Servers, Never block, Settings. On a phone the same pages are a bar at the bottom that scrolls sideways.
+- Pages: Overview (the first), Blocked, Alerts, Honeypot, History, Traffic, Sharing, Servers, Never block, Settings. On a phone the same pages are a bar at the bottom that scrolls sideways.
 - **Lists:** the search comes first above a list, then its filters. On a phone, a row with one button has it at the side, and rows with more have them underneath. Small facts on one line are separated by commas.
 - **Charts** use one colour, `--accent-line`, and are drawn by `columns()` and `topList()` in `web/src/attacks.ts`. Every value can also be read without hovering.
 - The accent is amber (`--accent`), always with dark text on it. Lines and outlines use `--accent-line`, which is darker in the light theme.

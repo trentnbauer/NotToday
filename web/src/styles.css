@@ -58,10 +58,16 @@ main { padding: 32px 32px 64px; max-width: 1200px; width: 100%; }
 .notice { padding: 14px 16px; margin-bottom: 16px; display: flex; gap: 12px; align-items: center; justify-content: space-between; border-color: var(--accent-line); }
 .empty { padding: 28px 16px; color: var(--muted); text-align: center; }
 .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1px; background: var(--surface); overflow: hidden; margin-bottom: 24px; }
-.strip > div { box-shadow: 0 0 0 1px var(--outline); padding: 14px 16px; overflow-wrap: anywhere; }
+.strip > * { box-shadow: 0 0 0 1px var(--outline); }
+.strip > div { padding: 14px 16px; overflow-wrap: anywhere; }
+
+.strip .pick { height: auto; padding: 14px 16px; border: 0; border-radius: 0; background: var(--surface); text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.strip .pick span { display: block; }
+.strip .pick:hover, .strip .pick[aria-pressed='true'] { background: var(--raised); }
+.strip .pick:focus-visible { outline-offset: -3px; }
 
 table { width: 100%; border-collapse: collapse; }
-th { text-align: left; font-weight: 400; color: var(--muted); font-size: 13px; }
+th { text-align: left; white-space: nowrap; font-weight: 400; color: var(--muted); font-size: 13px; }
 th, td { padding: 11px 16px; border-bottom: 1px solid var(--outline); vertical-align: middle; overflow-wrap: anywhere; }
 tr:last-child td { border-bottom: 0; }
 td.act { text-align: right; }
@@ -203,10 +209,10 @@ pre { background: var(--page); border: 1px solid var(--outline); border-radius: 
   td[data-l]:not(:empty)::before { content: attr(data-l) ' '; color: var(--muted); font: 13px system-ui, sans-serif; }
   td.act { padding-top: 10px; }
   td.act > div { justify-content: flex-start; }
-  /* a row's only button sits next to its text, not under it */
-  tr:has(.act button:only-child) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
-  tr:has(.act button:only-child) > td { grid-column: 1; }
-  tr:has(.act button:only-child) > .act { grid-area: 1 / 2 / span 8; align-self: center; padding: 0; }
+  /* a row’s only button sits next to its text, not under it */
+  tr:has(.act > div > :only-child) { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; }
+  tr:has(.act > div > :only-child) > td { grid-column: 1; }
+  tr:has(.act > div > :only-child) > .act { grid-area: 1 / 2 / span 8; align-self: center; padding: 0; }
   .share { display: block; }
   .share .lines, .share .to { display: none; }
   .desktop { display: none; }
