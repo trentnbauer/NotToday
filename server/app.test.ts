@@ -136,6 +136,12 @@ test('a blocker says what it is, what is wrong, and whether it can count', async
   await s.report({ applied: 1, stopped: 2, problem: '' });
   assert.deepEqual(alerts(), []);
   assert.equal((await s.report({ applied: 1, problem: 'x'.repeat(301) })).status, 400);
+  await s.report({ applied: 1, problem: 'bad\u001b[2J\nline' });
+  assert.equal((await ui('/api/state')).json.servers.find((x: { id: number }) => x.id === s.id).problem, 'bad [2J line');
+  // One blocker that counts wildly can't make the total too big to read, which would take every page down.
+  db.prepare('UPDATE servers SET stopped = ?').run(Number.MAX_SAFE_INTEGER - 1);
+  await s.report({ applied: 1, stopped: 1e12 });
+  assert.equal((await ui('/api/state')).status, 200);
 });
 
 test('BLOCKING_DISABLE puts every server in test mode', async (t) => {

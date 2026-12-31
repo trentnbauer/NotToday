@@ -72,7 +72,7 @@ One blocker covers every host, virtual machine and container of a cluster, throu
 
 4. Share engines with it. In test mode it writes nothing at Proxmox. *Start blocking* when you are ready.
 
-It adds the addresses to the datacenter's `blacklist` IP set, marked *NotTonight*. Entries of your own stay. The addresses of the hosts and those in the `management` IP set are never added. A machine is only covered when the firewall is on for the datacenter, for the machine and on its network card.
+It adds the addresses to the datacenter's `blacklist` IP set, marked *NotTonight*. Entries of your own stay. The addresses of the hosts and those in the `management` IP set, aliases included, are never added. A machine is only covered when the firewall is on for the datacenter, for the machine and on its network card.
 
 - A long list takes a few minutes the first time, because Proxmox takes one address at a time.
 - Proxmox can't tell how many visits it stopped, so no count is shown.

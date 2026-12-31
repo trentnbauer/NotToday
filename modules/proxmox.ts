@@ -54,7 +54,9 @@ export function createProxmox(call: Call, { now = Date.now }: { now?: () => numb
     // The hosts themselves, and where they are managed from: Proxmox checks this set before its management rules.
     const nodes = (await call<{ type: string; ip?: string }[]>('GET', '/cluster/status')).map((x) => x.ip ?? '');
     const from = sets.some((s) => s.name === 'management') ? (await call<Entry[]>('GET', '/cluster/firewall/ipset/management')).map((x) => x.cidr) : [];
-    keep = nets([...nodes, ...from]);
+    // An entry can also be the name of an alias, in any case and with "dc/" in front.
+    const named = from.some((x) => !parseNet(x)) ? new Map((await call<{ name: string; cidr: string }[]>('GET', '/cluster/firewall/aliases')).map((a) => [a.name.toLowerCase(), a.cidr])) : null;
+    keep = nets([...nodes, ...from.map((x) => named?.get(x.toLowerCase().replace(/^dc\//, '')) ?? x)]);
     mine = new Map(); others = new Set();
     if (!sets.some((s) => s.name === SET)) { if (make) await call('POST', '/cluster/firewall/ipset', { name: SET, comment: MARK }); return make; }
     for (const e of await call<Entry[]>('GET', path)) { const n = parseNet(e.cidr); if (n && e.comment === MARK) mine.set(formatNet(n), e.cidr); else others.add(n ? formatNet(n) : e.cidr); }
