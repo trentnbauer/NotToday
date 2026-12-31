@@ -37,12 +37,12 @@ export function createProtect(db: DatabaseSync, settings: Settings, engines: Eng
     } catch (e) { broken = tx('The shared folder {dir} can’t be used: {details}', { dir, details: (e as Error).message }); }
   }
   let read = 0, blocked: { net: Net; since: number }[] = [];
-  /** When the newest ban on this visitor began, or 0. */
-  function banned(me: Net): number {
+  /** When the newest ban on this visitor began, or null. */
+  function banned(me: Net): number | null {
     const all = settings.on('PROTECT_ALL');
-    if (!on && !all) return 0;
+    if (!on && !all) return null;
     if (Date.now() - read > 2000) { read = Date.now(); blocked = activeBans(db).filter((b) => all || b.sources.includes(OWN)).map((b) => ({ net: parseNet(b.value)!, since: b.since })); }
-    return blocked.reduce((at, b) => (contains(b.net, me) ? Math.max(at, b.since) : at), 0);
+    return blocked.reduce<number | null>((at, b) => (contains(b.net, me) ? Math.max(at ?? 0, b.since) : at), null);
   }
 
   // Someone who is banned but showed they are a person carries proof of it, for this address and only until a newer ban. A restart asks again.
@@ -77,8 +77,8 @@ export function createProtect(db: DatabaseSync, settings: Settings, engines: Eng
     passCookie: (value: string, path: string, secure: boolean) => `nt_person=${value}; Path=${path}/; HttpOnly; SameSite=Lax; Max-Age=${PASS / 1000}${secure ? '; Secure' : ''}`,
     /** Whether to keep this visitor out. Someone who is signed in is let through, so nobody locks themselves out while working. */
     keepOut(me: Net | null, cookies: string | undefined, signedIn: () => boolean): boolean {
-      const since = !disabled && me && !isPrivate(me) ? banned(me) : 0;
-      return !!since && !exempt(me) && !(settings.on('PROTECT_CHALLENGE') && hasPass(me!, since, cookies)) && !signedIn();
+      const since = !disabled && me && !isPrivate(me) ? banned(me) : null;
+      return since !== null && !exempt(me) && !(settings.on('PROTECT_CHALLENGE') && hasPass(me!, since, cookies)) && !signedIn();
     },
     /** What is wrong with the shared folder, or nothing. The engine has a warning of its own. */
     problem: () => broken,
