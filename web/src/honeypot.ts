@@ -66,7 +66,7 @@ export function overviewPage(notices: () => Kid[], servers: () => Kid, open: (b:
     const first = !st.guest && !st.engines.length ? h('div', { class: 'card notice' }, h('p', {}, noEngines())) : !st.guest && !st.servers.length && h('div', { class: 'card notice' }, h('p', {}, tl('No servers yet, so nobody is blocked anywhere.'), ' ', h('a', { href: '#servers' }, tl('Add a server'))));
     if (!o) return [...notices(), first, loading(overview.error())];
     return [...notices(), first,
-      numbers([st.bans.length, tl('blocked now')], [o.addresses, tl('different attackers')], [st.stopped ?? st.servers.reduce((n, s) => n + (s.mode === 'live' ? s.stopped : 0), 0), tl('connections stopped today')], [o.commands, tl('commands typed')]),
+      numbers([st.bans.length, tl('blocked now')], [o.addresses, tl('different attackers')], [st.stopped ?? st.servers.reduce((n, s) => n + (s.mode === 'live' || s.paused ? s.stopped : 0), 0), tl('connections stopped today')], [o.commands, tl('commands typed')]),
       h('div', { class: 'tiles wide' },
         h('div', { class: 'stack' },
           mapCard(tl('Where attackers come from'), hp ? tl('Everyone your engines blocked or who touched the honeypot, each address counted once') : tl('Everyone your engines blocked, each address counted once'), o.countries, (v) => tl('{country}: {n} attackers', v)),

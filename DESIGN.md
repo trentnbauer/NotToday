@@ -53,5 +53,6 @@ Check visible changes in the real app, in both themes, with long names and on a 
 - **Charts** use one colour, `--accent-line`, and are drawn by `columns()` and `topList()` in `web/src/attacks.ts`. Every value can also be read without hovering.
 - The accent is amber (`--accent`), always with dark text on it. Lines and outlines use `--accent-line`, which is darker in the light theme.
 - Text from engines and attackers is only ever added as text (`h()` in `web/src/main.ts`), never as HTML.
+- **Nobody is blocked** (paused, or `BLOCKING_DISABLE`): a red-edged notice on top of every page, for as long as it lasts. *Pause blocking* sits under the menu, on a phone in the top bar.
 - **World map** (`web/src/map.ts`): one dot per country, in the accent, its area showing the number. The three biggest are named when there is room, and *Every country* under it lists them all. Lists with bars use `bars()` in `web/src/honeypot.ts`.
 - **Sharing:** lines go left to right with an arrowhead, the picked source's lines on top in the accent. On a phone the lines go away and the tick boxes sit right under the picked source.

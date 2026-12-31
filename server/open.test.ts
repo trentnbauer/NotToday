@@ -93,6 +93,10 @@ test('visitors get nothing private', async (t) => {
     assert.doesNotMatch(text, /canary|203\.0\.113\.9\d|198\.51\.100\.99|10\.0\.0\.4/i, r);
   }
   const state = (await call('/api/state')).json;
+  // Nobody is told that blocking is paused.
+  await owner('/api/pause', { on: true });
+  const calm = (x: string) => x.replace(/"now":\d+/, '');
+  assert.equal(calm((await call('/api/state')).text), calm(JSON.stringify(state)));
   // A list of what is public. Something new in it should be a choice.
   assert.deepEqual(Object.keys(state).sort(), ['alerts', 'bans', 'engines', 'guest', 'honeypot', 'now', 'pace', 'stopped']);
   assert.deepEqual(state.engines, [{ id: 'e0', name: 'Engine 1' }, { id: 'e1', name: 'Honeypot' }]);

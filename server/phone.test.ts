@@ -6,6 +6,7 @@ import type { Mail } from './mail.ts';
 import { createPhone } from './phone.ts';
 import { openSettings, openVault } from './settings.ts';
 import { createWeekly, lastMonday, weekText } from './weekly.ts';
+import { pause } from './bans.ts';
 
 const DAY = 86_400_000, NUMBER = '1'.repeat(9), WORD = 'x'.repeat(20);
 const setup = (saved: Record<string, unknown>, env = {}) => { const db = openDb(':memory:'), settings = openSettings(db, env, openVault(db, 'k'.repeat(32))); settings.save(saved); return { db, settings }; };
@@ -85,6 +86,8 @@ Unusual this week
   Someone tried a known security hole: Log4Shell, CVE-2021-44228
   Not seen before: Tried VNC
   Warning: Wings has stopped answering`);
+  pause(db, true);
+  assert.match(weekText(db, settings, to), /Latte: 1,234[^]*Unusual this week\n  Blocking is paused, so nobody is blocked on any server\n/);
 });
 
 test('weekly summary: sent once every Monday, and again an hour later only to whom it failed', async () => {
