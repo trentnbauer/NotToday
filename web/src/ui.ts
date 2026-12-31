@@ -1,7 +1,7 @@
 // What every page is built from: elements, dialogs, messages, and talking to the server.
 import { lang, locale, tl } from '../../lib/i18n.ts';
 
-export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string };
+export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string; times: number };
 export type Engine = { id: string; name: string; error: string; answered: number | null; reading?: { lines: number; at: number }; behind?: string };
 export type Allowlist = { source: string; name: string; note: string; entries: { value: string; note: string; until: number }[]; used: boolean };
 export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; seen: number | null; applied: number | null; stopped: number; size: number; held: number; over: number; kind: 'linux' | 'cloudflare' | 'proxmox'; counts: boolean; problem: string; traffic: boolean };
@@ -14,6 +14,7 @@ export type State = {
   version: string; now: number; blockingOff: boolean; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
   never: { target: string; note: string }[]; keys: { id: number; name: string; scope: string }[]; history: { at: number; target: string; text: string; who: string }[];
   tunnel: { enabled: boolean; managed: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; lines: string[]; problem: string; busy: boolean; host: string; access: boolean; allow: string[] };
+  reports: { on: boolean; problem: string; today: number; last: number | null };
   honeypot: { set: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; last: number | null; history: { busy: boolean; added: number; done: number; error: string; finished: number } };
   account: Account; people: { id: number; email: string; name: string; seen: number | null; password: boolean; second: boolean; invited: boolean }[]; settings: Setting[];
 };

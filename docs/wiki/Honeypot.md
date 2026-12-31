@@ -24,6 +24,29 @@ If Grafana and Loki have shown your honeypot until now, copy what they have befo
 
 It copies up to three years. Doing it again, or while the logs are read as well, adds nothing twice.
 
+## Report attackers
+
+[AbuseIPDB](https://www.abuseipdb.com/) is a public database of bad addresses that others use to block them. NotTonight can report who attacks your honeypot. This is off until you switch it on.
+
+1. Add your own public addresses to the *Never block* page.
+2. Make a key in [your AbuseIPDB account](https://www.abuseipdb.com/account/api).
+3. Under *Settings → Honeypot → Report attackers*, save the key and tick *Report attackers, in public*.
+
+What is reported:
+
+- Only who tried a login or typed a command. Who only opened the fake website or scanned a port is not, because that can be a search engine or a faked address.
+- Only what happens after you switch it on, from the logs NotTonight reads over SSH.
+- Each address an hour after it began, and at most once a day. So you have an hour to unblock yourself after a test.
+- The address, the service (such as SSH), how many logins and commands were tried, and the first and last time. Never the usernames, passwords or commands, and nothing about your honeypot. AbuseIPDB shows the name of your account with it.
+
+Never reported: home and private addresses, the never-block list, addresses you ever unblocked, and addresses someone is signed in to NotTonight from.
+
+A free account can send 1,000 reports a day. When that is used up, NotTonight waits until the next day. Reported someone by mistake? Remove the report in your AbuseIPDB account.
+
+Switch it off if the honeypot was really broken into: whoever controls it can write any address in its logs.
+
+**This has not been tried with a real key yet.** It is written from AbuseIPDB's documentation and tested against a pretend one.
+
 ## Good to know
 
 - Countries come from your CrowdSec engines, which look up every address they ban, and from the old history. An address no engine banned is counted as an unknown place.

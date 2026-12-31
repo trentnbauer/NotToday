@@ -20,6 +20,7 @@ import { createMail } from './mail.ts';
 import { createPhone, type Phone } from './phone.ts';
 import { createWeekly } from './weekly.ts';
 import { createReleases } from './releases.ts';
+import { createReports, type Reports } from './reports.ts';
 import { createProtect, isProbe, type Protect } from './protect.ts';
 import { basePath, envBool, type Settings } from './settings.ts';
 import { forecast } from './forecast.ts';
@@ -81,7 +82,7 @@ const emailOf = (v: unknown): string => {
 };
 const today = () => new Date().toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
 
-export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), honeypot = createHoneypot(db, settings), traffic = createTraffic(db, settings, { doFetch }), cves = createCves(db, doFetch), phone = createPhone(db, settings, doFetch) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; honeypot?: Honeypot; traffic?: Traffic; cves?: Cves; phone?: Phone }) {
+export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), honeypot = createHoneypot(db, settings), traffic = createTraffic(db, settings, { doFetch }), cves = createCves(db, doFetch), phone = createPhone(db, settings, doFetch), reports = createReports(db, settings, doFetch) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; honeypot?: Honeypot; traffic?: Traffic; cves?: Cves; phone?: Phone; reports?: Reports }) {
   const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
   const base = basePath(env.BASE_URL), mail = createMail(settings), weekly = createWeekly(db, settings, mail), envFile = createEnvFile(settings), releases = createReleases(doFetch);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
@@ -92,7 +93,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     if (!s) throw new UserError(tx('That server no longer exists.'), 404);
     return s;
   };
-  const tellEngines = () => Promise.all(engines.map((e) => poll(db, e)));
+  const tellEngines = () => Promise.all(engines.map((e) => poll(db, e, settings.num('REPEAT_MAX_DAYS'))));
   /** Adds a row whose name must be new. */
   const insert = (sql: string, ...values: string[]) => {
     try { return Number(db.prepare(sql).run(...values).lastInsertRowid); } catch (e) {
@@ -102,7 +103,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
   };
 
   const state = (me: Net | null, s: Session) => (s.mustEnrol ? { version, now: Date.now(), account: accounts.account(s) } : {
-    account: accounts.account(s), people: accounts.people(), settings: settings.view(), tunnel: tunnel.view(), honeypot: honeypot.view(),
+    account: accounts.account(s), people: accounts.people(), settings: settings.view(), tunnel: tunnel.view(), honeypot: honeypot.view(), reports: reports.view(),
     version, now: Date.now(), blockingOff,
     me: me && formatNet(me), meHome: !!me && isPrivate(me),
     engines: engines.map(({ id, name, error, answered, reading, behind }) => ({ id, name, error, answered, reading, behind })),
@@ -314,7 +315,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       me = far ?? visitor(req, trustProxy);
       if (protect.limited(me)) { res.setHeader('retry-after', '60'); send(429, { error: tl('Too many requests. Wait a minute.') }); return; }
       // Other servers and apps come with a key of their own, which can't be guessed.
-      if (!path.startsWith('/api/v1/') && protect.keepOut(me, () => !!accounts.session(req))) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Your address is blocked, because of what was tried from it. It ends by itself after a few hours.')); return; }
+      if (!path.startsWith('/api/v1/') && protect.keepOut(me, () => !!accounts.session(req))) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Your address is blocked, because of what was tried from it. It ends by itself after a while.')); return; }
       // Behind Cloudflare Access, NotTonight checks for itself that Access let this visit in. No valid proof: nothing to see.
       const access = far && tunnel.access() ? await tunnel.who(req) : null;
       if (far && tunnel.access() && !access && !tunnel.isPublic(path)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Cloudflare Access didn’t vouch for this visit.')); return; }

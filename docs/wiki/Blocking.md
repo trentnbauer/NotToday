@@ -86,6 +86,26 @@ Choose a row on the *Blocked* page, or an address under *Latest blocks* on the *
 
 Usernames and commands come from the honeypot. For an address only another engine caught, *Log lines* shows what that engine wrote down, as long as it keeps it.
 
+## Who comes back
+
+An engine usually bans someone for 4 hours. Many attackers just wait and return, so NotTonight blocks them for longer each time they are caught again after a block ended, on every server that gets that engine's bans:
+
+| Caught | Blocked for at least |
+|---|---|
+| The first time | as long as the engine says |
+| The second time | 1 day |
+| The third time | 7 days |
+| The fourth time | 30 days |
+| After that | the longest block, 30 days unless you change it |
+
+- Change the longest block under *Settings → General*, or with `REPEAT_MAX_DAYS`. `0` switches this off, also for who is blocked now.
+- Being caught by several engines, or again while still blocked, counts as one time. It does start the block afresh.
+- *Unblock* works as always, and starts their count again. So a test of yours doesn't count.
+- If you lift a ban on the engine itself, with `cscli`, NotTonight lifts it too. That only works until the engine's own ban ends. After that, unblock them in NotTonight.
+- Bans made by hand keep the time you chose. Networks and never-block addresses are never blocked for longer.
+- Someone who stays away for 90 days after their last block starts over, because by then the address may be someone else's.
+- The longer block exists only in NotTonight and on your servers. Nothing is written to an engine.
+
 ## Unblock someone
 
 *Unblock* lifts a ban on every engine and server. If an engine is offline, it is told once it answers. A new attack after that bans the address again, as soon as the engine reports it. Some scenarios wait before they report the same address again: the [ComposeFiles](https://github.com/trentnbauer/ComposeFiles) honeypot waits an hour. Unblocking one address also lifts a banned network that contains it.
