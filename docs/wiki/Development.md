@@ -13,7 +13,7 @@ Before a pull request is ready, follow the checklist in [AGENTS.md](https://gith
 
 ## The test with a real CrowdSec
 
-`docker/crowdsec/test.sh` starts a real engine, NotTonight, the blocker and three small web servers. It lets one of them touch a honeypot log, then checks that the engine bans it, NotTonight reads that, and the blocker counts it in test mode, stops it in live mode and lets it back in after unblocking. It runs in CI on every pull request. To run it yourself:
+`docker/crowdsec/test.sh` starts a real engine, NotTonight, the blocker and three small web servers. It lets one of them touch a honeypot log, then checks that the engine bans it, NotTonight reads that, and the blocker counts it in test mode, stops it in live mode and lets it back in after unblocking. It also checks the Alerts page and an allowlist made on the engine. It runs in CI on every pull request. To run it yourself:
 
 ```bash
 docker build -t nottonight:ci .

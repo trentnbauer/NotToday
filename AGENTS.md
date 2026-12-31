@@ -32,7 +32,7 @@ All of these, not a subset:
 1. Type check, tests and build pass. New behaviour gets tests; a bug fix gets a test that fails without the fix.
 2. Run the real app and try the change in a browser, in **both themes**.
 3. If the Dockerfile, `.dockerignore` or a dependency manifest changed, build the image and check that it starts and `/healthz` answers.
-4. If the change is visible to users, check the Pages demo still builds (`vite.demo.config.ts`) and that its demo API answers any new route.
+4. If the change is visible to users, check the Pages demo still builds (`npm run demo`), and give a new page something to show in `sample()` (`scripts/demo.ts`).
 
 ## Documentation
 

@@ -98,7 +98,7 @@ A list is a set of addresses and networks that you didn't catch yourself. Add on
 
 The ready-made lists are [Spamhaus DROP](https://www.spamhaus.org/blocklists/do-not-route-or-peer/), networks run by criminals, and [IPsum](https://github.com/stamparm/ipsum), addresses that five or more public lists name.
 
-## Alerts
+## Warnings
 
 The **Blocked** page shows a notice when:
 
@@ -111,7 +111,7 @@ The **Blocked** page shows a notice when:
 ## Safety rules
 
 - Home and private addresses, and answers to connections the server made itself, are always let through.
-- The never-block list always wins. If a banned network contains an address on it, everything around that address is still blocked.
+- The never-block list always wins, and so do [allowlists](Alerts#allowlists) you ticked. If a banned network contains an address on it, everything around that address is still blocked.
 - You can't block your own address by hand. NotTonight can only tell when it sees your public address.
 - **Safety stop:** when a list has more than 200 entries and has grown to more than three times its last size, the new entries wait until you accept them. Removals still go through. Sharing a busy engine with a new server sets this off too.
 - Each server has a limit on its list, 5,000 by default. The newest bans go first.

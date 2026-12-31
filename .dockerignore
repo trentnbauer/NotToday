@@ -7,3 +7,4 @@ docs
 *.md
 scripts
 **/*.test.ts
+web/demo
