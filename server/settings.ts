@@ -36,7 +36,7 @@ export const SETTINGS: Setting[] = [
   s('mail', 'SMTP_HOST', tx('Mail server'), 'text', { ok: /^[\w.:-]+$/ }),
   s('mail', 'SMTP_PORT', tx('Port'), 'number', { def: '587', min: 1, max: 65535 }),
   s('mail', 'SMTP_SECURE', tx('Encrypted from the start (usually port 465)'), 'switch', { def: 'false' }),
-  s('mail', 'SMTP_USER', tx('User name')),
+  s('mail', 'SMTP_USER', tx('Username')),
   s('mail', 'SMTP_PASSWORD', tx('Password'), 'secret'),
   s('mail', 'SMTP_FROM', tx('From address'), 'text', { ok: /^[^\s@<>,;]+@[^\s@<>,;]+$/ }),
   s('mail', 'SMTP_FROM_NAME', tx('From name'), 'text', { def: 'NotTonight' }),
