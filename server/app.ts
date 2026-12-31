@@ -11,6 +11,7 @@ import { activeBans, actor, block, BY_HAND, CAN_ASK, KINDS, listFor, log, pause,
 import { allowlists, useAllowlist } from './allowlists.ts';
 import { attack, attacks } from './attacks.ts';
 import { type Countries, createCountries } from './countries.ts';
+import { createCti } from './cti.ts';
 import { createCves, type Cves, holeName, softwareName } from './cves.ts';
 import { openAlerts, pace } from './alerts.ts';
 import { type Engine, poll } from './engines.ts';
@@ -88,7 +89,7 @@ const today = () => new Date().toLocaleDateString('sv'); // the server's own day
 
 export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), honeypot = createHoneypot(db, settings), traffic = createTraffic(db, settings, { doFetch }), cves = createCves(db, doFetch), countries = createCountries(db, doFetch), phone = createPhone(db, settings, doFetch), reports = createReports(db, settings, doFetch) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; honeypot?: Honeypot; traffic?: Traffic; cves?: Cves; countries?: Countries; phone?: Phone; reports?: Reports }) {
   const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
-  const base = basePath(env.BASE_URL), mail = createMail(settings), weekly = createWeekly(db, settings, mail), envFile = createEnvFile(settings), releases = createReleases(doFetch);
+  const base = basePath(env.BASE_URL), mail = createMail(settings), weekly = createWeekly(db, settings, mail), envFile = createEnvFile(settings), releases = createReleases(doFetch), cti = createCti(db, settings, doFetch);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
   const open = createOpen(db, engines), openTo = (route: string) => settings.on('PUBLIC_VIEW') && accounts.configured() && open.has(route);
   const servers = () => db.prepare('SELECT * FROM servers ORDER BY name').all() as Server[];
@@ -270,6 +271,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/env/allow': (b, _, s) => { mayExport(s); envFile.allow(b.on === true); log(db, '', b.on === true ? tx('Downloading the env file allowed') : tx('Downloading the env file switched off')); },
     'POST /api/env/file': (_b, _, s) => { mayExport(s); const text = envFile.file(version); log(db, '', tx('Env file downloaded, secrets included')); return { text }; },
     'POST /api/address': (b) => known(db, b.target),
+    'POST /api/cti': (b) => cti(b.target, b.ask === true),
     'POST /api/overview': (b) => overviewPage(db, count(b.hours, 100_000)),
     'POST /api/honeypot': (b) => honeypotPage(db, count(b.hours, 100_000)),
     'GET /api/honeypot/line': () => honeypot.line(),

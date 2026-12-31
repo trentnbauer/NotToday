@@ -54,6 +54,7 @@ export const SETTINGS: Setting[] = [
   s('honeypot', 'HONEYPOT_LOGS', tx('Folder of its logs, on the honeypot'), 'text', { def: '/var/lib/docker/volumes/honeypot_logs/_data', ok: /^\/[\w./-]+$/ }),
   s('report', 'ABUSEIPDB_KEY', tx('AbuseIPDB key'), 'secret'),
   s('report', 'ABUSEIPDB_REPORT', tx('Report attackers, in public'), 'switch', { def: 'false' }),
+  s('cti', 'CTI_KEY', tx('CrowdSec CTI key'), 'secret', { ok: /^[\x21-\x7e]+$/ }),
   s('repeat', 'REPEAT_MAX_DAYS', tx('Longest block, in days (0: never longer than the engine says)'), 'number', { def: '30', min: 0, max: 365 }),
   s('protect', 'RATE_LIMIT', tx('Requests one address may make in a minute (0: no limit)'), 'number', { def: '300', min: 0, max: 100_000 }),
   s('protect', 'PROTECT_ALL', tx('Also keep everyone out that NotToday blocks elsewhere'), 'switch', { def: 'false' }),

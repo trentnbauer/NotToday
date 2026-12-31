@@ -178,6 +178,7 @@ Each part should be useful on its own.
 - [x] Security holes, asked for by Trent: which known hole (CVE) an attacker tried, NemesIIS included, with names and detection rules read every day from CISA and CrowdSec's Hub
 - [x] A private list of the software you run, asked for by Trent, with a warning when attackers use a hole in it. It compares names, not versions.
 - [x] Longer blocks for who comes back, and reporting honeypot catches to AbuseIPDB, both asked for by Trent. No report has gone to the real AbuseIPDB yet.
+- [x] Asking CrowdSec's CTI about an address, asked for by Trent: a button, never by itself, because a free key has 120 questions a month. Not yet tried with a real key.
 - [ ] Then the old CrowdSec Web UI can go
 
 ### Part 5: Traffic and more modules

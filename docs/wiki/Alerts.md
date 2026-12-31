@@ -5,7 +5,7 @@ The **Alerts** page shows everything your CrowdSec engines caught, whether or no
 - Choose a period, an engine, or search for an address, country, network or attack. The charts and the list all follow what you choose.
 - The first chart counts alerts per hour, day or month. Point at a column to see its number, or choose *Show the numbers* for all of them.
 - The other charts show the most common attacks, countries, addresses and engines. Choose one to see only its alerts.
-- *Details* asks the engine for the log lines behind an alert. From there you can block or unblock the address.
+- *Details* asks the engine for the log lines behind an alert. From there you can block or unblock the address, or [ask CrowdSec](Blocking#ask-crowdsec-about-an-address) what others reported about it.
 
 NotToday reads new alerts once a minute and keeps them for 400 days. The first time, it reads every alert the engine still has. An engine keeps its own alerts, and with them the details, for 7 days unless you changed that, so older alerts have no log lines.
 
