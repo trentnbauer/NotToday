@@ -23,7 +23,7 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
   const now = Date.now(), nets = ['203.0.113', '198.51.100', '192.0.2'], from = ['NL', 'BR', 'US', 'VN', 'IN', 'DE', 'CN', 'RU', 'FR', 'SG'];
   const kinds: [string, string, string, number][] = [ // engine, reason, scenario, attempts
     ['honeypot', 'Tried SSH logins', 'homelab/honeypot', 14], ['honeypot', 'Tried Telnet logins', 'homelab/honeypot', 5], ['honeypot', 'Asked for /.env', 'homelab/honeypot', 3], ['wings', 'Looked for weak spots on a website', 'crowdsecurity/http-probing', 11],
-    ['honeypot', 'Tried Remote Desktop', 'homelab/honeypot', 22], ['plex', 'Failed Plex logins', 'homelab/plex-bf', 6], ['honeypot', 'Opened Redis', 'homelab/honeypot', 1], ['wings', 'Guessed SSH passwords', 'crowdsecurity/ssh-bf', 9], ['nottonight', 'Guessed at the NotTonight sign-in', 'nottonight/sign-in', 6]];
+    ['honeypot', 'Tried Remote Desktop', 'homelab/honeypot', 22], ['plex', 'Failed Plex logins', 'homelab/plex-bf', 6], ['honeypot', 'Opened Redis', 'homelab/honeypot', 1], ['wings', 'Tried SSH logins', 'crowdsecurity/ssh-bf', 9], ['nottonight', 'Guessed at the NotTonight sign-in', 'nottonight/sign-in', 6]];
   const ban = db.prepare('INSERT OR IGNORE INTO bans VALUES (?, ?, ?, ?, ?, ?, ?, ?)'), caught = db.prepare('INSERT OR IGNORE INTO catches VALUES (?, ?, ?, ?, ?)'), past = db.prepare('INSERT INTO history (at, target, text, who) VALUES (?, ?, ?, ?)');
   for (const [name, live, sources] of [['Honeypot host', true, ['honeypot']], ['Media server', true, ['honeypot', 'wings', 'plex']], ['Game server', true, ['honeypot', 'wings']], ['Desktops', false, ['honeypot']]] as const) {
     await call('/api/servers/add', { name });
