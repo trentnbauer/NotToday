@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { openDb } from './db.ts';
 import { forecast, networkOf } from './forecast.ts';
 import { openSettings, openVault } from './settings.ts';
-import { createTraffic } from './traffic.ts';
+import { createTraffic, ROWS } from './traffic.ts';
 
 const HOUR = 3_600_000, DAY = 24 * HOUR, NOW = new Date(2026, 11, 15, 12).getTime(), TOKEN = 't'.repeat(20);
 type Row = Record<string, any>;
@@ -37,6 +37,14 @@ test('a blocker’s counts add up per address, and are gone after 7 days', async
   assert.deepEqual([traffic.view({ days: 1 }).rows.length, traffic.view({ days: 7 }).rows.length], [0, 2]);
   clock.now += DAY; await traffic.tick();
   assert.equal(db.prepare('SELECT 1 FROM traffic').get(), undefined);
+});
+
+test('a flood can neither fill the disk nor break the sums', () => {
+  const { traffic, db } = setup();
+  for (let i = 0; i < 3; i++) traffic.report(1, [['203.0.113.7', 1e12, 1e12]]);
+  for (let i = 0; i < 11; i++) traffic.report(1, Array.from({ length: 5000 }, (_, n) => [`20.${i}.${n >> 8}.${n & 255}`, 1, 0]));
+  assert.equal((db.prepare('SELECT count(*) AS n FROM traffic').get() as { n: number }).n, ROWS);
+  assert.deepEqual([traffic.view({}).rows[0].value, traffic.view({}).rows[0].passed], ['203.0.113.7', 1e9]);
 });
 
 test('reads Cloudflare from where it left off, an hour at a time, and does without what the plan refuses', async () => {

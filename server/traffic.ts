@@ -11,6 +11,8 @@ import { type Extra, MOST, visitors } from './visitors.ts';
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 /** Days that are kept, today included. */
 export const DAYS = 7;
+/** Addresses kept per day and the most one may count to, so a flood from made-up addresses can't fill the disk and sums stay exact. */
+export const ROWS = 50_000, TOP = 1e9;
 /** Cloudflare's numbers are complete a few minutes after the visit. */
 const LAG = 3 * MIN, EVERY = 5 * MIN;
 const dayOf = (at: number) => new Date(at).toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
@@ -22,8 +24,9 @@ export function createTraffic(db: DatabaseSync, settings: Settings, { doFetch = 
   let next = 0, asked = '', busy: Promise<void> | undefined;
 
   function add(day: string, source: string, counts: Count[]): void {
-    const put = db.prepare("INSERT INTO traffic VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (day, source, value) DO UPDATE SET passed = passed + excluded.passed, stopped = stopped + excluded.stopped, country = CASE WHEN excluded.country = '' THEN country ELSE excluded.country END");
-    for (const c of counts) put.run(day, source, c.value, c.country, c.passed, c.stopped);
+    const put = db.prepare(`INSERT INTO traffic VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (day, source, value) DO UPDATE SET passed = min(passed + excluded.passed, ${TOP}), stopped = min(stopped + excluded.stopped, ${TOP}), country = CASE WHEN excluded.country = '' THEN country ELSE excluded.country END`);
+    for (const c of counts) put.run(day, source, c.value, c.country, Math.min(c.passed, TOP), Math.min(c.stopped, TOP));
+    db.prepare('DELETE FROM traffic WHERE rowid IN (SELECT rowid FROM traffic WHERE day = ? ORDER BY passed + stopped DESC LIMIT -1 OFFSET ?)').run(day, ROWS); // the quietest go
   }
   const cursor = (zone: string) => `state:traffic:${zone}`;
   /** One domain, from where the last read ended, at most an hour at a time and a day back. */

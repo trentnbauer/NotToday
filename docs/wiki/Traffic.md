@@ -23,7 +23,7 @@ This was tested against a pretend Cloudflare only, not yet with a real account.
 
 ## What is kept
 
-One line per address, per day and per place, for 7 days. It is left out of backups. Removing a server removes what it counted.
+One line per address, per day and per place, for 7 days. Of one day, the 50,000 busiest are kept. It is left out of backups. Removing a server removes what it counted.
 
 ## Forecast
 
