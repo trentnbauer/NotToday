@@ -37,11 +37,11 @@ function blocked(): Kid[] {
     const rows = found();
     // shortcut: the first 200 rows only, search finds the rest; add pages if people need to browse further.
     return [table([tl('Address'), tl('What they did'), tl('Caught by'), tl('Ends in'), ''], rows.slice(0, 200).map((b) => h('tr', { class: 'pick', onclick: (e: MouseEvent) => { if (!(e.target as Element).closest('button') && !getSelection()?.toString()) entry(b); } },
-      h('td', {}, h('div', { class: 'mono' }, b.value), h('div', { class: 'muted small' }, country(b.country))),
+      h('td', {}, h('button', { type: 'button', class: 'plain mono', 'data-k': `o${b.value}`, 'aria-label': tl('Details of {address}', { address: b.value }), onclick: () => entry(b) }, b.value), h('div', { class: 'muted small' }, country(b.country))),
       h('td', { title: b.scenarios.filter(Boolean).join(', ') || null }, h('div', {}, b.reasons.map((r) => tlog(r)).join(', ')), !!b.attempts && h('div', { class: 'muted small' }, b.attempts === 1 ? tl('1 attempt') : tl('{n} attempts', { n: num(b.attempts) }))),
       h('td', { 'data-l': tl('Caught by') }, b.sources.map(sourceName).join(', ')),
       h('td', { 'data-l': tl('Ends in') }, span(b.until - st.now)),
-      h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `o${b.value}`, 'aria-label': tl('Details of {address}', { address: b.value }), onclick: () => entry(b) }, tl('Details')), h('button', { type: 'button', class: 'sm', 'data-k': `u${b.value}`, 'aria-label': tl('Unblock {address}', { address: b.value }), onclick: () => unblock(b.value) }, tl('Unblock')))))),
+      h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `u${b.value}`, 'aria-label': tl('Unblock {address}', { address: b.value }), onclick: () => unblock(b.value) }, tl('Unblock')))))),
     st.bans.length ? tl('Nothing matches.') : st.engines.length ? tl('Nobody is blocked right now.') : tl('No engines yet. Add them to .env, as the Installation page of the wiki shows.')),
     rows.length > 200 && h('p', { class: 'muted small' }, tl('Showing 200 of {n}. Search to find the rest.', { n: num(rows.length) }))];
   });
