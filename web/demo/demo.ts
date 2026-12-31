@@ -59,6 +59,7 @@ export function createDemo({ made, answers, attacks }: Demo, start = Date.now())
     '/api/unblock-me': () => ({ lifted: [] }),
     '/api/link': (b) => { state.links = state.links.filter((l) => l.source !== b.source || l.server !== b.server); if (b.on === true) state.links.push({ source: String(b.source), server: Number(b.server) }); },
     '/api/servers/mode': (b) => { const s = server(b.id); s.mode = b.live === true ? 'live' : 'test'; note(s.name, s.mode === 'live' ? 'Started blocking' : 'Back to test mode'); },
+    '/api/servers/challenge': (b) => { const s = server(b.id); s.challenge = b.on === true; note(s.name, s.challenge ? 'Now checks for a person instead of blocking' : 'Blocks again, without a check for a person'); },
     '/api/servers/max': (b) => { server(b.id).max = Number(b.max); },
     '/api/servers/accept': (b) => { const s = server(b.id); s.size += s.held; s.held = 0; note(s.name, 'Waiting entries accepted'); },
     '/api/never/add': (b) => { state.never = [...state.never.filter((n) => n.target !== b.target), { target: String(b.target), note: String(b.note) }]; note(String(b.target), 'Added to the never-block list'); },

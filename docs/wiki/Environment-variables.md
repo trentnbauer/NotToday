@@ -36,7 +36,7 @@ You can set these in the app too, under *Settings → Signing in*. A variable se
 | `AUTH_1_NAME` | the provider's name | The name on its button. |
 | `AUTH_1_ISSUER` | none | The provider's issuer address. Only for `oidc` and `microsoft`. |
 | `AUTH_1_CLIENT_ID`, `AUTH_1_CLIENT_SECRET` | none | From registering NotTonight with the provider. |
-| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | none | Cloudflare Turnstile on the sign-in page. |
+| `TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | none | Cloudflare Turnstile on the sign-in page, and for `PROTECT_CHALLENGE`. |
 | `TURNSTILE_DELAY_SECONDS` | `300` | How long after a start the check stays off, as a way in when the keys are wrong. |
 | `TURNSTILE_DISABLE` | `false` | `true` switches the check off. |
 | `EMERGENCY_LOGIN` | `false` | `true` prints a one-time sign-in code in the container's log at each start. |
@@ -74,6 +74,7 @@ See [Protection](Protection).
 |---|---|---|
 | `RATE_LIMIT` | `300` | Requests one address may make in a minute. `0` is no limit. |
 | `PROTECT_ALL` | `false` | `true` also keeps everyone out of NotTonight that your other engines banned. |
+| `PROTECT_CHALLENGE` | `false` | `true` lets someone who is kept out of NotTonight show they are a person instead. Needs the two `TURNSTILE_` keys. |
 | `PROTECTION_DISABLE` | `false` | The way back in: `true` switches the limit and the bans off. |
 | `COMPOSE_FILE` | none | `compose.yaml:compose.crowdsec.yaml` adds CrowdSec for every `docker compose` command. That file sets `PROTECTION` itself. |
 
