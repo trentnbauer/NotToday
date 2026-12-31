@@ -66,6 +66,7 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
   }
   for (const [i, b] of (db.prepare("SELECT * FROM bans WHERE source <> '@hand'").all() as { source: string; value: string; since: number; country: string; reason: string; scenario: string; attempts: number }[]).entries()) attack.run(b.source, 1401 + i, b.since, b.value, b.country, hosts[i % 3], b.reason, b.scenario, b.attempts, 1);
   db.exec("UPDATE attacks SET cve = 'CVE-2026-142748' WHERE scenario LIKE '%CVE-2026-142748'");
+  for (const [name, id, turn] of [['Log4Shell, CVE-2021-44228', 'CVE-2021-44228', 1], ['CVE-2023-22515', 'CVE-2023-22515', 3]] as const) db.prepare("UPDATE attacks SET cve = ?, scenario = ?, reason = ? WHERE cve <> '' AND id / 10 % 5 = ?").run(id, `crowdsecurity/${id}`, `Tried a known security hole (${name})`, turn);
   const hole = db.prepare('INSERT INTO cves VALUES (?, ?, ?, ?, ?)'), rule = db.prepare('INSERT INTO cve_rules VALUES (?, ?, ?, ?)');
   for (const [id, name, product, added, ransom, log, waf] of [['CVE-2026-142748', 'Microsoft .NET Framework Code Injection Vulnerability', 'Microsoft .NET Framework', '2026-12-09', 1, 0, 1], ['CVE-2021-44228', 'Apache Log4j2 Remote Code Execution Vulnerability', 'Apache Log4j2', '2021-12-10', 1, 1, 0],
     ['CVE-2023-22515', 'Atlassian Confluence Data Center and Server Broken Access Control Vulnerability', 'Atlassian Confluence', '2023-10-05', 1, 1, 0], ['CVE-2023-4966', 'Citrix NetScaler ADC and NetScaler Gateway Buffer Overflow Vulnerability', 'Citrix NetScaler', '2023-10-18', 1, 0, 0]] as const) {

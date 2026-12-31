@@ -25,6 +25,8 @@ The warning is on the Overview and the Blocked page, and goes out by [email](Ema
 
 ## The list
 
+The Overview shows the holes that were tried most in the period you choose there. Choose one to see it on the Security holes page. The Overview never says which of them are in software you run.
+
 The **Security holes** page has every hole that is known to be used by attackers, whether CrowdSec has a rule that spots it, and whether it was tried on you. NotTonight reads it again every day, from two places on GitHub:
 
 - [CISA's list of known exploited vulnerabilities](https://github.com/cisagov/kev-data), for the names;
