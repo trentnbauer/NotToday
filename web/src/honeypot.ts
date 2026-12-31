@@ -1,0 +1,126 @@
+// The Overview, the Honeypot page and the honeypot's settings. What attackers typed goes in as text, never as HTML.
+import { tl, tlog } from '../../lib/i18n.ts';
+import { type Place, worldMap } from './map.ts';
+import { group, settingsCard } from './settings.ts';
+import { act, api, button, change, country, dialog, field, h, head, type Kid, live, num, redraw, select, span, st, toast } from './ui.ts';
+
+type Top = { value: string; n: number };
+type Try = { at: number; ip: string; port: number; username: string; password: string; command: string; detail: string };
+type Honeypot = { visits: number; addresses: number; logins: number; commands: number; countries: Place[]; usernames: Top[]; passwords: Top[]; typed: Try[]; tried: Try[] };
+type Overview = { countries: Place[]; addresses: number; commands: number; typed: Top[]; passwords: Top[]; reasons: Top[] };
+
+let hours = 24, countriesOpen = false;
+/** What a page counts, read again when it is drawn and more than a few seconds old. */
+function feed<T>(path: string) {
+  let data: T | undefined, error = '', read = 0, asked = 0;
+  return {
+    get: (): T | undefined => { if (Date.now() - read > 8000) void load(); return data; },
+    error: () => error,
+    again: () => { void load(); },
+  };
+  async function load(): Promise<void> {
+    const mine = ++asked;
+    read = Date.now();
+    try { const got = await api<T>(path, { hours }); if (mine !== asked) return; data = got; error = ''; } catch (e) { if (mine !== asked) return; error = (e as Error).message; }
+    redraw();
+  }
+}
+const period = (again: () => void) => { const s = select({ 'aria-label': tl('Period'), onchange: () => { hours = Number(s.value); again(); } }, [['24', tl('Last 24 hours')], ['168', tl('Last 7 days')], ['720', tl('Last 30 days')], ['8760', tl('Last year')], ['0', tl('Everything')]], String(hours)); return s; };
+const ago = (at: number) => { const s = Math.max(0, Math.round((st.now - at) / 1000)); return s < 60 ? tl('{s} s ago', { s }) : tl('{time} ago', { time: span(s * 1000) }); };
+const SERVICES: Record<number, () => string> = { 21: () => 'FTP', 22: () => 'SSH', 23: () => 'Telnet', 80: () => tl('Web'), 1433: () => 'Microsoft SQL', 3306: () => 'MySQL', 3389: () => tl('Remote Desktop'), 5900: () => 'VNC', 6379: () => 'Redis' };
+
+const card = (title: string, ...kids: (Kid | Kid[])[]) => h('section', { class: 'card part' }, h('h2', {}, title), ...kids);
+const none = (text: string) => h('p', { class: 'muted' }, text);
+const numbers = (...xs: [number, string][]) => h('div', { class: 'card strip numbers' }, xs.map(([n, text]) => h('div', {}, h('strong', {}, num(n)), h('div', { class: 'muted small' }, text))));
+/** A list with a bar for each number. */
+function bars(rows: Top[], empty: string, mono = true, long = false): Kid {
+  if (!rows.length) return none(empty);
+  const most = Math.max(...rows.map((r) => r.n));
+  return h('ol', { class: long ? 'bars long' : 'bars' }, rows.map((r) => { const bar = h('span', { class: 'fill' }); bar.style.width = `${(r.n / most) * 100}%`; return h('li', {}, h('bdi', { class: mono ? 'mono' : '' }, r.value), h('span', { class: 'track', 'aria-hidden': 'true' }, bar), h('span', { class: 'n' }, num(r.n))); }));
+}
+function mapCard(title: string, sub: string, places: Place[], what: Parameters<typeof worldMap>[1]): HTMLElement {
+  const unknown = places.find((p) => !p.country)?.n ?? 0, known = places.filter((p) => p.country);
+  return card(title, h('p', { class: 'muted small' }, sub), worldMap(places, what),
+    !!unknown && h('p', { class: 'muted small' }, tl('From an unknown place: {n}', { n: num(unknown) })),
+    !!known.length && h('details', { open: countriesOpen, ontoggle: (e: Event) => { countriesOpen = (e.target as HTMLDetailsElement).open; } }, h('summary', { 'data-k': 'countries' }, tl('Every country ({n})', { n: known.length })), bars(known.map((p) => ({ value: country(p.country), n: p.n })), '', false)));
+}
+/** A list that starts short. */
+const shown = new Set<string>();
+function few<T>(id: string, rows: T[], row: (x: T) => Kid[], empty: string): Kid[] {
+  if (!rows.length) return [none(empty)];
+  return [h('ul', { class: 'lines-list' }, (shown.has(id) ? rows : rows.slice(0, 6)).map((x) => h('li', {}, row(x)))), rows.length > 6 && button(shown.has(id) ? tl('Show fewer') : tl('Show more'), () => { if (!shown.delete(id)) shown.add(id); redraw(true); }, 'sm', `more${id}`)];
+}
+const connect = () => h('p', { class: 'muted' }, tl('This comes from a honeypot, a fake server that only attackers visit.'), ' ', h('a', { href: '#settings/honeypot' }, tl('Connect yours')));
+const loading = (error: string) => h('div', { class: 'card empty' }, error || tl('Counting…'));
+
+// ---- Overview ----
+
+const overview = feed<Overview>('/api/overview');
+export function overviewPage(notices: () => Kid[], servers: () => Kid): Kid[] {
+  overview.again();
+  return [head(tl('Overview'), tl('Who is attacking, and what they try'), period(overview.again)), live(() => {
+    const o = overview.get(), hp = st.honeypot.set || !!st.honeypot.last;
+    if (!o) return [...notices(), loading(overview.error())];
+    return [...notices(),
+      numbers([st.bans.length, tl('blocked now')], [o.addresses, tl('different attackers')], [st.servers.reduce((n, s) => n + (s.mode === 'live' ? s.stopped : 0), 0), tl('connections stopped today')], [o.commands, tl('commands typed')]),
+      h('div', { class: 'cols wide' },
+        mapCard(tl('Where attackers come from'), hp ? tl('Everyone your engines blocked or who touched the honeypot, each address counted once') : tl('Everyone your engines blocked, each address counted once'), o.countries, (v) => tl('{country}: {n} attackers', v)),
+        card(tl('What they try to run'), hp ? bars(o.typed, tl('No commands typed in this period.'), true, true) : connect())),
+      h('div', { class: 'cols' },
+        card(tl('Why they were blocked'), bars(o.reasons.map((r) => ({ ...r, value: tlog(r.value) })), tl('Nobody was blocked in this period.'), false)),
+        card(tl('Passwords they try'), hp ? bars(o.passwords, tl('No passwords tried in this period.')) : connect()),
+        card(tl('Latest blocks'), ...(st.bans.length ? [h('ul', { class: 'lines-list' }, st.bans.slice(0, 5).map((b) => h('li', {}, h('div', {}, h('span', { class: 'mono' }, b.value), ' ', b.reasons.map((r) => tlog(r)).join(', ')), h('div', { class: 'muted small' }, [country(b.country), ago(b.since)].filter(Boolean).join(', '))))), h('a', { href: '#blocked' }, tl('Everyone who is blocked'))] : [none(tl('Nobody is blocked right now.'))]))),
+      servers()];
+  })];
+}
+
+// ---- Honeypot ----
+
+const honeypot = feed<Honeypot>('/api/honeypot');
+const connection = (): string => {
+  const { status, last } = st.honeypot, time = last && ago(last);
+  if (status === 'connected') return time ? tl('Connected, last visit {time}', { time }) : tl('Connected, no visits yet');
+  if (status === 'starting') return tl('Connecting');
+  if (status === 'broken') return time ? tl('Not connected, last visit {time}', { time }) : tl('Not connected');
+  return time ? tl('Only the old history, last visit {time}', { time }) : tl('Not set up yet');
+};
+const trouble = () => !!st.honeypot.error && h('div', { class: 'card notice', role: 'status' }, h('div', {}, h('strong', {}, st.honeypot.status === 'connected' ? tl('A log is missing') : tl('The honeypot isn’t connected')), h('p', { class: 'muted small' }, tlog(st.honeypot.error))), h('a', { href: '#settings/honeypot' }, tl('Settings')));
+export function honeypotPage(): Kid[] {
+  honeypot.again();
+  const by = (x: Try) => h('div', { class: 'muted small' }, `${x.ip}, ${ago(x.at)}`);
+  return [head(tl('Honeypot'), live(() => [connection()], { class: 'muted' }), period(honeypot.again)), live(() => {
+    if (!st.honeypot.set && !st.honeypot.last) return [h('div', { class: 'card empty' }, connect())];
+    const p = honeypot.get();
+    if (!p) return [trouble(), loading(honeypot.error())];
+    return [trouble(),
+      numbers([p.visits, tl('visits')], [p.addresses, tl('different addresses')], [p.logins, tl('logins tried')], [p.commands, tl('commands typed')]),
+      h('div', { class: 'cols wide' },
+        mapCard(tl('Where attacks come from'), tl('Visits to the honeypot'), p.countries, (v) => tl('{country}: {n} visits', v)),
+        h('div', { class: 'stack' }, card(tl('Top usernames'), bars(p.usernames, tl('No logins tried in this period.'))), card(tl('Top passwords'), bars(p.passwords, tl('No passwords tried in this period.'))))),
+      h('div', { class: 'cols' },
+        card(tl('Commands typed'), h('p', { class: 'muted small' }, tl('Attackers typed these. Never run one or open a link in it.')), ...few('typed', p.typed, (x) => [h('bdi', { class: 'mono cmd' }, x.command), by(x)], tl('No commands typed in this period.'))),
+        card(tl('Latest attempts'), ...few('tried', p.tried, (x) => [h('div', {}, SERVICES[x.port]?.() ?? tl('Port {n}', { n: x.port }), ': ', h('bdi', { class: 'mono' }, x.username || x.password ? [x.username, x.password].filter(Boolean).join(' / ') : x.detail)), by(x)], tl('Nothing tried in this period.'))))];
+  })];
+}
+
+// ---- Settings ----
+
+function importDialog(): void {
+  const url = h('input', { type: 'url', required: true, autofocus: true, autocomplete: 'off', placeholder: 'http://192.0.2.20:3030' }), user = h('input', { autocomplete: 'off', value: 'admin' }), password = h('input', { type: 'password', autocomplete: 'off' });
+  dialog(tl('Copy the old history'), [h('p', { class: 'muted' }, tl('From the Grafana that shows the honeypot now, or straight from its Loki. Use its address on your own network. The login is used once and not saved.')), field(tl('Address'), url), field(tl('Username'), user), field(tl('Password'), password)], {
+    text: tl('Copy'), cls: 'primary', ok: () => change('/api/honeypot/import', { url: url.value, user: user.value, password: password.value }),
+  });
+}
+export function honeypotSettings(): Kid[] {
+  const line = h('pre', { tabindex: 0 }, '…');
+  api<{ line: string }>('/api/honeypot/line').then((r) => { line.textContent = r.line; }, (e: Error) => { line.textContent = e.message; });
+  const copy = () => navigator.clipboard?.writeText(line.textContent ?? '').then(() => toast(tl('Copied')), () => toast(tl('Select the line and copy it.'))) ?? toast(tl('Select the line and copy it.'));
+  return [h('p', { class: 'muted' }, tl('NotTonight reads the logs of a honeypot made with Cowrie and OpenCanary. It connects to the honeypot over SSH. The honeypot never connects back.')), h('br'),
+    live(() => [h('div', { class: 'card ticks' }, h('strong', { class: st.honeypot.status === 'connected' ? 'ok' : st.honeypot.status === 'broken' ? 'bad' : '' }, connection()), !!st.honeypot.error && h('p', { class: 'bad small' }, tlog(st.honeypot.error)),
+      st.honeypot.set && h('div', { class: 'row' }, button(tl('Try again'), () => act('/api/honeypot/sync', {}), 'sm', 'hsync'),
+        /host key/.test(st.honeypot.error) && button(tl('Trust it again'), () => dialog(tl('Trust the honeypot again?'), [h('p', {}, tl('Only when you installed the honeypot again yourself. NotTonight forgets its old host key and accepts the one it finds.'))], { text: tl('Trust it again'), cls: 'primary', ok: () => change('/api/honeypot/trust', {}) }), 'sm', 'htrust')))]), h('br'),
+    settingsCard(tl('1. Where it is'), tl('The login needs to be able to read the logs, which is root when they are in a Docker volume.'), group('honeypot')),
+    h('div', { class: 'card form' }, h('strong', {}, tl('2. Let NotTonight in')), h('p', { class: 'muted small' }, tl('Add this line to the end of ~/.ssh/authorized_keys for that login, on the honeypot. It lets NotTonight read the two logs and nothing else. If you change the folder above, save it first and use the new line.')), line, h('div', { class: 'row' }, button(tl('Copy'), copy))),
+    h('h2', {}, tl('Old history')), live(() => { const x = st.honeypot.history; return [h('div', { class: 'card form' }, h('p', {}, x.busy ? tl('Copying, {percent}% of the time is done. New events so far: {n}', { percent: Math.round(x.done * 100), n: num(x.added) }) : x.finished ? tl('Done. New events: {n}', { n: num(x.added) }) : tl('Copy what Grafana and Loki have, before you switch them off. Doing it again adds nothing twice.')),
+      !!x.error && h('p', { class: 'bad small' }, tlog(x.error)), !x.busy && h('div', { class: 'row' }, button(tl('Copy the old history'), importDialog, '', 'himport')))]; })];
+}

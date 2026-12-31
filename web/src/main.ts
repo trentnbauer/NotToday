@@ -1,4 +1,5 @@
 import { lang, locale, tl, tlog } from '../../lib/i18n.ts';
+import { honeypotPage, overviewPage } from './honeypot.ts';
 import { ownPage, settingsPage, showKey, themePicker } from './settings.ts';
 import { signIn } from './signin.ts';
 import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, live, load, MIN, num, type Preview, redraw, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
@@ -7,6 +8,10 @@ import { act, api, button, change, clearLives, country, dialog, field, h, HAND, 
 const waiting = () => [st.blockingOff && h('div', { class: 'card notice' }, h('strong', {}, tl('Blocking is switched off by BLOCKING_DISABLE in .env. Every server is in test mode.'))), ...st.servers.filter((s) => s.held).map((s) => h('div', { class: 'card notice', role: 'status' },
   h('div', {}, h('strong', {}, tl('{n} new entries for {server} are waiting', { n: num(s.held), server: s.name })), h('p', { class: 'muted small' }, tl('Its list grew to more than three times its last size, so NotTonight stopped to ask. Removals still go through.'))),
   button(tl('Accept them'), () => act('/api/servers/accept', { id: s.id }, tl('Accepted. {server} gets them on its next check.', { server: s.name })), '', `accept${s.id}`)))];
+
+/** Everything that needs attention now. */
+const notices = (): Kid[] => [...waiting(), ...st.alerts.filter((a) => !a.key.startsWith('engine:')).map((a) => h('div', { class: `card notice${a.key === 'attack' ? ' bad' : ''}`, role: 'status' }, h('div', {}, h('strong', {}, tlog(a.text)), h('p', { class: 'muted small' }, a.key === 'attack' ? tl('A normal hour has about {n}. They are being blocked as usual.', { n: num(Math.round(st.pace.normal)) }) : tl('For {time}', { time: span(st.now - a.since) }))))), ...st.engines.filter((e) => e.error).map((e) => h('div', { class: 'card notice' }, h('div', {}, h('strong', {}, tl('{engine} isn’t answering', { engine: e.name })), h('p', { class: 'muted small' }, tlog(e.error)))))];
+const serverStrip = (): Kid => !!st.servers.length && h('div', { class: 'card strip' }, st.servers.map((s) => h('div', {}, s.name, h('div', { class: 'small' }, status(s), !silent(s) && h('span', { class: 'muted' }, ' · ', s.mode === 'live' ? tl('{n} stopped today', { n: num(s.stopped) }) : tl('{n} would be stopped today', { n: num(s.stopped) }))))));
 
 function lifted(values: string[], none: string): void {
   if (!values.length) return toast(none);
@@ -43,8 +48,7 @@ function blocked(): Kid[] {
     return [st.bans.length === 1 ? tl('1 address blocked on {on} of {all} servers', v) : tl('{n} addresses blocked on {on} of {all} servers', v)];
   }, { class: 'muted' });
   return [head(tl('Blocked'), sub, button(tl('Unblock me'), me, 'primary')),
-    live(() => [...waiting(), ...st.alerts.filter((a) => !a.key.startsWith('engine:')).map((a) => h('div', { class: `card notice${a.key === 'attack' ? ' bad' : ''}`, role: 'status' }, h('div', {}, h('strong', {}, tlog(a.text)), h('p', { class: 'muted small' }, a.key === 'attack' ? tl('A normal hour has about {n}. They are being blocked as usual.', { n: num(Math.round(st.pace.normal)) }) : tl('For {time}', { time: span(st.now - a.since) }))))), ...st.engines.filter((e) => e.error).map((e) => h('div', { class: 'card notice' }, h('div', {}, h('strong', {}, tl('{engine} isn’t answering', { engine: e.name })), h('p', { class: 'muted small' }, tlog(e.error))))),
-      !!st.servers.length && h('div', { class: 'card strip' }, st.servers.map((s) => h('div', {}, s.name, h('div', { class: 'small' }, status(s), !silent(s) && h('span', { class: 'muted' }, ' · ', s.mode === 'live' ? tl('{n} stopped today', { n: num(s.stopped) }) : tl('{n} would be stopped today', { n: num(s.stopped) }))))))]),
+    live(() => [...notices(), serverStrip()]),
     h('div', { class: 'bar' }, search, pick, button(tl('Block an address'), blockDialog)), list];
 }
 
@@ -168,13 +172,13 @@ function never(): Kid[] {
 // ---- Frame ----
 
 const PAGES: Record<string, { name: () => string; page: () => Kid[] }> = {
-  blocked: { name: () => tl('Blocked'), page: blocked }, history: { name: () => tl('History'), page: historyPage }, sharing: { name: () => tl('Sharing'), page: sharing },
+  overview: { name: () => tl('Overview'), page: () => overviewPage(notices, serverStrip) }, blocked: { name: () => tl('Blocked'), page: blocked }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage }, history: { name: () => tl('History'), page: historyPage }, sharing: { name: () => tl('Sharing'), page: sharing },
   servers: { name: () => tl('Servers'), page: serversPage }, never: { name: () => tl('Never block'), page: never }, settings: { name: () => tl('Settings'), page: settingsPage },
 };
 let signedIn = false;
 function show(): void {
   if (!signedIn) return;
-  const hash = location.hash.slice(1).split('/')[0], id = hash in PAGES ? hash : 'blocked';
+  const hash = location.hash.slice(1).split('/')[0], id = hash in PAGES ? hash : 'overview';
   clearLives(); lineBox = null;
   for (const d of document.querySelectorAll('dialog')) d.close();
   if (st.account.mustEnrol) { document.title = 'NotTonight'; document.body.replaceChildren(h('main', { class: 'enrol' }, ownPage())); return; }
