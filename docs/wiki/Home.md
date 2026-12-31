@@ -8,6 +8,7 @@ It does not replace the CrowdSec engines that find attackers. It reads their ban
 
 - [Installation](Installation): run it with Docker Compose.
 - [Blocking](Blocking): add a server, test mode, sharing and the safety rules.
+- [Alerts](Alerts): what your engines caught, the charts, and the engines' allowlists.
 - [Signing in](Sign-in): accounts, passkeys, providers, and what to do when locked out.
 - [Cloudflare tunnel](Cloudflare-tunnel): reach NotTonight from anywhere, with a login in front.
 - [Protection](Protection): keep password guessers away from NotTonight itself.
