@@ -1,5 +1,6 @@
 // The Overview, the Honeypot page and the honeypot's settings. What attackers typed goes in as text, never as HTML.
 import { tl, tlog } from '../../lib/i18n.ts';
+import type { Tried } from '../../server/honeypot.ts';
 import { type Place, worldMap } from './map.ts';
 import { group, settingsCard } from './settings.ts';
 import { act, api, button, change, country, dialog, field, h, head, type Kid, live, noEngines, num, redraw, type Row, select, span, st, toast } from './ui.ts';
@@ -7,7 +8,7 @@ import { act, api, button, change, country, dialog, field, h, head, type Kid, li
 type Top = { value: string; n: number };
 type Try = { at: number; ip: string; port: number; username: string; password: string; command: string; detail: string };
 type Honeypot = { visits: number; addresses: number; logins: number; commands: number; countries: Place[]; usernames: Top[]; passwords: Top[]; typed: Try[]; tried: Try[] };
-type Overview = { countries: Place[]; addresses: number; commands: number; typed: Top[]; passwords: Top[]; reasons: Top[] };
+type Overview = { countries: Place[]; addresses: number; commands: number; typed: Top[]; passwords: Top[]; reasons: Top[]; holes: Tried[] };
 
 let hours = 24, countriesOpen = false;
 /** What a page counts, read again when it is drawn and more than a few seconds old. */
@@ -65,10 +66,14 @@ export function overviewPage(notices: () => Kid[], servers: () => Kid, open: (b:
     return [...notices(), first,
       numbers([st.bans.length, tl('blocked now')], [o.addresses, tl('different attackers')], [st.servers.reduce((n, s) => n + (s.mode === 'live' ? s.stopped : 0), 0), tl('connections stopped today')], [o.commands, tl('commands typed')]),
       h('div', { class: 'tiles wide' },
-        mapCard(tl('Where attackers come from'), hp ? tl('Everyone your engines blocked or who touched the honeypot, each address counted once') : tl('Everyone your engines blocked, each address counted once'), o.countries, (v) => tl('{country}: {n} attackers', v)),
-        card(tl('What they try to run'), hp ? bars(o.typed, tl('No commands typed in this period.'), true, true) : connect())),
+        h('div', { class: 'stack' },
+          mapCard(tl('Where attackers come from'), hp ? tl('Everyone your engines blocked or who touched the honeypot, each address counted once') : tl('Everyone your engines blocked, each address counted once'), o.countries, (v) => tl('{country}: {n} attackers', v)),
+          card(tl('Security holes they try'), ...(o.holes.length ? [h('ul', { class: 'lines-list' }, o.holes.map((x) => h('li', {}, h('a', { href: `#holes/${x.id}`, 'data-k': `h${x.id}` }, x.name),
+            h('div', { class: 'muted small' }, [x.name === x.id ? '' : x.id, x.n === 1 ? tl('1 alert') : x.addresses === 1 ? tl('{n} alerts from 1 address', { n: num(x.n) }) : tl('{n} alerts from {m} addresses', { n: num(x.n), m: num(x.addresses) }), ago(x.last)].filter(Boolean).join(', ')))))] : [none(tl('No known security hole was tried in this period.'))]))),
+        h('div', { class: 'stack' },
+          card(tl('What they try to run'), hp ? bars(o.typed, tl('No commands typed in this period.'), true, true) : connect()),
+          card(tl('Why they were blocked'), bars(o.reasons.map((r) => ({ ...r, value: tlog(r.value) })), tl('Nobody was blocked in this period.'), false)))),
       h('div', { class: 'tiles' },
-        card(tl('Why they were blocked'), bars(o.reasons.map((r) => ({ ...r, value: tlog(r.value) })), tl('Nobody was blocked in this period.'), false)),
         card(tl('Passwords they try'), hp ? bars(o.passwords, tl('No passwords tried in this period.')) : connect()),
         card(tl('Latest blocks'), ...(st.bans.length ? [h('ul', { class: 'lines-list' }, st.bans.slice(0, 5).map((b) => h('li', {}, h('div', {}, h('button', { type: 'button', class: 'plain mono', 'data-k': `o${b.value}`, 'aria-label': tl('Details of {address}', { address: b.value }), onclick: () => open(b) }, b.value), ' ', b.reasons.map((r) => tlog(r)).join(', ')), h('div', { class: 'muted small' }, [country(b.country), ago(b.since)].filter(Boolean).join(', '))))), h('a', { href: '#blocked' }, tl('Everyone who is blocked'))] : [none(tl('Nobody is blocked right now.'))]))),
       servers()];
@@ -122,6 +127,9 @@ export function honeypotSettings(): Kid[] {
         /host key/.test(st.honeypot.error) && button(tl('Trust it again'), () => dialog(tl('Trust the honeypot again?'), [h('p', {}, tl('Only when you installed the honeypot again yourself. NotTonight forgets its old host key and accepts the one it finds.'))], { text: tl('Trust it again'), cls: 'primary', ok: () => change('/api/honeypot/trust', {}) }), 'sm', 'htrust')))]), h('br'),
     settingsCard(tl('1. Where it is'), tl('The login needs to be able to read the logs, which is root when they are in a Docker volume.'), group('honeypot')),
     h('div', { class: 'card form' }, h('strong', {}, tl('2. Let NotTonight in')), h('p', { class: 'muted small' }, tl('Add this line to the end of ~/.ssh/authorized_keys for that login, on the honeypot. It lets NotTonight read the two logs and nothing else. If you change the folder above, save it first and use the new line.')), line, h('div', { class: 'row' }, button(tl('Copy'), copy))),
+    h('h2', {}, tl('Report attackers')), live(() => { const r = st.reports; return [h('div', { class: 'card ticks form' }, h('strong', { class: r.problem ? 'bad' : r.on ? 'ok' : '' }, r.problem ? tl('Not working') : r.on ? tl('Reporting') : tl('Off')), !!r.problem && h('p', { class: 'bad small' }, tlog(r.problem)),
+      r.on && h('p', { class: 'muted small' }, r.last ? tl('Addresses reported in the last 24 hours: {n}. The latest was {time}.', { n: num(r.today), time: ago(r.last) }) : tl('Nobody reported in the last 24 hours.')))]; }), h('br'),
+    settingsCard('AbuseIPDB', [tl('A public database that helps others block bad addresses. NotTonight reports who tried to sign in or typed a command on the honeypot, an hour after they began and once a day at most. Everyone can see a report: it holds the address, the service, how many tries and when. Put your own public address on the Never block page first, so a test of yours is never reported.'), ' ', h('a', { href: 'https://www.abuseipdb.com/account/api', target: '_blank', rel: 'noreferrer' }, tl('Make a key'))], group('report')),
     h('h2', {}, tl('Old history')), live(() => { const x = st.honeypot.history; return [h('div', { class: 'card form' }, h('p', {}, x.busy ? tl('Copying, {percent}% of the time is done. New events so far: {n}', { percent: Math.round(x.done * 100), n: num(x.added) }) : x.finished ? tl('Done. New events: {n}', { n: num(x.added) }) : tl('Copy what Grafana and Loki have, before you switch them off. Doing it again adds nothing twice.')),
       !!x.error && h('p', { class: 'bad small' }, tlog(x.error)), !x.busy && h('div', { class: 'row' }, button(tl('Copy the old history'), importDialog, '', 'himport')))]; })];
 }

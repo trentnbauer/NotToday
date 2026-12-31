@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { createHandler } from '../server/app.ts';
 import type { Attack } from '../server/attacks.ts';
+import { lasts } from '../server/bans.ts';
 import { openDb } from '../server/db.ts';
 import type { Engine } from '../server/engines.ts';
 import { openSettings, openVault } from '../server/settings.ts';
@@ -53,6 +54,12 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
     if (i % 6 === 1) ban.run('wings', value, since + 4 * HOUR + 60_000, since + 60_000, 'Looked for weak spots on a website', 'crowdsecurity/http-probing', 4, country);
     past.run(since, value, `Caught by ${names[engine]}: ${reason}`, '');
   }
+  // Some came back after an earlier block, so theirs lasts longer.
+  for (const [i, { value, since }] of (db.prepare("SELECT value, since FROM bans WHERE source = 'honeypot' ORDER BY since DESC LIMIT 12").all() as { value: string; since: number }[]).entries()) if (i % 4 === 1) {
+    const times = 2 + (i % 3), until = since + lasts(times, 30);
+    db.prepare("INSERT INTO repeats VALUES (?, 'honeypot', ?, ?, ?)").run(value, times, until, since + 4 * HOUR);
+    db.prepare("UPDATE bans SET until = ? WHERE value = ? AND source = 'honeypot'").run(until, value);
+  }
   db.exec("UPDATE servers SET traffic = 1 WHERE id = 2; UPDATE servers SET countries = 'KP', lands = 1 WHERE name = 'Websites'; UPDATE servers SET countries = 'BY,KP', lands = 560 WHERE name = 'Desktops'");
   const visit = db.prepare('INSERT INTO traffic VALUES (?, ?, ?, ?, ?, ?)'), day = new Date().toLocaleDateString('sv');
   for (let i = 1; i < 60; i++) { const bad = i % 4 === 0; visit.run(day, ['server:2', 'site:photos.example.com', 'site:example.com'][i % 3], `${nets[i % 3]}.${i * 3}`, i % 3 ? from[i % from.length] : '', bad ? 0 : Math.round(2400 / i), bad ? i * 7 : 0); }
@@ -66,6 +73,7 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
   }
   for (const [i, b] of (db.prepare("SELECT * FROM bans WHERE source <> '@hand'").all() as { source: string; value: string; since: number; country: string; reason: string; scenario: string; attempts: number }[]).entries()) attack.run(b.source, 1401 + i, b.since, b.value, b.country, hosts[i % 3], b.reason, b.scenario, b.attempts, 1);
   db.exec("UPDATE attacks SET cve = 'CVE-2026-142748' WHERE scenario LIKE '%CVE-2026-142748'");
+  for (const [name, id, turn] of [['Log4Shell, CVE-2021-44228', 'CVE-2021-44228', 1], ['CVE-2023-22515', 'CVE-2023-22515', 3]] as const) db.prepare("UPDATE attacks SET cve = ?, scenario = ?, reason = ? WHERE cve <> '' AND id / 10 % 5 = ?").run(id, `crowdsecurity/${id}`, `Tried a known security hole (${name})`, turn);
   const hole = db.prepare('INSERT INTO cves VALUES (?, ?, ?, ?, ?)'), rule = db.prepare('INSERT INTO cve_rules VALUES (?, ?, ?, ?)');
   for (const [id, name, product, added, ransom, log, waf] of [['CVE-2026-142748', 'Microsoft .NET Framework Code Injection Vulnerability', 'Microsoft .NET Framework', '2026-12-09', 1, 0, 1], ['CVE-2021-44228', 'Apache Log4j2 Remote Code Execution Vulnerability', 'Apache Log4j2', '2021-12-10', 1, 1, 0],
     ['CVE-2023-22515', 'Atlassian Confluence Data Center and Server Broken Access Control Vulnerability', 'Atlassian Confluence', '2023-10-05', 1, 1, 0], ['CVE-2023-4966', 'Citrix NetScaler ADC and NetScaler Gateway Buffer Overflow Vulnerability', 'Citrix NetScaler', '2023-10-18', 1, 0, 0]] as const) {

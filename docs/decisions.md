@@ -15,3 +15,5 @@ Choices that would be easy to undo by accident, and why they were made. What Not
 - **No fail2ban.** The template offers it as the lighter choice, but everyone who runs NotTonight already uses CrowdSec. Its owner had it taken out.
 - **NotTonight asks the web firewall itself, and there is no proxy for the websites.** The owner ruled out a proxy between the Cloudflare tunnel and the websites. CrowdSec's AppSec only needs someone to ask it about each request, so NotTonight does that for itself, and a website can do the same.
 - **The web firewall never sees request bodies.** The only ones that people who aren't signed in can send hold passwords, and the firewall keeps what it stops.
+- **A longer block lives in NotTonight only.** CrowdSec can lengthen a ban itself, but then every engine needs the same change, and each one only counts what it saw. NotTonight counts over all engines, and *Unblock* clears the count.
+- **Reports to AbuseIPDB say how many and when, never what was typed.** They are public. Only someone who tried a login or typed a command is reported, an hour later, so an owner who tests the honeypot can unblock themselves first.

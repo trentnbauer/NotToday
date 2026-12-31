@@ -51,7 +51,7 @@ export function createDemo({ made, answers, attacks }: Demo, start = Date.now())
     '/api/block': (b) => {
       const value = String(b.target ?? '').trim();
       if (!/^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/.test(value)) throw new Error(tl('That is not an address or a network. Write it like 203.0.113.7 or 203.0.113.0/24.'));
-      state.bans = [{ value, until: Date.now() + Number(b.hours) * 3_600_000, since: Date.now(), reasons: [String(b.reason || 'Blocked by hand')], scenarios: [''], sources: ['@hand'], attempts: 0, country: '' }, ...state.bans.filter((x) => x.value !== value)];
+      state.bans = [{ value, until: Date.now() + Number(b.hours) * 3_600_000, since: Date.now(), reasons: [String(b.reason || 'Blocked by hand')], scenarios: [''], sources: ['@hand'], attempts: 0, times: 1, country: '' }, ...state.bans.filter((x) => x.value !== value)];
       note(value, 'Blocked by hand');
       return { value };
     },
