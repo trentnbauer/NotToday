@@ -319,9 +319,12 @@ test('each key opens only its own calls', async (t) => {
   assert.deepEqual([(await call('/api/v1/block', ban, read)).status, (await call('/api/v1/block', ban, module)).status, (await call('/api/v1/block', ban, write)).status], [403, 403, 200]);
   assert.deepEqual([(await call('/api/v1/bans', undefined, read)).json.length, (await call('/api/v1/bans', undefined, module)).status, (await call('/api/v1/blocklist', undefined, write)).status], [1, 403, 403]);
   assert.deepEqual((await call('/api/v1/unblock', { target: '203.0.113.7' }, write)).json.lifted, ['203.0.113.7']);
+  assert.deepEqual((await ui('/api/state')).json.history.slice(0, 2).map((x: { who: string }) => x.who), ['the key “write”', 'the key “write”']);
   assert.equal((await call('/api/state', undefined, write)).status, 401);
   assert.ok(!JSON.stringify([db.prepare('SELECT * FROM keys').all(), db.prepare('SELECT * FROM servers').all()]).includes('nt_')); // only hashes are kept
   assert.equal((await ui('/api/keys/add', { name: 'read', scope: 'read' })).status, 409);
+  db.prepare('UPDATE sessions SET at = at - 16 * 60000').run(); // a browser left open can't make one
+  assert.equal((await ui('/api/keys/add', { name: 'later', scope: 'write' })).status, 403);
 });
 
 test('answers errors in the language the browser asks for, else English', async (t) => {
