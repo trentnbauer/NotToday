@@ -96,6 +96,37 @@ It adds the addresses to the datacenter's `blacklist` IP set, marked *NotTonight
 
 **This has never run on a real Proxmox.** It is written from Proxmox's source code and tested against a pretend one. Try it on a machine you can reach without the network.
 
+## Block whole countries
+
+Choose *Countries* next to a server on the **Servers** page, and nobody from the countries you tick gets into that server. Each server has its own choice, and a server in test mode only counts them, so you can see first how many visitors it would stop.
+
+| What does the blocking | How it blocks a country |
+|---|---|
+| Linux server | With every network registered in that country, from a list that is read again every day. |
+| Cloudflare | With Cloudflare's own knowledge of where a visitor is, in the same rule as the block list. With *Check for a person* ticked, these visitors get the check too. |
+| Proxmox VE | It can't. Proxmox takes one address at a time, and a country has thousands of networks. |
+
+**Don't lock yourself out.** Put your own public address on the **Never block** page first. NotTonight warns you when you choose the country you are in:
+
+- When it sees your public address, it puts that address on the never-block list by itself. Your phone, or a new address from your provider, is still blocked.
+- When you are at home it can't see your public address, so it goes by your browser's clock, or only reminds you.
+
+If it goes wrong, `BLOCKING_DISABLE=true` or stopping the blocker lifts it. Home and private addresses always get in.
+
+What to know before you use it:
+
+- The never-block list and ticked allowlists always win. Answers to connections the server made itself get through, so updates and downloads from a blocked country keep working.
+- **Services count as visitors.** The United States holds more than a third of all IPv4 addresses, including most cloud services: blocking it also blocks outside monitoring, webhooks and the checks some certificate providers make.
+- It is not exact. The Linux list says where a network is registered, which isn't always where it is used, and anyone can use a VPN in another country. Cloudflare may put an address in another country than the list does.
+- Countries don't count towards a server's limit and don't set off the safety stop, because you chose them yourself. A server takes up to 100,000 networks of countries. The United States, China, Russia and Brazil together have about 74,000.
+- When a country's list suddenly grows by more than half, or can't be read, the last good copy stays in use and you get an alert.
+- Cloudflare's rule has room for about 200 never-block addresses. With more, it blocks no country and says so.
+- The blocker has to be as new as NotTonight. The Servers page says when it is too old.
+
+The networks come from [ipverse/country-ip-blocks](https://github.com/ipverse/country-ip-blocks), which is free to use for anything (CC0) and made from what the five internet registries publish. NotTonight fetches only the countries you chose, from GitHub.
+
+The Linux side is tested in CI with a real firewall and the real list. The Cloudflare side is tested against a pretend account, not yet against a real one.
+
 ## See what a blocked address did
 
 Choose a row on the *Blocked* page, or an address under *Latest blocks* on the *Overview*. It shows who caught it and how often it was blocked, the usernames, passwords and commands it tried on the [honeypot](Honeypot), your engines' alerts about it with their log lines, and its history. For a blocked network it shows this for all its addresses together.
@@ -128,7 +159,7 @@ The **Blocked** page shows a notice when:
 - an engine or a blocker has not answered for 5 minutes;
 - an engine has read no log line for 24 hours. This needs the engine's metrics address, see `CONFIG_INSTANCES_0_METRICS_0_URL` in [Environment variables](Environment-variables);
 - a blocker has reported a problem for 5 minutes, such as a refused API token;
-- a linked list can't be read.
+- a linked list, or the list of a country you block, can't be read.
 
 ## Safety rules
 

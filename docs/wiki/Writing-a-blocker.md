@@ -19,6 +19,8 @@ If your firewall can count per address, there is an optional third call for the 
 
 If what you write for can show web pages, it can also check for a person instead of blocking. Add its kind to `CAN_ASK` in `server/bans.ts`. The list then comes with `X-Action: challenge` when someone picked that, and `sync` gets `true` as its third argument. Anything else means block.
 
+If it can take thousands of networks, or knows by itself which country a visitor is in, it can also block whole countries. Add its kind to `CAN_COUNTRY` in `server/bans.ts`. The list then comes with an `X-Countries` header when someone chose countries. Its value changes when anything about them does, so ask `GET /api/v1/countries` only then. A Linux server gets one network per line, with the never-block addresses already cut out. Every other kind gets the two-letter codes, and after them the addresses that must get in anyway: `sync` gets both as its fourth argument. No header means no countries. Say how many entries are in place as `countries` in the status call.
+
 ## The rules
 
 - Block only when `X-Mode` is `live`.

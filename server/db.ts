@@ -30,6 +30,7 @@ export function openDb(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS software (name TEXT PRIMARY KEY COLLATE NOCASE, since INTEGER);
     CREATE TABLE IF NOT EXISTS checked (cve TEXT PRIMARY KEY, at INTEGER);
     CREATE TABLE IF NOT EXISTS allowlists (source TEXT, name TEXT, note TEXT, entries TEXT, used INTEGER DEFAULT 0, PRIMARY KEY (source, name));
+    CREATE TABLE IF NOT EXISTS countries (code TEXT PRIMARY KEY, entries TEXT, n INTEGER, v4 REAL, v6 REAL, read INTEGER, next INTEGER, error TEXT);
     CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, text TEXT, since INTEGER);
     CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, target TEXT, text TEXT, who TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT);
@@ -41,7 +42,8 @@ export function openDb(path: string): DatabaseSync {
   // Columns that came later.
   for (const [t, c] of [['history', 'who'], ['users', 'lang'], ['users', 'locale'], ['attacks', 'cve']]) if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(t, c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT DEFAULT ''`);
   // What a blocker is, whether it can count, what is wrong with it, and whether it counts visitors, and whether it checks for a person instead of blocking.
-  for (const [name, type] of [['kind', "TEXT DEFAULT 'linux'"], ['counts', 'INTEGER DEFAULT 1'], ['problem', "TEXT DEFAULT ''"], ['trouble', 'INTEGER'], ['traffic', 'INTEGER DEFAULT 0'], ['challenge', 'INTEGER DEFAULT 0']]) if (!db.prepare("SELECT 1 FROM pragma_table_info('servers') WHERE name = ?").get(name)) db.exec(`ALTER TABLE servers ADD COLUMN ${name} ${type}`);
+  // Then the countries it blocks, and how much of that it says is in place (NULL: it never said, so it is too old to do it).
+  for (const [name, type] of [['kind', "TEXT DEFAULT 'linux'"], ['counts', 'INTEGER DEFAULT 1'], ['problem', "TEXT DEFAULT ''"], ['trouble', 'INTEGER'], ['traffic', 'INTEGER DEFAULT 0'], ['challenge', 'INTEGER DEFAULT 0'], ['countries', "TEXT DEFAULT ''"], ['lands', 'INTEGER']]) if (!db.prepare("SELECT 1 FROM pragma_table_info('servers') WHERE name = ?").get(name)) db.exec(`ALTER TABLE servers ADD COLUMN ${name} ${type}`);
   // Where addresses are, from the bans read before this table existed.
   db.exec("INSERT OR IGNORE INTO places SELECT value, max(country) FROM catches WHERE country <> '' GROUP BY value");
   return db;

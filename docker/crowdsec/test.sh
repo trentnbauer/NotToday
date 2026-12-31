@@ -12,8 +12,8 @@ pw="$(openssl rand -hex 16)" engine_pw="$(openssl rand -hex 16)"
 cleanup() {
   status=$?
   if [ $status -ne 0 ]; then for c in engine app blocker; do echo "--- $c"; docker logs "$p-$c" 2>&1 | tail -25; done; docker exec "$p-blocker" nft list table inet nottonight 2>&1 | head -40; fi
-  docker rm -fv "$p-engine" "$p-app" "$p-blocker" "$p-web" "$p-attacker" "$p-bystander" >/dev/null 2>&1 || true
-  docker network rm "$p" >/dev/null 2>&1 || true
+  docker rm -fv "$p-engine" "$p-app" "$p-blocker" "$p-web" "$p-attacker" "$p-bystander" "$p-local" >/dev/null 2>&1 || true
+  docker network rm "$p" "$p-land" >/dev/null 2>&1 || true
   rm -rf "$dir"
 }
 trap cleanup EXIT
@@ -146,8 +146,33 @@ has '[.bans[] | select(.value == "203.0.113.87")] == []' >/dev/null || { echo "F
 tried() { api /api/holes | jq -e '.holes[0] | .id == "CVE-2026-142748" and .n > 0'; }
 until_ok 80 "the Security holes page says it was tried here" tried
 
+# A whole country, with the real list: a visitor gets an address that Andorra's list has, on a network of its own.
+api /api/servers/countries '{"id":1,"countries":["AD"]}' >/dev/null
+until_ok 60 "the blocker has the real networks of Andorra in place, next to its list" has '.servers[0] | .countries == ["AD"] and .lands > 10 and .lands == .networks and .applied == 1 and .problem == ""'
+land="$(docker exec "$p-blocker" nft list set inet nottonight land4 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.0' | head -1)"; land="${land%.0}"
+docker network create --subnet "$land.0/24" "$p-land" >/dev/null
+docker network connect --ip "$land.10" "$p-land" "$p-web"
+docker run -d --name "$p-local" --network "$p-land" --ip "$land.66" nginx:alpine >/dev/null
+visits_land() { docker exec "$p-local" wget -qO- -T 2 "http://$land.10/"; }
+no_land() { ! visits_land; }
+until_ok 30 "a visitor from Andorra is running" docker exec "$p-local" wget -qO- -T 2 http://127.0.0.1/
+until_ok 5 "and is blocked" no_land
+until_ok 5 "the server itself can still open connections to them" docker exec "$p-web" wget -qO- -T 2 "http://$land.66/"
+until_ok 1 "the bystander still gets in" visits bystander
+until_ok 1 "the attacker on the list doesn't" blocked attacker
+api /api/servers/mode '{"id":1,"live":false}' >/dev/null
+until_ok 30 "in test mode the visitor from Andorra gets in" visits_land
+api /api/servers/mode '{"id":1,"live":true}' >/dev/null
+until_ok 30 "and not in live mode" no_land
+api /api/never/add "{\"target\":\"$land.66\",\"note\":\"\"}" >/dev/null
+until_ok 30 "unless they are on the never-block list" visits_land
+api /api/never/remove "{\"target\":\"$land.66\"}" >/dev/null
+until_ok 30 "and without that they are blocked again" no_land
+
 docker stop "$p-app" >/dev/null; sleep 12
+until_ok 1 "the countries stay too" no_land
 until_ok 1 "the list stays while NotTonight is away" blocked attacker
 docker stop "$p-blocker" >/dev/null
 until_ok 5 "stopping the blocker lifts every block" visits attacker
+until_ok 1 "and lets the country back in" visits_land
 echo "All checks passed."
