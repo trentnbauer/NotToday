@@ -23,6 +23,8 @@ export function openDb(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS attacks (id INTEGER PRIMARY KEY, source TEXT, alert INTEGER, at INTEGER, value TEXT, country TEXT, network TEXT, reason TEXT, scenario TEXT, attempts INTEGER, banned INTEGER, raised TEXT, UNIQUE (source, alert, raised));
     CREATE INDEX IF NOT EXISTS attacks_at ON attacks (at);
     CREATE INDEX IF NOT EXISTS attacks_value ON attacks (value);
+    CREATE TABLE IF NOT EXISTS cves (id TEXT PRIMARY KEY, name TEXT, product TEXT, added TEXT, ransom INTEGER);
+    CREATE TABLE IF NOT EXISTS cve_rules (cve TEXT, rule TEXT, waf INTEGER, about TEXT, PRIMARY KEY (cve, rule));
     CREATE TABLE IF NOT EXISTS allowlists (source TEXT, name TEXT, note TEXT, entries TEXT, used INTEGER DEFAULT 0, PRIMARY KEY (source, name));
     CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, text TEXT, since INTEGER);
     CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, target TEXT, text TEXT, who TEXT DEFAULT '');
@@ -33,7 +35,7 @@ export function openDb(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user INTEGER, at INTEGER, until INTEGER, how TEXT, strong INTEGER, ip TEXT, agent TEXT);
   `);
   // Columns that came later.
-  for (const [t, c] of [['history', 'who'], ['users', 'lang'], ['users', 'locale']]) if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(t, c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT DEFAULT ''`);
+  for (const [t, c] of [['history', 'who'], ['users', 'lang'], ['users', 'locale'], ['attacks', 'cve']]) if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(t, c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT DEFAULT ''`);
   // Where addresses are, from the bans read before this table existed.
   db.exec("INSERT OR IGNORE INTO places SELECT value, max(country) FROM catches WHERE country <> '' GROUP BY value");
   return db;

@@ -10,6 +10,7 @@ import { newKey, sha256, visitor } from './auth.ts';
 import { activeBans, actor, block, BY_HAND, listFor, log, type Server, unblock, UserError } from './bans.ts';
 import { allowlists, useAllowlist } from './allowlists.ts';
 import { attack, attacks } from './attacks.ts';
+import { createCves, type Cves } from './cves.ts';
 import { openAlerts, pace } from './alerts.ts';
 import { type Engine, poll } from './engines.ts';
 import { createOidc } from './oidc.ts';
@@ -71,7 +72,7 @@ const count = (v: unknown, max: number): number => {
 };
 const today = () => new Date().toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
 
-export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), honeypot = createHoneypot(db, settings) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; honeypot?: Honeypot }) {
+export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), honeypot = createHoneypot(db, settings), cves = createCves(db, doFetch) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; honeypot?: Honeypot; cves?: Cves }) {
   const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
   const base = basePath(env.BASE_URL), mail = createMail(settings), envFile = createEnvFile(settings), releases = createReleases(doFetch);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
@@ -168,6 +169,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     },
     'POST /api/attacks': (b) => attacks(db, b),
     'POST /api/attacks/one': (b) => attack(db, engines, b.id),
+    'GET /api/holes': () => cves.view(),
     'POST /api/allowlists/use': (b) => useAllowlist(db, b),
     'POST /api/never/add': (b) => {
       const net = parseNet(String(b.target ?? ''));

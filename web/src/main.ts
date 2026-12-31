@@ -2,6 +2,7 @@ import { lang, locale, tl, tlog } from '../../lib/i18n.ts';
 import { honeypotPage, overviewPage } from './honeypot.ts';
 import { openEntry } from './address.ts';
 import { attacksPage } from './attacks.ts';
+import { holesPage } from './holes.ts';
 import { ownPage, settingsPage, showKey, themePicker } from './settings.ts';
 import { signIn } from './signin.ts';
 import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, live, load, MIN, num, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
@@ -186,7 +187,7 @@ const engineLists = (): Kid[] => [h('h2', {}, tl('Allowlists on your engines')),
 // ---- Frame ----
 
 const PAGES: Record<string, { name: () => string; page: () => Kid[] }> = {
-  overview: { name: () => tl('Overview'), page: () => overviewPage(notices, serverStrip, entry) }, blocked: { name: () => tl('Blocked'), page: blocked }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock) }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage }, history: { name: () => tl('History'), page: historyPage }, sharing: { name: () => tl('Sharing'), page: sharing },
+  overview: { name: () => tl('Overview'), page: () => overviewPage(notices, serverStrip, entry) }, blocked: { name: () => tl('Blocked'), page: blocked }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock) }, holes: { name: () => tl('Security holes'), page: holesPage }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage }, history: { name: () => tl('History'), page: historyPage }, sharing: { name: () => tl('Sharing'), page: sharing },
   servers: { name: () => tl('Servers'), page: serversPage }, never: { name: () => tl('Never block'), page: never }, settings: { name: () => tl('Settings'), page: settingsPage },
 };
 let signedIn = false;

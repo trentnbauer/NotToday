@@ -6,6 +6,7 @@ import { BY_HAND } from './bans.ts';
 import { checkAlerts } from './alerts.ts';
 import { readAllowlists } from './allowlists.ts';
 import { forgetAttacks, pollAttacks } from './attacks.ts';
+import { createCves } from './cves.ts';
 import { openDb } from './db.ts';
 import { enginesFromEnv, poll, readMetrics } from './engines.ts';
 import { refreshLists } from './lists.ts';
@@ -29,8 +30,8 @@ for (const e of engines) if (!e.password) console.log(`${e.name}: ${e.error}`);
 if (env.APP_PASSWORD && env.APP_PASSWORD.length < 12) console.log('APP_PASSWORD is not used: it needs 12 characters or more.');
 
 const tunnel = createTunnel(db, settings), honeypot = createHoneypot(db, settings), mail = createMail(settings), backups = createBackups(db, settings, env.BACKUP_DIR || join(dataDir, 'backups'));
-const protect = createProtect(db, settings, engines);
-const server = createServer(createHandler({ db, engines, settings, tunnel, backups, protect, honeypot }))
+const cves = createCves(db), protect = createProtect(db, settings, engines);
+const server = createServer(createHandler({ db, engines, settings, tunnel, backups, protect, honeypot, cves }))
   .listen(port, host, () => { console.log(`Listening on ${host}:${port} (version ${version})`); void tunnel.sync(); honeypot.sync(); });
 
 const started = Date.now();
@@ -40,6 +41,7 @@ const minute = async (): Promise<void> => {
   for (const a of fresh) console.log(a.text);
   if (fresh.length) await alertMail(db, settings, mail, fresh.map((a) => a.text));
   honeypot.tick();
+  void cves.tick();
   forgetAttacks(db);
   db.prepare('DELETE FROM catches WHERE at < ?').run(Date.now() - 400 * 86_400_000);
 };

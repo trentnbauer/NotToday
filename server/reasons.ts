@@ -1,4 +1,5 @@
 import { tx } from '../lib/i18n.ts';
+import { holeName, holeOf } from './cves.ts';
 
 type Alert = { scenario?: string; events?: { meta?: { key: string; value: string }[] | null }[] | null };
 
@@ -6,6 +7,8 @@ type Alert = { scenario?: string; events?: { meta?: { key: string; value: string
 export function reason(a: Alert, origin: string): string {
   const scenario = String(a.scenario ?? '');
   if (origin === 'cscli') return tx('Blocked by hand on the engine');
+  const hole = holeOf(a);
+  if (hole) return tx('Tried a known security hole ({name})', { name: holeName(hole) });
   const meta = (k: string) => a.events?.flatMap((e) => e.meta ?? []).find((m) => m.key === k)?.value ?? '';
   if (/honeypot/i.test(scenario)) {
     const path = meta('http_path');

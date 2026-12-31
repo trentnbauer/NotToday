@@ -170,6 +170,7 @@ Each part should be useful on its own.
 ### Part 4: The rest of the Web UI
 
 - [x] Alerts, charts and allowlists
+- [x] Security holes, asked for by Trent: which known hole (CVE) an attacker tried, NemesIIS included, with names and detection rules read every day from CISA and CrowdSec's Hub
 - [ ] Then the old CrowdSec Web UI can go
 
 ### Part 5: Traffic and more modules

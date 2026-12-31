@@ -31,7 +31,8 @@ has() { api /api/state | jq -e "$1"; }
 
 # Documentation addresses, because private ones are never blocked.
 docker network create --subnet 203.0.113.0/24 "$p" >/dev/null
-printf 'filenames: [/logs/honeypot.json]\nlabels: {type: honeypot}\n' > "$dir/acquis.yaml"
+printf 'filenames: [/logs/honeypot.json]\nlabels: {type: honeypot}\n---\nfilenames: [/logs/nginx.log]\nlabels: {type: nginx}\n' > "$dir/acquis.yaml"
+awk '/^```yaml/ {on=1; next} /^```/ {on=0} on' "$(dirname "$0")/../../docs/wiki/Security-holes.md" > "$dir/nemesiis.yaml" # the rule exactly as the wiki gives it
 cat > "$dir/raw.yaml" <<'EOF'
 name: test/raw
 filter: evt.Line.Labels.type == 'honeypot'
@@ -55,10 +56,10 @@ filter: evt.Meta.log_type == 'honeypot'
 groupby: evt.Meta.source_ip
 labels: {remediation: true}
 EOF
-mkdir "$dir/logs"; touch "$dir/logs/honeypot.json"; chmod -R a+rX "$dir"
-docker run -d --name "$p-engine" --network "$p" -e DISABLE_ONLINE_API=true -e AGENT_USERNAME=nottonight -e AGENT_PASSWORD="$engine_pw" \
+mkdir "$dir/logs"; touch "$dir/logs/honeypot.json" "$dir/logs/nginx.log"; chmod -R a+rX "$dir"
+docker run -d --name "$p-engine" --network "$p" -e DISABLE_ONLINE_API=true -e COLLECTIONS=crowdsecurity/nginx -e AGENT_USERNAME=nottonight -e AGENT_PASSWORD="$engine_pw" \
   -v /var/lib/crowdsec/data -v "$dir/logs:/logs:ro" -v "$dir/acquis.yaml:/etc/crowdsec/acquis.d/honeypot.yaml:ro" -v "$dir/raw.yaml:/etc/crowdsec/parsers/s00-raw/test.yaml:ro" \
-  -v "$dir/parser.yaml:/etc/crowdsec/parsers/s01-parse/honeypot.yaml:ro" -v "$dir/scenario.yaml:/etc/crowdsec/scenarios/honeypot.yaml:ro" "$CROWDSEC_IMAGE" >/dev/null
+  -v "$dir/parser.yaml:/etc/crowdsec/parsers/s01-parse/honeypot.yaml:ro" -v "$dir/scenario.yaml:/etc/crowdsec/scenarios/honeypot.yaml:ro" -v "$dir/nemesiis.yaml:/etc/crowdsec/scenarios/nemesiis.yaml:ro" "$CROWDSEC_IMAGE" >/dev/null
 docker run -d --name "$p-app" --network "$p" --read-only --cap-drop ALL -p 127.0.0.1::3000 -v /data -e APP_PASSWORD="$pw" \
   -e CONFIG_INSTANCES_0_LAPI_URL="http://$p-engine:8080" -e CONFIG_INSTANCES_0_ID=honeypot -e CONFIG_INSTANCES_0_NAME=Honeypot -e CONFIG_INSTANCES_0_METRICS_0_URL="http://$p-engine:6060/metrics" \
   -e CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME=nottonight -e CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD="$engine_pw" "$APP_IMAGE" >/dev/null
@@ -125,6 +126,18 @@ api /api/allowlists/use '{"source":"honeypot","name":"friends","on":true}' >/dev
 until_ok 30 "a ticked allowlist lets them through on every server" visits attacker
 api /api/allowlists/use '{"source":"honeypot","name":"friends","on":false}' >/dev/null
 until_ok 30 "and without the tick they are blocked again" blocked attacker
+
+# Ordinary visits first, one with curly quotes in a search: only the attempt may be caught.
+visit() { echo "$1 - - [$(date -u '+%d/%b/%Y:%H:%M:%S +0000')] \"GET $2 HTTP/1.1\" 404 153 \"-\" \"Mozilla/5.0\"" >> "$dir/logs/nginx.log"; }
+hole() {
+  visit 203.0.113.87 '/search?q=%E2%80%9Ctwo%20words%E2%80%9D,%20(1)'
+  visit 203.0.113.88 "/(X(A))/:%E2%80%9D,1)%E2%80%A8%23If%20P=0%E2%80%A8/.../Windows/WinSxS/x/default.aspx/$RANDOM/.."
+  has '[.bans[] | select(.value == "203.0.113.88") | .reasons[]] == ["Tried a known security hole (NemesIIS, CVE-2026-142748)"]'
+}
+until_ok 60 "the wiki's rule catches NemesIIS in a website's log, and NotTonight names it" hole
+has '[.bans[] | select(.value == "203.0.113.87")] == []' >/dev/null || { echo "FAILED: an ordinary visitor was banned" >&2; exit 1; }
+tried() { api /api/holes | jq -e '.holes[0] | .id == "CVE-2026-142748" and .n > 0'; }
+until_ok 80 "the Security holes page says it was tried here" tried
 
 docker stop "$p-app" >/dev/null; sleep 12
 until_ok 1 "the list stays while NotTonight is away" blocked attacker
