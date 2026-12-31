@@ -155,6 +155,7 @@ pre { background: var(--page); border: 1px solid var(--outline); border-radius: 
 .setting { margin-top: 14px; }
 .setting .field { margin: 0; }
 .tick { display: flex; align-items: center; gap: 10px; }
+.after { margin-top: 10px; }
 .qr { display: block; width: 220px; margin: 16px auto; background: #fff; border-radius: 6px; } /* white in both themes, so every camera reads it */
 .qr path { fill: #000; }
 

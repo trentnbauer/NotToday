@@ -2,7 +2,26 @@
 
 A known security hole has a CVE number. When an attacker tries to use one, NotTonight says which: *Tried a known security hole (NemesIIS, CVE-2026-142748)*. You see it on the Overview, the Blocked page, the Alerts page and in the details of a blocked address.
 
-This is about attacks on you. It doesn't check your own servers for missing updates.
+This is about attacks on you, and about what attackers use. It doesn't look at your own servers, so it can't see which updates they miss.
+
+## Software you run
+
+Press **Add software** on the Security holes page and name the products you run. NotTonight warns you when:
+
+- attackers start using a hole in one of them, which means that CISA put it on its list. A hole that was listed up to 30 days before you added the software counts too;
+- someone tries such a hole on you, however old it is.
+
+The warning is on the Overview and the Blocked page, and goes out by [email](Email) and to your [phone](Phone-alerts) if you set those up. It stays until you press **I've checked this** next to the hole.
+
+**A match is a reason to look, not proof.** Only names are compared. The lists don't say which versions are at risk in a way NotTonight can use, and it doesn't know yours. Open the CVE number to see which versions have the hole, and compare.
+
+**No warning is no proof either.** A product can be on CISA's list under another name, and holes that nobody is known to use aren't on it. The number next to each product shows how many holes fit its name:
+
+- pick a name from the suggestions, or use a short one: *WordPress* also finds its plugins, *WordPress Core* doesn't;
+- leave the version out;
+- *No known hole has this name* is normal for software that was never on the list.
+
+**The list is private.** It tells an attacker what to try. It is only shown to people who are signed in, it is never sent anywhere, and warnings by email, on your phone and in the container's log don't name the software. It is in NotTonight's [backups](Backups) and in the History page, so keep those private too.
 
 ## The list
 

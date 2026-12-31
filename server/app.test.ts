@@ -167,6 +167,18 @@ test('visitors are only counted for a server that was asked to', async (t) => {
   assert.equal((await ui('/api/servers/traffic', { id: (await read()).servers[0].id, on: true })).status, 400);
 });
 
+test('only a blocker that can show a page may check for a person instead of blocking', async (t) => {
+  const { server, ui, call } = await app(t), linux = await server('Latte');
+  assert.equal((await ui('/api/servers/challenge', { id: linux.id, on: true })).status, 400);
+  const { key } = (await ui('/api/servers/add', { name: 'Edge', kind: 'cloudflare' })).json, id = linux.id + 1;
+  const action = async () => (await call('/api/v1/blocklist', undefined, { authorization: `Bearer ${key}` })).headers.get('x-action');
+  assert.equal(await action(), null);
+  await ui('/api/servers/challenge', { id, on: true });
+  assert.equal(await action(), 'challenge');
+  await ui('/api/servers/challenge', { id, on: false });
+  assert.equal(await action(), null);
+});
+
 test('BLOCKING_DISABLE puts every server in test mode', async (t) => {
   const { server, ui, db } = await app(t, [], false, true);
   const s = await server('Latte');
@@ -313,4 +325,20 @@ test('reads durations, scenario names and engine settings', () => {
   assert.match(enginesFromEnv({ CONFIG_INSTANCES_3_LAPI_URL: url }, '/nonexistent')[0].error, /No login found/);
   assert.throws(() => enginesFromEnv({ CONFIG_INSTANCES_0_LAPI_URL: 'nonsense' }), /must be an address/);
   assert.throws(() => enginesFromEnv({ CONFIG_INSTANCES_0_LAPI_URL: url, CONFIG_INSTANCES_1_LAPI_URL: url, CONFIG_INSTANCES_1_ID: '0' }), /already used/);
+});
+
+test('keeps a list of software, and lets a security hole be marked as checked', async (t) => {
+  const { ui, call, db } = await app(t);
+  db.prepare("INSERT INTO cves VALUES ('CVE-2026-0001', 'A hole', 'Acme Blog', ?, 0)").run(new Date().toISOString().slice(0, 10));
+  assert.equal((await call('/api/holes')).status, 401);
+  assert.equal((await ui('/api/software/add', { name: ' Blog ' })).status, 200);
+  assert.equal((await ui('/api/software/add', { name: 'blog' })).status, 409);
+  assert.equal((await ui('/api/software/add', { name: '6.4' })).status, 400);
+  const page = async () => (await ui('/api/holes')).json;
+  assert.deepEqual([(await page()).software.map((s: { name: string }) => s.name), (await page()).holes[0].warn], [['Blog'], true]);
+  assert.equal((await ui('/api/holes/check', { id: '1', on: true })).status, 400);
+  assert.equal((await ui('/api/holes/check', { id: 'CVE-2026-0001', on: true })).status, 200);
+  assert.equal((await page()).holes[0].warn, false);
+  assert.equal((await ui('/api/software/remove', { name: 'Blog' })).status, 200);
+  assert.deepEqual([(await page()).software, (await page()).holes[0].mine], [[], []]);
 });

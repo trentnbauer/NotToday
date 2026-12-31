@@ -173,6 +173,7 @@ Each part should be useful on its own.
 
 - [x] Alerts, charts and allowlists
 - [x] Security holes, asked for by Trent: which known hole (CVE) an attacker tried, NemesIIS included, with names and detection rules read every day from CISA and CrowdSec's Hub
+- [x] A private list of the software you run, asked for by Trent, with a warning when attackers use a hole in it. It compares names, not versions.
 - [x] Longer blocks for who comes back, and reporting honeypot catches to AbuseIPDB, both asked for by Trent. No report has gone to the real AbuseIPDB yet.
 - [ ] Then the old CrowdSec Web UI can go
 
@@ -182,6 +183,7 @@ Each part should be useful on its own.
 - [x] Website visitors from Cloudflare, read from its GraphQL analytics, which are sampled. Not yet tried on a real account.
 - [x] Cloudflare module, because websites behind the tunnel are not covered by a server's firewall. Not yet tried on a real account.
 - [x] Proxmox module. One covers every virtual machine. Its safety test runs against a pretend Proxmox only: Trent chose to leave a real one for later.
+- [x] A check that a visitor is a person instead of a ban, asked for by Trent as an option: Cloudflare's own check for websites behind it, Turnstile for NotTonight itself. The Cloudflare one is not yet tried on a real account.
 - [x] Forecasts, such as which networks attack most
 - [x] A short guide to writing a module
 

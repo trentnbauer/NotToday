@@ -52,6 +52,22 @@ It makes one list called `nottonight` on the account, and one rule on each domai
 
 This is tested against a pretend account, not yet against a real one. CI only checks that the real Cloudflare answers.
 
+### Check for a person instead of blocking
+
+Tick this under a Cloudflare server on the *Servers* page, and Cloudflare shows visitors on the list its own check page (a *Managed Challenge*) instead of blocking them. Most people pass without doing anything, and most programs don't. It suits long shared lists, where a real visitor may be on by accident. Blocking stays the default.
+
+| What does the blocking | Can it check for a person? |
+|---|---|
+| Cloudflare | Yes, for websites behind it. |
+| Linux server, Proxmox VE | No, only block. A firewall stops a visitor before there is a page to show. |
+| NotTonight's own pages | Yes, with [Turnstile](Protection#a-check-instead-of-a-ban). |
+
+- It needs no Turnstile keys and no extra permission on the token.
+- Who passes is let in for 30 minutes. Change that at Cloudflare, under *Challenge Passage* in the domain's security settings.
+- Apps, feeds, webhooks and other programs can't pass, so for them it is a block. Parts of a website that load data in the background can fail too, until the visitor has passed on a normal page.
+- *Stopped* counts the visits that were asked and didn't pass. If your plan doesn't tell NotTonight who passed, no count is shown.
+- The Cloudflare blocker has to be as new as NotTonight. An older one keeps blocking.
+
 ## Every machine on Proxmox VE
 
 One blocker covers every host, virtual machine and container of a cluster, through Proxmox's own firewall.

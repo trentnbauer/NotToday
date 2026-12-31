@@ -7,6 +7,8 @@ export type Visit = { ip: string; n: number; host: string; country: string; acti
 const FIELDS = { host: 'clientRequestHTTPHost', country: 'clientCountryName', action: 'securityAction' } as const;
 export type Extra = keyof typeof FIELDS;
 export const MOST = 10_000;
+/** Whether Cloudflare kept this visit out: blocked, or asked to show it is a person and not passed. It has written these names in two ways. */
+export const held = (action: string) => /^(block|((js|managed)_?)?challenge)$/i.test(action);
 const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 253) : '');
 
 export async function visitors(token: string, zone: string, from: number, to: number, extra: Extra[], doFetch: typeof fetch = fetch): Promise<{ rows: Visit[]; missing: Extra[] }> {

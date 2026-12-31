@@ -31,6 +31,8 @@ Turnstile keeps password-guessing programs off the sign-in page. Make a widget i
 
 It starts five minutes after NotTonight does. If the keys are wrong, restart and sign in within that time. If Cloudflare can't be reached, people are let in without the check.
 
+The same keys can give someone whose address is banned [a check instead of a ban](Protection#a-check-instead-of-a-ban).
+
 ## Locked out
 
 Put one of these in `.env`, restart, fix it, then take it out again:

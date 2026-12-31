@@ -6,7 +6,7 @@ import { activeBans, UserError } from './bans.ts';
 import { cloudflare, zoneFor } from './cloudflare.ts';
 import { transaction } from './db.ts';
 import type { Settings } from './settings.ts';
-import { type Extra, MOST, visitors } from './visitors.ts';
+import { held, type Extra, MOST, visitors } from './visitors.ts';
 
 const MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR;
 /** Days that are kept, today included. */
@@ -41,7 +41,7 @@ export function createTraffic(db: DatabaseSync, settings: Settings, { doFetch = 
       for (const v of got.rows) {
         const net = parseNet(v.ip);
         if (!net) continue;
-        const source = `site:${v.host || site.domain}`, stopped = v.action === 'block' ? v.n : 0;
+        const source = `site:${v.host || site.domain}`, stopped = held(v.action) ? v.n : 0;
         bySource.set(source, [...(bySource.get(source) ?? []), { value: formatNet(net), country: /^[A-Z]{2}$/.test(v.country) ? v.country : '', passed: v.n - stopped, stopped }]);
       }
       // The counts and the place to go on from are saved together, so nothing is counted twice.

@@ -17,6 +17,8 @@ Every 10 seconds, with the key that *Add a server* shows as `Authorization: Bear
 
 If your firewall can count per address, there is an optional third call for the [Traffic](Traffic) page: `POST /api/v1/traffic`, once a minute, only while the list comes with `X-Traffic: on`. See the [API](API).
 
+If what you write for can show web pages, it can also check for a person instead of blocking. Add its kind to `CAN_ASK` in `server/bans.ts`. The list then comes with `X-Action: challenge` when someone picked that, and `sync` gets `true` as its third argument. Anything else means block.
+
 ## The rules
 
 - Block only when `X-Mode` is `live`.

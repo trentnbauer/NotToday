@@ -7,10 +7,10 @@ import { inLang, lang, langContext, langOf, locale, localeFor, resolveLang, tl, 
 import { formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
 import { type Accounts, createAccounts, type Session } from './accounts.ts';
 import { newKey, sha256, visitor } from './auth.ts';
-import { activeBans, actor, block, BY_HAND, KINDS, listFor, log, type Server, unblock, UserError } from './bans.ts';
+import { activeBans, actor, block, BY_HAND, CAN_ASK, KINDS, listFor, log, type Server, unblock, UserError } from './bans.ts';
 import { allowlists, useAllowlist } from './allowlists.ts';
 import { attack, attacks } from './attacks.ts';
-import { createCves, type Cves } from './cves.ts';
+import { createCves, type Cves, holeName, softwareName } from './cves.ts';
 import { openAlerts, pace } from './alerts.ts';
 import { type Engine, poll } from './engines.ts';
 import { createOidc } from './oidc.ts';
@@ -95,7 +95,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
   };
   const tellEngines = () => Promise.all(engines.map((e) => poll(db, e, settings.num('REPEAT_MAX_DAYS'))));
   /** Adds a row whose name must be new. */
-  const insert = (sql: string, ...values: string[]) => {
+  const insert = (sql: string, ...values: (string | number)[]) => {
     try { return Number(db.prepare(sql).run(...values).lastInsertRowid); } catch (e) {
       if (/UNIQUE/.test((e as Error).message)) throw new UserError(tx('That name is already used.'), 409);
       throw e;
@@ -110,7 +110,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     bans: activeBans(db),
     servers: servers().map((s) => {
       const { entries, held, over } = listFor(db, s);
-      return { id: s.id, name: s.name, mode: mode(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem, traffic: !!s.traffic };
+      return { id: s.id, name: s.name, mode: mode(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem, traffic: !!s.traffic, challenge: !!s.challenge };
     }),
     lists: allLists(db).map(({ entries, ...l }) => ({ ...l, source: sourceOf(l.id), count: (JSON.parse(entries) as string[]).length })),
     presets: PRESETS, allowlists: allowlists(db),
@@ -169,6 +169,12 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       db.prepare('UPDATE servers SET traffic = ? WHERE id = ?').run(Number(b.on === true), s.id);
       log(db, s.name, b.on === true ? tx('Started counting visitors') : tx('Stopped counting visitors'));
     },
+    'POST /api/servers/challenge': (b) => {
+      const s = server(b.id);
+      if (!CAN_ASK.includes(s.kind)) throw new UserError(tx('A firewall can’t show a web page, so this server can only block.'));
+      db.prepare('UPDATE servers SET challenge = ? WHERE id = ?').run(Number(b.on === true), s.id);
+      log(db, s.name, b.on === true ? tx('Now checks for a person instead of blocking') : tx('Blocks again, without a check for a person'));
+    },
     'POST /api/traffic': (b) => traffic.view(b),
     'GET /api/traffic': () => traffic.view({}), // the demo's copy of the page
     'GET /api/forecast': () => forecast(db),
@@ -193,6 +199,9 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/attacks': (b) => attacks(db, b),
     'POST /api/attacks/one': (b) => attack(db, engines, b.id),
     'GET /api/holes': () => cves.view(),
+    'POST /api/holes/check': (b) => { const on = b.on === true, id = cves.check(b.id, on); cves.settle(); log(db, holeName(id), on ? tx('Marked as checked') : tx('No longer marked as checked')); },
+    'POST /api/software/add': (b) => { const n = softwareName(b.name); insert('INSERT INTO software VALUES (?, ?)', n, Date.now()); log(db, n, tx('Added to the software list')); },
+    'POST /api/software/remove': (b) => { db.prepare('DELETE FROM software WHERE name = ?').run(String(b.name)); cves.settle(); log(db, String(b.name), tx('Taken off the software list')); },
     'POST /api/allowlists/use': (b) => useAllowlist(db, b),
     'POST /api/never/add': (b) => {
       const net = parseNet(String(b.target ?? ''));
@@ -241,7 +250,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/backups/make': async () => ({ name: await backups.make('manual') }),
     'POST /api/backups/remove': (b, _, s) => { accounts.fresh(s); backups.remove(b.name); },
     'POST /api/backups/restore': async (b, _, s) => { accounts.fresh(s); await backups.restore(b.name, s.who); for (const e of engines) e.lastRead = undefined; void tunnel.sync(); honeypot.sync(); },
-    'GET /api/protection': () => protect.view(),
+    'GET /api/protection': () => ({ ...protect.view(), ask: turnstile.state() }),
     'GET /api/env': () => envFile.view(),
     'POST /api/env/allow': (b, _, s) => { mayExport(s); envFile.allow(b.on === true); log(db, '', b.on === true ? tx('Downloading the env file allowed') : tx('Downloading the env file switched off')); },
     'POST /api/env/file': (_b, _, s) => { mayExport(s); const text = envFile.file(version); log(db, '', tx('Env file downloaded, secrets included')); return { text }; },
@@ -268,7 +277,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
         allow('module');
         const { entries } = listFor(db, module!);
         db.prepare('UPDATE servers SET served = ?, seen = ? WHERE id = ?').run(JSON.stringify(entries), Date.now(), module!.id);
-        res.writeHead(200, { 'content-type': 'text/plain', 'x-mode': mode(module!), ...(module!.traffic ? { 'x-traffic': 'on' } : {}) }).end(entries.map((x) => `${x}\n`).join(''));
+        res.writeHead(200, { 'content-type': 'text/plain', 'x-mode': mode(module!), ...(module!.traffic ? { 'x-traffic': 'on' } : {}), ...(module!.challenge ? { 'x-action': 'challenge' } : {}) }).end(entries.map((x) => `${x}\n`).join(''));
         return;
       }
       case 'POST /api/v1/status': {
@@ -315,12 +324,23 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       me = far ?? visitor(req, trustProxy);
       if (protect.limited(me)) { res.setHeader('retry-after', '60'); send(429, { error: tl('Too many requests. Wait a minute.') }); return; }
       // Other servers and apps come with a key of their own, which can't be guessed.
-      if (!path.startsWith('/api/v1/') && protect.keepOut(me, () => !!accounts.session(req))) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Your address is blocked, because of what was tried from it. It ends by itself after a while.')); return; }
+      const out = !path.startsWith('/api/v1/') && protect.keepOut(me, req.headers.cookie, () => !!accounts.session(req)), mayAsk = out && settings.on('PROTECT_CHALLENGE') && !!turnstile.siteKey();
+      if (out && !mayAsk) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Your address is blocked, because of what was tried from it. It ends by itself after a while.')); return; }
       // Behind Cloudflare Access, NotTonight checks for itself that Access let this visit in. No valid proof: nothing to see.
       const access = far && tunnel.access() ? await tunnel.who(req) : null;
       if (far && tunnel.access() && !access && !tunnel.isPublic(path)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Cloudflare Access didn’t vouch for this visit.')); return; }
       if (f) { res.writeHead(200, { 'content-type': f.type }).end(f.body); return; }
       if (path.startsWith('/api/v1/')) { send(200, await v1(req, res, route, me)); return; }
+      // Kept out, but they may show they are a person first. Until then the sign-in page has only that check on it, and nothing else answers.
+      if (mayAsk) {
+        if (route === 'GET /api/signin') { send(200, { person: turnstile.siteKey() }); return; }
+        if (route !== 'POST /api/person') { send(401, { error: tl('Show that you are a person first.') }); return; }
+        await turnstile.check((await readBody(req)).turnstile, formatNet(me!), true);
+        res.setHeader('set-cookie', protect.passCookie(protect.pass(me!), base, secure));
+        console.log(`${formatNet(me!)} is banned, but showed they are a person.`);
+        send(200, {});
+        return;
+      }
       const host = String((trustProxy && req.headers['x-forwarded-host']) || req.headers.host || 'localhost').split(',')[0].trim(), site = { host, id: host.replace(/:\d+$/, ''), url: `${secure ? 'https' : 'http'}://${host}${base}` };
       const ask = { me, agent: req.headers['user-agent'] ?? '', site }, ip = me ? formatNet(me) : '';
       const enter = (got: ReturnType<Accounts['enter']>) => { if ('token' in got) res.setHeader('set-cookie', accounts.cookie(got.token, secure)); return 'token' in got ? {} : got; };

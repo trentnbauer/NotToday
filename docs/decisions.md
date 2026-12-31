@@ -10,6 +10,7 @@ Choices that would be easy to undo by accident, and why they were made. What Not
 - **The CrowdSec next to NotTonight is one more engine.** Its bans arrive through the same code as every other engine's, can be shared, and are unblocked the same way.
 - **People who are signed in are never kept out by a ban.** Whoever sets off their own honeypot has to be able to unblock themselves.
 - **Unknown keys on `/api/v1` don't count as guessing.** A server whose key was removed keeps asking every few seconds, and would otherwise get itself banned everywhere. The keys are too long to guess.
+- **When Turnstile can't be asked, a ban stays a ban.** At sign-in, people are let through when Cloudflare can't be reached, because a password still guards the door. A check instead of a ban works the other way round: otherwise cutting off Cloudflare would lift every ban.
 - **No fail2ban.** The template offers it as the lighter choice, but everyone who runs NotTonight already uses CrowdSec. Its owner had it taken out.
 - **A longer block lives in NotTonight only.** CrowdSec can lengthen a ban itself, but then every engine needs the same change, and each one only counts what it saw. NotTonight counts over all engines, and *Unblock* clears the count.
 - **Reports to AbuseIPDB say how many and when, never what was typed.** They are public. Only someone who tried a login or typed a command is reported, an hour later, so an owner who tests the honeypot can unblock themselves first.
