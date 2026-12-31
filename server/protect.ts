@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { tx } from '../lib/i18n.ts';
 import { contains, formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
+import { visitorKey } from './accounts.ts';
 import { activeBans, neverNets } from './bans.ts';
 import { type Engine, OWN } from './engines.ts';
 import { envBool, type Settings } from './settings.ts';
@@ -47,7 +48,7 @@ export function createProtect(db: DatabaseSync, settings: Settings, engines: Eng
   function limited(me: Net | null): boolean {
     const max = settings.num('RATE_LIMIT');
     if (disabled || !max || !me || isPrivate(me)) return false;
-    const key = formatNet(me);
+    const key = visitorKey(me);
     let h = hits.get(key);
     if (!h || Date.now() - h.at >= MIN) { hits.delete(key); if (hits.size >= 10_000) hits.delete(hits.keys().next().value!); hits.set(key, h = { n: 0, at: Date.now() }); }
     h.n++;

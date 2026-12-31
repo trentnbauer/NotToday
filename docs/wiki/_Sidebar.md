@@ -2,6 +2,7 @@
 
 - [Installation](Installation)
 - [Blocking](Blocking)
+- [Traffic](Traffic)
 - [Alerts](Alerts)
 - [Security holes](Security-holes)
 - [Honeypot](Honeypot)

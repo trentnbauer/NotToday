@@ -4,20 +4,20 @@ NotTonight backs itself up every day to the `backups` volume and keeps the last 
 
 **What is in one:** servers, sharing, block lists, the never-block list, settings, people and the history. It is a gzipped SQLite file.
 
-**What is left out:** saved keys and passwords (API tokens, client secrets, the mail password), people's passwords, authenticator codes, and who is signed in. A backup can't be used to get in. The email addresses and network addresses in it are still private, so keep it where others can't read it.
+**What is left out:** saved keys and passwords (API tokens, client secrets, the mail password), people's passwords, authenticator codes, who is signed in, and the visitor counts of the [Traffic](Traffic) page. A backup can't be used to get in. The email addresses and network addresses in it are still private, so keep it where others can't read it.
 
 ## Going back
 
 Press *Restore* next to a backup. NotTonight first makes a backup of how things are now, then puts the old one back. It doesn't need a restart.
 
 - Everyone is signed out.
-- Saved keys stay as they are now. People who are still here keep their password.
-- Someone who was removed since then comes back without a password. Send them a new link under *Settings → People*.
+- Saved keys stay as they are now. People who are still here keep their password, passkeys and authenticator app.
+- Someone who was removed since then comes back without a password or passkey. Send them a new link under *Settings → People*.
 - The Cloudflare tunnel stays as it is now.
 
 ## On a new server
 
-1. Install NotTonight and sign in once with `APP_PASSWORD`.
+1. Install NotTonight and sign in once with `APP_PASSWORD`. Don't add people yet: once there are any, passkeys in the backup are left out.
 2. Copy the backup file into the `backups` volume, with its name unchanged: `docker compose cp nottonight-….db.gz app:/backups/`
 3. Restore it under *Settings → Backups*.
 4. Enter the keys and passwords again, or carry them over with the [env file](Env-file).

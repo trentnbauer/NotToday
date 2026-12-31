@@ -7,7 +7,8 @@ KEEP=14400   # seconds the last list stays when NotTonight can't be reached
 dir=$(mktemp -d); touch "$dir/current"
 umask 077
 printf 'header = "Authorization: Bearer %s"\n' "$NOTTONIGHT_KEY" > "$dir/auth"   # a file, so the key isn't in the process list
-mode='' last_ok=$(date +%s) stopped=0 problem='' loaded=no
+mode='' last_ok=$(date +%s) stopped=0 problem='' loaded=no traffic=off counted=0
+touch "$dir/seen"
 
 say() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*"; }
 # Says a problem once, not every ten seconds.
@@ -23,16 +24,42 @@ count() {
   n=$(nft reset counter inet nottonight stopped 2>/dev/null | sed -n 's/.*packets \([0-9]*\).*/\1/p')
   stopped=$((stopped + ${n:-0}))
 }
+# With visitor counting on: adds what every address did since last time to the "seen" file, as "address let-through stopped".
+# shortcut: a visit between reading a set and emptying it isn't counted. Read and empty in one step once every nft in use can.
+collect() {
+  [ "$loaded" = yes ] && [ "$traffic" = on ] || return 0
+  for s in pass4 pass6 stop4 stop6; do
+    nft list set inet nottonight "$s" 2>/dev/null | grep -oE '[0-9a-f.:]+ counter packets [0-9]+' | sed "s/^/${s%?} /"
+    nft flush set inet nottonight "$s" 2>/dev/null
+  done | awk '$1 == "pass" { p[$2] += $5; next } $1 == "stop" { s[$2] += $5; next } { p[$1] += $2; s[$1] += $3 }
+    END { for (a in p) print a, p[a], s[a] + 0; for (a in s) if (!(a in p)) print a, 0, s[a] }' "$dir/seen" - | sort -k2,2nr | head -5000 > "$dir/seen.new"
+  mv "$dir/seen.new" "$dir/seen"
+}
+# Tells NotTonight once a minute who was seen. What doesn't arrive is sent with the next.
+send_seen() {
+  collect; counted=$now
+  [ -s "$dir/seen" ] || return 0
+  awk 'BEGIN { printf "{\"visitors\":[" } { printf "%s[\"%s\",%d,%d]", (NR > 1 ? "," : ""), $1, $2, $3 } END { print "]}" }' "$dir/seen" > "$dir/seen.json"
+  [ "$(ask -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "@$dir/seen.json" "$NOTTONIGHT_URL/api/v1/traffic")" = 200 ] && : > "$dir/seen"
+}
 set_of() { # name, type, file
   printf 'set %s { type %s; flags interval; auto-merge;' "$1" "$2"
   [ -s "$3" ] && printf ' elements = { %s }' "$(paste -sd, "$3")"
   echo ' }'
 }
 # Loads a whole new table in one step, so there is never a moment without rules, and a bad list changes nothing.
-load() { # list, mode
+load() { # list, mode, traffic
   grep -v : "$1" > "$dir/4"; grep : "$1" > "$dir/6"
   drop4='' drop6=''
   if [ "$2" = live ]; then drop4='ip saddr @block4 drop' drop6='ip6 saddr @block6 drop'; fi
+  [ "$3" = on ] || : > "$dir/seen"
+  sets='' stop4='' stop6='' pass4='' pass6=''
+  if [ "$3" = on ]; then
+    for v in 4 6; do sets="$sets set pass$v { type ipv${v}_addr; size 65535; flags dynamic; }; set stop$v { type ipv${v}_addr; size 65535; flags dynamic; };"; done
+    pass4='ct state new update @pass4 { ip saddr counter }' pass6='ct state new update @pass6 { ip6 saddr counter }'
+    # In test mode everyone is let through, so nobody counts as stopped.
+    if [ "$2" = live ]; then stop4='ip saddr @block4 ct state new update @stop4 { ip saddr counter }' stop6='ip6 saddr @block6 ct state new update @stop6 { ip6 saddr counter }'; fi
+  fi
   {
     echo 'table inet nottonight {}'
     echo 'delete table inet nottonight'
@@ -42,6 +69,7 @@ load() { # list, mode
     # prerouting sees traffic for this server and for its containers alike: published Docker ports skip the input chain.
     cat <<EOF
       counter stopped {}
+      $sets
       chain block {
         type filter hook prerouting priority mangle; policy accept;
         iif lo accept
@@ -51,13 +79,17 @@ load() { # list, mode
         ip6 saddr { ::/127, fc00::/7, fe80::/10 } accept
         ip saddr @block4 ct state new counter name stopped
         ip6 saddr @block6 ct state new counter name stopped
+        $stop4
+        $stop6
         $drop4
         $drop6
+        $pass4
+        $pass6
       }
     }
 EOF
   } > "$dir/rules"
-  count
+  count; collect
   nft -f "$dir/rules" 2>"$dir/error"
 }
 
@@ -69,12 +101,13 @@ while :; do
   if [ "$code" = 200 ]; then
     last_ok=$now
     new_mode=$(tr -d '\r' < "$dir/headers" | sed -n 's/^[Xx]-[Mm]ode: *//p' | tail -1)
+    new_traffic=$(tr -d '\r' < "$dir/headers" | grep -qi '^x-traffic: *on$' && echo on || echo off)
     if { [ "$new_mode" != live ] && [ "$new_mode" != test ]; } || grep -qvE '^[0-9a-f:.]+(/[0-9]+)?$' "$dir/body"; then
       problem "What answered at $NOTTONIGHT_URL is not a NotTonight list, so nothing was changed."
-    elif [ "$loaded" = yes ] && [ "$new_mode" = "$mode" ] && cmp -s "$dir/body" "$dir/current"; then
+    elif [ "$loaded" = yes ] && [ "$new_mode$new_traffic" = "$mode$traffic" ] && cmp -s "$dir/body" "$dir/current"; then
       problem=''
-    elif load "$dir/body" "$new_mode"; then
-      cp "$dir/body" "$dir/current"; mode=$new_mode loaded=yes problem=''
+    elif load "$dir/body" "$new_mode" "$new_traffic"; then
+      cp "$dir/body" "$dir/current"; mode=$new_mode traffic=$new_traffic loaded=yes problem=''
       if [ "$mode" = live ]; then say "Blocking $(wc -l < "$dir/current") addresses and networks."; else say "Test mode: $(wc -l < "$dir/current") on the list, nobody is blocked."; fi
     else
       problem "The firewall refused the new list, so the old one stays: $(head -c 300 "$dir/error")"
@@ -83,6 +116,7 @@ while :; do
     if [ "$loaded" = yes ]; then
       sent=$stopped
       [ "$(ask -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "{\"applied\":$(wc -l < "$dir/current"),\"stopped\":$sent}" "$NOTTONIGHT_URL/api/v1/status")" = 200 ] && stopped=$((stopped - sent))
+      [ "$traffic" = on ] && [ $((now - counted)) -ge 60 ] && send_seen
     fi
   elif [ "$code" = 401 ]; then
     clear_rules

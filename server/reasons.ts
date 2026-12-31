@@ -5,7 +5,7 @@ type Alert = { scenario?: string; events?: { meta?: { key: string; value: string
 
 /** What an attacker did, in plain words. Saved in English and shown with tlog(). A scenario nobody described keeps CrowdSec's own name. */
 export function reason(a: Alert, origin: string): string {
-  const scenario = String(a.scenario ?? '');
+  const scenario = String(a.scenario ?? '').slice(0, 200);
   if (origin === 'cscli') return tx('Blocked by hand on the engine');
   const hole = holeOf(a);
   if (hole) return tx('Tried a known security hole ({name})', { name: holeName(hole) });

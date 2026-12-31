@@ -8,6 +8,7 @@ It does not replace the CrowdSec engines that find attackers. It reads their ban
 
 - [Installation](Installation): run it with Docker Compose.
 - [Blocking](Blocking): add a server, Cloudflare or Proxmox, test mode, sharing and the safety rules.
+- [Traffic](Traffic): who visits, who was stopped, and what to expect.
 - [Alerts](Alerts): what your engines caught, the charts, and the engines' allowlists.
 - [Security holes](Security-holes): known holes attackers use, such as NemesIIS, and the rules that spot them.
 - [Honeypot](Honeypot): see what attackers try, and copy the old history from Grafana.
