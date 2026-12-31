@@ -8,7 +8,7 @@ It does not replace the CrowdSec engines that find attackers. It reads their ban
 
 - [Installation](Installation): run it with Docker Compose.
 - [Trying it out](Trial): start next to what you have now, one step at a time, and switch the old pages off safely.
-- [Blocking](Blocking): add a server, Cloudflare or Proxmox, test mode, sharing and the safety rules.
+- [Blocking](Blocking): add a server, Cloudflare, Proxmox or UniFi, test mode, sharing and the safety rules.
 - [Traffic](Traffic): who visits, who was stopped, and what to expect.
 - [Alerts](Alerts): what your engines caught, the charts, and the engines' allowlists.
 - [Security holes](Security-holes): known holes attackers use, such as NemesIIS, the rules that spot them, and a warning when one is in software you run.

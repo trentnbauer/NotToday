@@ -36,4 +36,4 @@ export function countriesDialog(s: Server): void {
 /** What a server's row says about its countries. */
 export const countriesInfo = (s: Server): Kid => !!s.countries.length && h('div', { class: 'small' }, tl('Countries: {list}', { list: named(s.countries) }),
   !silent(s) && (s.lands === null ? h('div', { class: 'bad' }, tl('Its blocker is too old to block countries. Update it.')) : !s.lands && !s.problem && h('div', { class: 'muted' }, tl('Its blocker hasn’t put them in place yet.'))));
-export const countriesButton = (s: Server): Kid => s.kind !== 'proxmox' && button(tl('Countries'), () => countriesDialog(s), 'sm', `co${s.id}`);
+export const countriesButton = (s: Server): Kid => !['proxmox', 'unifi'].includes(s.kind) && button(tl('Countries'), () => countriesDialog(s), 'sm', `co${s.id}`);

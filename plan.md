@@ -187,6 +187,7 @@ Each part should be useful on its own.
 - [x] Website visitors from Cloudflare, read from its GraphQL analytics, which are sampled. Not yet tried on a real account.
 - [x] Cloudflare module, because websites behind the tunnel are not covered by a server's firewall. Not yet tried on a real account.
 - [x] Proxmox module. One covers every virtual machine. Its safety test runs against a pretend Proxmox only: Trent chose to leave a real one for later.
+- [x] UniFi module, asked for by Trent as the first firewall. Other brands can come as modules from other people. Not yet tried on a real console.
 - [x] A check that a visitor is a person instead of a ban, asked for by Trent as an option: Cloudflare's own check for websites behind it, Turnstile for NotToday itself. The Cloudflare one is not yet tried on a real account.
 - [x] Blocking whole countries for each server, asked for by Trent: on Linux with the registries' networks, at Cloudflare in the same rule. Proxmox can't. The Cloudflare side is not yet tried on a real account.
 - [x] Forecasts, such as which networks attack most

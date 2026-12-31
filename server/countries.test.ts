@@ -55,12 +55,12 @@ test('a server gets its countries apart from its list, without who is never bloc
   assert.deepEqual([await a.name(), await a.nets()], [null, []]);
 });
 
-test('Cloudflare gets codes and who to let through, and Proxmox can’t', async (t) => {
-  const { ui, add } = await app(t, { AD: file('AD', '198.51.100.0/24') }), cf = await add('cloudflare'), pve = await add('proxmox');
+test('Cloudflare gets codes and who to let through, and Proxmox and UniFi can’t', async (t) => {
+  const { ui, add } = await app(t, { AD: file('AD', '198.51.100.0/24') }), cf = await add('cloudflare'), pve = await add('proxmox'), unifi = await add('unifi');
   await ui('/api/never/add', { target: '203.0.113.9', note: '' });
   await ui('/api/servers/countries', { id: cf.id, countries: ['AD'] });
   assert.deepEqual(await cf.nets(), ['AD', '203.0.113.9']);
-  assert.equal((await ui('/api/servers/countries', { id: pve.id, countries: ['AD'] })).status, 400);
+  for (const { id } of [pve, unifi]) assert.equal((await ui('/api/servers/countries', { id, countries: ['AD'] })).status, 400);
   for (const countries of ['AD', [5], ['ad'], ['../x']]) assert.equal((await ui('/api/servers/countries', { id: cf.id, countries })).status, 400);
   assert.match((await ui('/api/servers/countries', { id: cf.id, countries: ['FR'] })).json.error, /France/);
 });

@@ -143,4 +143,13 @@ The Proxmox blocker, next to `compose.proxmox.yaml`, takes the two `NOTTODAY_` l
 | `PROXMOX_TOKEN_ID`, `PROXMOX_TOKEN_SECRET` | none | The API token. See [Blocking](Blocking#every-machine-on-proxmox-ve). |
 | `PROXMOX_FINGERPRINT` | none | The SHA-256 fingerprint of the host's certificate, when it isn't one that is trusted everywhere. |
 
-Both use `APP_IMAGE`, `TZ` and `NO_NEW_PRIVILEGES` as above.
+The UniFi blocker, next to `compose.unifi.yaml`, takes the two `NOTTODAY_` lines and:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `UNIFI_URL` | none | The console's address, such as `https://192.0.2.1`. |
+| `UNIFI_API_KEY` | none | The API key. See [Blocking](Blocking#your-whole-network-at-a-unifi-gateway). |
+| `UNIFI_SITE` | none | The site's name, when the console has more than one. |
+| `UNIFI_FINGERPRINT` | none | The SHA-256 fingerprint of the console's certificate, when it isn't one that is trusted everywhere. |
+
+All three use `APP_IMAGE`, `TZ` and `NO_NEW_PRIVILEGES` as above.

@@ -1,15 +1,17 @@
-// The blockers against a pretend NotToday, Cloudflare and Proxmox that keep what they are told.
+// The blockers against a pretend NotToday, Cloudflare, Proxmox and UniFi that keep what they are told.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import type { ServerResponse } from 'node:http';
 import { createServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import { createCloudflare } from './cloudflare.ts';
 import { type Blocker, createRunner, KEEP, readList } from './module.ts';
 import { type Call, createProxmox, proxmox } from './proxmox.ts';
+import { type Call as UniFiCall, createUnifi, unifi } from './unifi.ts';
 
 type Row = Record<string, any>;
 const HOUR = 3_600_000;
@@ -238,17 +240,22 @@ test('Proxmox: a long list takes several rounds, and a stop ends one early', asy
   assert.equal(p.sets.blacklist.length, 0);
 });
 
-test('Proxmox: its own certificate is accepted only by its fingerprint, before the token is sent', async (t) => {
+/** An https server with a certificate it made itself. `on` gets each request as one line: method, path, body and the header that holds the secret. */
+async function ownCertificate(t: TestContext, on: (line: string, res: ServerResponse) => void, header: string) {
   const dir = mkdtempSync(join(tmpdir(), 'nt-')), key = join(dir, 'k'), cert = join(dir, 'c');
   t.after(() => rmSync(dir, { recursive: true }));
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=pve'], { stdio: 'ignore' });
   const print = execFileSync('openssl', ['x509', '-in', cert, '-noout', '-fingerprint', '-sha256'], { encoding: 'utf8' }).split('=')[1].trim();
-  const seen: string[] = [];
-  let status = 200;
-  const s = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => { let body = ''; req.on('data', (d) => { body += d; }).on('end', () => { seen.push(`${req.method} ${req.url} ${body} ${req.headers.authorization}`); res.writeHead(status, 'Because').end(JSON.stringify({ data: 5 })); }); });
+  const s = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => { let body = ''; req.setEncoding('utf8').on('data', (d) => { body += d; }).on('end', () => on(`${req.method} ${req.url} ${body} ${req.headers[header]}`, res)); });
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
   t.after(() => { s.closeAllConnections(); s.close(); });
-  const url = `https://127.0.0.1:${(s.address() as AddressInfo).port}`, good = proxmox(url, 'id=x', print);
+  return { url: `https://127.0.0.1:${(s.address() as AddressInfo).port}`, print };
+}
+
+test('Proxmox: its own certificate is accepted only by its fingerprint, before the token is sent', async (t) => {
+  const seen: string[] = [];
+  let status = 200;
+  const { url, print } = await ownCertificate(t, (line, res) => { seen.push(line); res.writeHead(status, 'Because').end(JSON.stringify({ data: 5 })); }, 'authorization'), good = proxmox(url, 'id=x', print);
   await assert.rejects(proxmox(url, 'id=x')('GET', '/a'), /PROXMOX_FINGERPRINT/);
   await assert.rejects(proxmox(url, 'id=x', print.replace(/^../, print.startsWith('00') ? '11' : '00'))('GET', '/a'), /another fingerprint/);
   assert.deepEqual(seen, []);
@@ -257,4 +264,88 @@ test('Proxmox: its own certificate is accepted only by its fingerprint, before t
   assert.deepEqual(seen, ['GET /api2/json/a  PVEAPIToken=id=x', 'POST /api2/json/b cidr=2001%3Adb8%3A%3A%2F32 PVEAPIToken=id=x', 'DELETE /api2/json/b/203.0.113.0/24?force=1  PVEAPIToken=id=x']);
   status = 403; await assert.rejects(good('GET', '/a'), /refused the API token/);
   status = 500; await assert.rejects(good('GET', '/a'), /Proxmox said: Because/);
+});
+
+/** A pretend UniFi console, as strict as the official API's description: no empty list, no list deleted while a policy uses it, no more than 200 on a page. */
+function pretendUnifi({ zones = ['External', 'Internal', 'Gateway'], sites = ['Default'] } = {}) {
+  const u = { zones: zones.map((name) => ({ id: `z-${name}`, name })), sites: sites.map((name, i) => ({ id: `s${i}`, name, internalReference: i ? name : 'default' })), lists: [] as Row[], policies: [] as Row[], calls: [] as string[], n: 0 };
+  const call = (async (method: string, path: string, body?: Row) => {
+    const at = new URL(path, 'http://u'), [, , , kind, id] = /^\/sites(\/(s0)\/(firewall\/zones|firewall\/policies|traffic-matching-lists)(?:\/([\w-]+))?)?$/.exec(at.pathname)!.map((x, i) => (i ? x : ''));
+    if (method !== 'GET') u.calls.push(`${method} ${kind}`);
+    const table: Row[] = !kind ? u.sites : kind.endsWith('zones') ? u.zones : kind.endsWith('policies') ? u.policies : u.lists;
+    if (method === 'GET') { const from = Number(at.searchParams.get('offset')), limit = Number(at.searchParams.get('limit')); assert.ok(limit <= 200); return structuredClone({ data: table.slice(from, from + Math.min(limit, 2)), totalCount: table.length }); }
+    if (method === 'DELETE') {
+      if (table === u.lists && u.policies.some((p) => p.source.trafficFilter?.ipAddressFilter.trafficMatchingListId === id)) throw new Error('in use');
+      const i = table.findIndex((x) => x.id === id); assert.ok(i >= 0); table.splice(i, 1); return undefined;
+    }
+    if (table === u.lists) assert.ok(body!.items.length > 0 && !('id' in body!));
+    if (method === 'PUT') return Object.assign(table.find((x) => x.id === id)!, body);
+    table.push({ id: `n${++u.n}`, ...body }); return table.at(-1);
+  }) as UniFiCall;
+  return Object.assign(u, { call });
+}
+
+test('UniFi: blocks from the internet to every zone only when live, and leaves other lists and policies alone', async () => {
+  const u = pretendUnifi(); let now = 1e12;
+  u.lists.push({ id: 'own', name: 'NotToday friends', items: [{ value: '192.0.2.1' }] });
+  u.policies.push({ id: 'mine', enabled: true, name: 'NotToday', source: { zoneId: 'z-External' }, destination: { zoneId: 'z-Internal' } });
+  const b = createUnifi(u.call, { now: () => now }), all = ['203.0.113.1', '198.51.100.0/24', '2001:db8::1'];
+  assert.deepEqual([await b.sync(all, false), u.calls], [{ applied: 0 }, []]);
+  assert.equal((await b.sync(all, true)).applied, 3); // going live doesn't wait
+  assert.deepEqual(u.lists.slice(1).map((l) => [l.name, l.type, l.items]), [
+    ['NotToday IPv4 1', 'IPV4_ADDRESSES', [{ type: 'IP_ADDRESS', value: '203.0.113.1' }, { type: 'SUBNET', value: '198.51.100.0/24' }]],
+    ['NotToday IPv6 1', 'IPV6_ADDRESSES', [{ type: 'IP_ADDRESS', value: '2001:db8::1' }]]]);
+  assert.deepEqual(u.policies.slice(1).map((p) => [p.name, p.action.type, p.enabled, p.source.zoneId, p.destination.zoneId, p.ipProtocolScope.ipVersion]), [4, 6].flatMap((v) => ['Internal', 'Gateway'].map((z) => [`NotToday IPv${v} 1 to ${z}`, 'BLOCK', true, 'z-External', `z-${z}`, `IPV${v}`])));
+  const n = u.calls.length;
+  await b.sync(all, true); now += 61_000; await b.sync(all, true);
+  assert.equal(u.calls.length, n); // nothing changed, nothing written
+  await b.sync(['203.0.113.1'], true); assert.equal(u.calls.length, n); // gathered for a minute
+  now += 61_000; assert.equal((await b.sync(['203.0.113.1'], true)).applied, 1);
+  assert.deepEqual([u.lists.length, u.policies.length], [2, 3]); // the IPv6 list is gone, with its policies
+  assert.equal((await b.sync(['203.0.113.1'], false)).applied, 0); // so is a pause: at once
+  assert.deepEqual([u.lists.map((l) => l.id), u.policies.map((p) => p.id)], [['own'], ['mine']]);
+  await b.sync(all, true); await createUnifi(u.call).lift(false); // also what an earlier run left
+  assert.deepEqual([u.lists.map((l) => l.id), u.policies.map((p) => p.id)], [['own'], ['mine']]);
+});
+
+test('UniFi: more than one list holds, one ban changes one list, and a new zone or a switched-off policy is put right', async () => {
+  const u = pretendUnifi(); let now = 1e12;
+  const b = createUnifi(u.call, { now: () => now, size: 2 }), ip = (i: number) => `203.0.113.${i}`, held = () => u.lists.map((l) => l.items.map((x: Row) => Number(x.value.split('.')[3])));
+  assert.equal((await b.sync([1, 2, 3, 4, 5].map(ip), true)).applied, 5);
+  assert.deepEqual(held(), [[1, 2], [3, 4], [5]]);
+  u.calls.length = 0; now += 61_000;
+  assert.equal((await b.sync([2, 3, 4, 5, 6].map(ip), true)).applied, 5);
+  assert.deepEqual([held(), u.calls], [[[2, 6], [3, 4], [5]], ['PUT traffic-matching-lists']]);
+  u.zones.push({ id: 'z-Dmz', name: 'Dmz' }); u.policies[0].enabled = false; now += HOUR;
+  await b.sync([2, 3, 4, 5, 6].map(ip), true);
+  assert.deepEqual([u.policies.length, u.policies.every((p) => p.enabled)], [9, true]);
+});
+
+test('UniFi: says when the zone-based firewall is off or the site isn’t clear, and a slow console takes several rounds', async () => {
+  await assert.rejects(createUnifi(pretendUnifi({ zones: [] }).call).sync(['203.0.113.1'], true), /no zone-based firewall/);
+  const two = pretendUnifi({ sites: ['Home', 'Shop'] });
+  await assert.rejects(createUnifi(two.call).sync([], true), /Home, Shop/);
+  await createUnifi(two.call, { site: 'Home' }).sync([], true);
+  let now = 1e12;
+  const u = pretendUnifi(), slow = (async (m: string, p: string, x?: unknown) => { now += 5000; return u.call(m, p, x); }) as UniFiCall, b = createUnifi(slow, { now: () => now, size: 1 }), list = Array.from({ length: 6 }, (_, i) => `203.0.113.${i}`);
+  const first = (await b.sync(list, true)).applied;
+  assert.ok(first < 6, String(first));
+  for (let i = 0; i < 6; i++) await b.sync(list, true);
+  assert.equal((await b.sync(list, true)).applied, 6);
+});
+
+test('UniFi: the key is only sent to the certificate with the fingerprint, and what goes wrong is said plainly', async (t) => {
+  const seen: string[] = [], answer = { status: 200, text: '{"data":[]}' };
+  const { url, print } = await ownCertificate(t, (line, res) => { seen.push(line); res.writeHead(answer.status).end(answer.text); }, 'x-api-key');
+  await assert.rejects(unifi(url, 'k')('GET', '/a'), /UNIFI_FINGERPRINT/);
+  await assert.rejects(unifi(url, 'k', print.replace(/^../, print.startsWith('00') ? '11' : '00'))('GET', '/a'), /another fingerprint/);
+  assert.deepEqual(seen, []);
+  const good = unifi(url, 'k', print);
+  assert.deepEqual(await good('GET', '/sites'), { data: [] });
+  answer.text = ''; assert.equal(await good('DELETE', '/x'), undefined);
+  await good('POST', '/y', { a: '’' });
+  assert.deepEqual(seen, ['GET /proxy/network/integration/v1/sites  k', 'DELETE /proxy/network/integration/v1/x  k', 'POST /proxy/network/integration/v1/y {"a":"’"} k']);
+  answer.text = '<html>'; await assert.rejects(good('GET', '/a'), /not a UniFi console/);
+  answer.status = 401; await assert.rejects(good('GET', '/a'), /refused the API key/);
+  answer.status = 400; answer.text = '{"message":"Because"}'; await assert.rejects(good('GET', '/a'), /UniFi said: Because/);
 });
