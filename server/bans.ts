@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { tx } from '../lib/i18n.ts';
 import { allowIndex, contains, formatNet, isPrivate, type Net, parseNet, PRIVATE, subtract, tooBroad } from '../lib/net.ts';
 import { transaction } from './db.ts';
+import { allowlistNets } from './allowlists.ts';
 import { allLists, netsOf, sourceOf } from './lists.ts';
 
 /** An error whose message is meant for the person who asked. */
@@ -43,7 +44,7 @@ export function activeBans(db: DatabaseSync, server?: number): Row[] {
   return [...rows.values()];
 }
 
-const neverNets = (db: DatabaseSync) => [...(db.prepare('SELECT target FROM never').all() as { target: string }[]).map((x) => parseNet(x.target)!), ...allLists(db).filter((l) => l.use === 'never').flatMap(netsOf)];
+const neverNets = (db: DatabaseSync) => [...(db.prepare('SELECT target FROM never').all() as { target: string }[]).map((x) => parseNet(x.target)!), ...allLists(db).filter((l) => l.use === 'never').flatMap(netsOf), ...allowlistNets(db)];
 
 /** What a server should block now. `held` new entries wait for someone to accept them (the safety stop); `over` didn't fit its limit. */
 export function listFor(db: DatabaseSync, server: Server): { entries: string[]; wanted: string[]; held: number; over: number } {

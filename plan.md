@@ -165,7 +165,7 @@ Each part should be useful on its own.
 
 ### Part 4: The rest of the Web UI
 
-- [ ] Alerts, charts and allowlists
+- [x] Alerts, charts and allowlists
 - [ ] Then the old CrowdSec Web UI can go
 
 ### Part 5: Traffic and more modules
