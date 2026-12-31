@@ -519,6 +519,7 @@
  "The engine sent something that is not a list of alerts.": "The engine sent something that is not a list of alerts.",
  "The engine sent something that is not a list of allowlists.": "The engine sent something that is not a list of allowlists.",
  "The engine sent something that is not a list of bans.": "The engine sent something that is not a list of bans.",
+ "The engine sent too much data.": "The engine sent too much data.",
  "The engine that raised this alert is no longer connected.": "The engine that raised this alert is no longer connected.",
  "The history is already being copied.": "The history is already being copied.",
  "The honeypot can’t be reached: {details}": "The honeypot can’t be reached: {details}",
