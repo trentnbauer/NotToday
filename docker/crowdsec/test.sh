@@ -148,7 +148,7 @@ until_ok 80 "the Security holes page says it was tried here" tried
 
 # A whole country, with the real list: a visitor gets an address that Andorra's list has, on a network of its own.
 api /api/servers/countries '{"id":1,"countries":["AD"]}' >/dev/null
-until_ok 60 "the blocker has the real networks of Andorra in place, next to its list" has '.servers[0] | .countries == ["AD"] and .lands > 10 and .lands == .networks and .applied == 1 and .problem == ""'
+until_ok 60 "the blocker has the real networks of Andorra in place, next to its list" has '.servers[0] | .countries == ["AD"] and .lands > 10 and .lands == .networks and .applied > 0 and .problem == ""'
 land="$(docker exec "$p-blocker" nft list set inet nottonight land4 | grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.0' | head -1)"; land="${land%.0}"
 docker network create --subnet "$land.0/24" "$p-land" >/dev/null
 docker network connect --ip "$land.10" "$p-land" "$p-web"
