@@ -314,3 +314,19 @@ test('reads durations, scenario names and engine settings', () => {
   assert.throws(() => enginesFromEnv({ CONFIG_INSTANCES_0_LAPI_URL: 'nonsense' }), /must be an address/);
   assert.throws(() => enginesFromEnv({ CONFIG_INSTANCES_0_LAPI_URL: url, CONFIG_INSTANCES_1_LAPI_URL: url, CONFIG_INSTANCES_1_ID: '0' }), /already used/);
 });
+
+test('keeps a list of software, and lets a security hole be marked as checked', async (t) => {
+  const { ui, call, db } = await app(t);
+  db.prepare("INSERT INTO cves VALUES ('CVE-2026-0001', 'A hole', 'Acme Blog', ?, 0)").run(new Date().toISOString().slice(0, 10));
+  assert.equal((await call('/api/holes')).status, 401);
+  assert.equal((await ui('/api/software/add', { name: ' Blog ' })).status, 200);
+  assert.equal((await ui('/api/software/add', { name: 'blog' })).status, 409);
+  assert.equal((await ui('/api/software/add', { name: '6.4' })).status, 400);
+  const page = async () => (await ui('/api/holes')).json;
+  assert.deepEqual([(await page()).software.map((s: { name: string }) => s.name), (await page()).holes[0].warn], [['Blog'], true]);
+  assert.equal((await ui('/api/holes/check', { id: '1', on: true })).status, 400);
+  assert.equal((await ui('/api/holes/check', { id: 'CVE-2026-0001', on: true })).status, 200);
+  assert.equal((await page()).holes[0].warn, false);
+  assert.equal((await ui('/api/software/remove', { name: 'Blog' })).status, 200);
+  assert.deepEqual([(await page()).software, (await page()).holes[0].mine], [[], []]);
+});
