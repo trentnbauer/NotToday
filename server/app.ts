@@ -17,6 +17,8 @@ import { createOidc } from './oidc.ts';
 import { type Backups, createBackups } from './backups.ts';
 import { createEnvFile } from './envfile.ts';
 import { createMail } from './mail.ts';
+import { createPhone, type Phone } from './phone.ts';
+import { createWeekly } from './weekly.ts';
 import { createReleases } from './releases.ts';
 import { createProtect, isProbe, type Protect } from './protect.ts';
 import { basePath, envBool, type Settings } from './settings.ts';
@@ -72,11 +74,16 @@ const count = (v: unknown, max: number): number => {
   if (!Number.isInteger(v) || (v as number) < 0 || (v as number) > max) throw new UserError(tx('Use a whole number from 0 to {max}.', { max }));
   return v as number;
 };
+const emailOf = (v: unknown): string => {
+  const s = String(v ?? '');
+  if (!/^[^\s@<>,;]+@[^\s@<>,;]+$/.test(s)) throw new UserError(tx('That is not an email address.'));
+  return s;
+};
 const today = () => new Date().toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
 
-export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), honeypot = createHoneypot(db, settings), traffic = createTraffic(db, settings, { doFetch }), cves = createCves(db, doFetch) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; honeypot?: Honeypot; traffic?: Traffic; cves?: Cves }) {
+export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), honeypot = createHoneypot(db, settings), traffic = createTraffic(db, settings, { doFetch }), cves = createCves(db, doFetch), phone = createPhone(db, settings, doFetch) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; honeypot?: Honeypot; traffic?: Traffic; cves?: Cves; phone?: Phone }) {
   const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
-  const base = basePath(env.BASE_URL), mail = createMail(settings), envFile = createEnvFile(settings), releases = createReleases(doFetch);
+  const base = basePath(env.BASE_URL), mail = createMail(settings), weekly = createWeekly(db, settings, mail), envFile = createEnvFile(settings), releases = createReleases(doFetch);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
   const servers = () => db.prepare('SELECT * FROM servers ORDER BY name').all() as Server[];
   const mode = (s: Server) => (blockingOff ? 'test' : s.mode); // BLOCKING_DISABLE, the way back in
@@ -222,11 +229,12 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     },
     'POST /api/me/lang': (_b, _, s) => accounts.speaks(s, lang(), locale()),
     'POST /api/mail/test': async (b, _, s) => {
-      const to = String(b.to ?? '');
-      if (!/^[^\s@<>,;]+@[^\s@<>,;]+$/.test(to)) throw new UserError(tx('That is not an email address.'));
+      const to = emailOf(b.to);
       accounts.fresh(s);
       await mail.send(to, tl('NotTonight can send email'), tl('This is the test you asked for. Everything works.'));
     },
+    'POST /api/mail/weekly': async (b, _, s) => { const to = emailOf(b.to); accounts.fresh(s); await weekly.send(to); },
+    'POST /api/phone/test': async (b, _, s) => { accounts.fresh(s); await phone.test(b.way); },
     'GET /api/releases': () => releases(),
     'GET /api/backups': () => backups.view(),
     'POST /api/backups/make': async () => ({ name: await backups.make('manual') }),
@@ -269,6 +277,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
         if (b.problem !== undefined && (typeof b.problem !== 'string' || b.problem.length > 300)) throw new UserError(tx('Keep the problem under 300 characters.'));
         const problem = String(b.problem ?? '').replace(/[\0-\x1f\x7f-\x9f]/g, ' ').trim(); // it is also written to the log
         db.prepare("UPDATE servers SET seen = ?, applied = ?, stopped = min(CASE WHEN day = ? THEN stopped ELSE 0 END + ?, 9007199254740991), day = ?, counts = ?, problem = ?, trouble = CASE WHEN ? = '' THEN NULL ELSE coalesce(trouble, ?) END WHERE id = ?").run(now, applied, day, stopped, day, Number(counts), problem, problem, now, module!.id);
+        if (stopped && mode(module!) === 'live') db.prepare('INSERT INTO stopped VALUES (?, ?, ?) ON CONFLICT (day, server) DO UPDATE SET n = min(n + excluded.n, 9007199254740991)').run(day, module!.id, stopped); // for the weekly summary
         return {};
       }
       case 'POST /api/v1/traffic': {

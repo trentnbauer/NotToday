@@ -124,6 +124,7 @@ function people(): Kid[] {
 const CHOICES: Record<string, string> = { optional: tl('Optional, each person decides'), required: tl('Required for everyone'), daily: tl('Every day'), weekly: tl('Every week'), off: tl('Never'), google: 'Google', microsoft: 'Microsoft Entra', github: 'GitHub', oidc: tl('Another OpenID Connect server'), '': tl('None') };
 const HINTS: Record<string, () => string> = {
   ALERT_EMAILS: () => tl('For example when an engine or server stops answering, or an attack starts.'),
+  WEEKLY_SUMMARY: () => tl('Who attacked, what was blocked and anything unusual, on Mondays at 8:00.'),
   ACCESS_EMAILS: () => tl('Email addresses, or a whole domain such as @example.com. They get an account the first time they sign in with a provider.'),
 };
 type Input = { x: Setting; el: HTMLElement; get: () => string | boolean | undefined };
@@ -198,14 +199,25 @@ function protection(): Kid[] {
     settingsCard(tl('Limits'), null, group('protect'))];
 }
 
+// ---- Alerts on a phone ----
+
+function phone(): Kid[] {
+  const outside = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noreferrer' }, text);
+  const card = (way: string, title: string, text: Kid[]) => { const xs = group(way); return settingsCard(title, text, xs, xs.filter((x) => x.name !== 'NTFY_TOKEN').every((x) => x.set) && button(tl('Send a test'), () => api('/api/phone/test', { way }).then(() => toast(tl('Sent. Check that it arrived.')), say))); };
+  return [h('p', { class: 'muted' }, tl('Get a message on your phone when something is wrong, such as an attack or an engine that has gone quiet. Fill in one of these, or more.')), h('br'),
+    card('ntfy', 'ntfy', [tl('The simplest: a free app, without an account. Subscribe to a topic in the app and enter its address here. Anyone who knows the topic can read it, so give it a name nobody can guess.'), ' ', outside('https://ntfy.sh/', tl('Get the app'))]), h('br'),
+    card('discord', 'Discord', [tl('In your Discord server, open the channel’s settings, choose Integrations, then Webhooks, and copy the address of a new webhook.')]), h('br'),
+    card('telegram', 'Telegram', [tl('Make a bot with @BotFather and send your new bot a message. The Phone alerts page of the wiki shows how to find the chat ID.')])];
+}
+
 // ---- Email ----
 
 function email(): Kid[] {
-  const test = () => {
+  const sendTo = (title: string, path: string) => {
     const to = h('input', { type: 'email', required: true, autofocus: true, value: st.account.email });
-    dialog(tl('Send a test'), [h('p', { class: 'muted' }, tl('It uses the saved settings, so save first.')), field(tl('Email'), to)], { text: tl('Send'), cls: 'primary', ok: () => api('/api/mail/test', { to: to.value }).then(() => toast(tl('Sent. Check that it arrived.'))) });
+    dialog(title, [h('p', { class: 'muted' }, tl('It uses the saved settings, so save first.')), field(tl('Email'), to)], { text: tl('Send'), cls: 'primary', ok: () => api(path, { to: to.value }).then(() => toast(tl('Sent. Check that it arrived.'))) });
   };
-  return [settingsCard(tl('Mail server'), tl('For sign-in links and warnings. A password is only sent over an encrypted connection.'), group('mail'), button(tl('Send a test'), test))];
+  return [settingsCard(tl('Mail server'), tl('For sign-in links and warnings. A password is only sent over an encrypted connection.'), group('mail'), button(tl('Send a test'), () => sendTo(tl('Send a test'), '/api/mail/test')), button(tl('Send a summary now'), () => sendTo(tl('Send a summary now'), '/api/mail/weekly')))];
 }
 
 // ---- Backups ----
@@ -245,7 +257,7 @@ function envFile(): Kid[] {
 
 // ---- The page and its tabs ----
 
-const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel }, protection: { name: () => tl('Protection'), page: protection }, honeypot: { name: () => tl('Honeypot'), page: honeypotSettings }, email: { name: () => tl('Email'), page: email }, backups: { name: () => tl('Backups'), page: backups }, env: { name: () => tl('Env file'), page: envFile } };
+const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel }, protection: { name: () => tl('Protection'), page: protection }, honeypot: { name: () => tl('Honeypot'), page: honeypotSettings }, phone: { name: () => tl('Phone alerts'), page: phone }, email: { name: () => tl('Email'), page: email }, backups: { name: () => tl('Backups'), page: backups }, env: { name: () => tl('Env file'), page: envFile } };
 export function settingsPage(): Kid[] {
   const hash = location.hash.split('/')[1] ?? '', id = hash in TABS ? hash : 'general';
   requestAnimationFrame(() => { const tab = document.querySelector<HTMLElement>('.tabs [aria-current]'), box = tab?.parentElement; if (tab && box) box.scrollLeft = tab.offsetLeft - box.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2; }); // on a phone the tabs scroll
