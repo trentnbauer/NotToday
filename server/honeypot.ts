@@ -67,7 +67,7 @@ function once<T>(db: DatabaseSync, name: string, hours: number, make: () => T): 
   return value;
 }
 /** Counts long periods afresh, after old history came in. */
-export const recount = (db: DatabaseSync): void => { cached.delete(db); };
+export const recount = (db: DatabaseSync, of: From = ''): void => { const all = cached.get(db); for (const k of all?.keys() ?? []) if (k.startsWith(of)) all!.delete(k); };
 const top = (db: DatabaseSync, column: 'username' | 'password' | 'command', from: number, most: number, of: From) => db.prepare(`SELECT ${column} AS value, count(*) AS n FROM ${of}honeypot WHERE at > ? AND ${column} NOT IN ('', '${COVERED}') GROUP BY ${column} ORDER BY n DESC, value LIMIT ?`).all(from, most) as Top[];
 const latest = (db: DatabaseSync, where: string, from: number, of: From) => db.prepare(`SELECT at, ip, port, username, password, command, detail FROM ${of}honeypot WHERE at > ? AND ${where} ORDER BY at DESC LIMIT 50`).all(from);
 

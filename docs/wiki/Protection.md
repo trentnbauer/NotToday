@@ -30,6 +30,7 @@ An engine called **NotTonight** appears on the Sharing page. Draw a line from it
 For 4 hours:
 
 - more than five wrong sign-ins in a short time;
+- one request that the web firewall knows as an attack;
 - asking for three files that attackers look for, such as `/.env` or `/wp-login.php`;
 - making three times more requests than the limit.
 
@@ -47,6 +48,16 @@ Someone who is banned sees one line of text and no sign-in page.
 
 This is only about NotTonight's own pages. For your websites, see [Check for a person instead of blocking](Blocking#check-for-a-person-instead-of-blocking).
 
+## The web firewall
+
+The CrowdSec next to NotTonight also checks each request before NotTonight answers it. This is CrowdSec's web firewall (AppSec), with its rules for known security holes, [NemesIIS](Security-holes) included. An attack is stopped, and one is enough to get its address banned.
+
+There is nothing to switch on. The rules are downloaded a moment after the engine starts, and new ones every day. *Settings → Protection* says **The web firewall checks each request**.
+
+It only sees the address, the method and the headers of requests from people who aren't signed in. Passwords, cookies and sign-in codes are never sent to it. If it doesn't answer, visitors get in as usual and the other checks go on.
+
+It guards NotTonight only. For your websites, see [Web firewall](Web-firewall).
+
 ## Who is never kept out
 
 - Home and private addresses.
@@ -58,10 +69,10 @@ If NotTonight sits behind a reverse proxy, set `TRUST_PROXY=true`. Without it ev
 
 ## Locked out?
 
-Set `PROTECTION_DISABLE=true` in `.env` and run `docker compose up -d`. That switches the limit and the bans off. Or sign in from home, where you are never blocked, and unblock the address.
+Set `PROTECTION_DISABLE=true` in `.env` and run `docker compose up -d`. That switches the limit, the web firewall and the bans off. Or sign in from home, where you are never blocked, and unblock the address.
 
 ## Is it working?
 
-*Settings → Protection* shows the last bad visit, how many addresses are kept out now, and what is wrong if something is. If the engine stops, there is a warning on the Blocked page and by [email](Email). NotTonight itself keeps working.
+*Settings → Protection* shows the last bad visit, how many attacks the web firewall stopped, how many addresses are kept out now, and what is wrong if something is. If the engine stops, or its web firewall doesn't work for ten minutes, there is a warning on the Blocked page and by [email](Email). NotTonight itself keeps working.
 
 It is tested on every change with the real CrowdSec, and the check with Cloudflare's own test keys.

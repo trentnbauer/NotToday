@@ -38,24 +38,25 @@ function blocked(): Kid[] {
   const list = live(() => {
     const rows = found();
     // shortcut: the first 200 rows only, search finds the rest; add pages if people need to browse further.
-    return [table([tl('Address'), tl('What they did'), tl('Caught by'), tl('Ends in'), ''], rows.slice(0, 200).map((b) => h('tr', { class: 'pick', onclick: (e: MouseEvent) => { if (!(e.target as Element).closest('button') && !getSelection()?.toString()) entry(b); } },
+    return [table([tl('Address'), tl('What they did'), tl('Caught by'), tl('Ends in'), ...(st.guest ? [] : [''])], rows.slice(0, 200).map((b) => h('tr', { class: 'pick', onclick: (e: MouseEvent) => { if (!(e.target as Element).closest('button') && !getSelection()?.toString()) entry(b); } },
       h('td', {}, h('button', { type: 'button', class: 'plain mono', 'data-k': `o${b.value}`, 'aria-label': tl('Details of {address}', { address: b.value }), onclick: () => entry(b) }, b.value), h('div', { class: 'muted small' }, country(b.country))),
       h('td', { title: b.scenarios.filter(Boolean).join(', ') || null }, h('div', {}, b.reasons.map((r) => tlog(r)).join(', ')), !!b.attempts && h('div', { class: 'muted small' }, b.attempts === 1 ? tl('1 attempt') : tl('{n} attempts', { n: num(b.attempts) }))),
       h('td', { 'data-l': tl('Caught by') }, b.sources.map(sourceName).join(', ')),
       h('td', { 'data-l': tl('Ends in') }, span(b.until - st.now)),
-      h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `u${b.value}`, 'aria-label': tl('Unblock {address}', { address: b.value }), onclick: () => unblock(b.value) }, tl('Unblock')))))),
-    st.bans.length ? tl('Nothing matches.') : st.engines.length ? tl('Nobody is blocked right now.') : noEngines()),
+      !st.guest && h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `u${b.value}`, 'aria-label': tl('Unblock {address}', { address: b.value }), onclick: () => unblock(b.value) }, tl('Unblock')))))),
+    st.bans.length ? tl('Nothing matches.') : st.engines.length || st.guest ? tl('Nobody is blocked right now.') : noEngines()),
     rows.length > 200 && h('p', { class: 'muted small' }, tl('Showing 200 of {n}. Search to find the rest.', { n: num(rows.length) }))];
   });
   const search = h('input', { type: 'search', placeholder: tl('Search address, country or engine'), 'aria-label': tl('Search address, country or engine'), oninput: () => { query = search.value.trim().toLowerCase(); redraw(); } });
   const pick = select({ 'aria-label': tl('Caught by'), onchange: () => { from = pick.value; redraw(); } }, [['', tl('All engines')], ...st.engines.map((e): [string, string] => [e.id, e.name]), [HAND, tl('Blocked by hand')]], '');
   const sub = live(() => {
+    if (st.guest) return [st.bans.length === 1 ? tl('1 address blocked') : tl('{n} addresses blocked', { n: num(st.bans.length) })];
     const on = st.servers.filter((s) => s.mode === 'live' && !silent(s)).length, v = { n: num(st.bans.length), on, all: st.servers.length };
     return [st.bans.length === 1 ? tl('1 address blocked on {on} of {all} servers', v) : tl('{n} addresses blocked on {on} of {all} servers', v)];
   }, { class: 'muted' });
-  return [head(tl('Blocked'), sub, button(tl('Unblock me'), me, 'primary')),
+  return [head(tl('Blocked'), sub, st.guest ? undefined : button(tl('Unblock me'), me, 'primary')),
     live(() => [...notices(), serverStrip()]),
-    h('div', { class: 'bar' }, search, pick, button(tl('Block an address'), () => blockDialog())), list];
+    h('div', { class: 'bar' }, search, pick, !st.guest && button(tl('Block an address'), () => blockDialog())), list];
 }
 
 function blockDialog(address = '', time = '24'): void {
@@ -191,21 +192,23 @@ const engineLists = (): Kid[] => [h('h2', {}, tl('Allowlists on your engines')),
 
 // ---- Frame ----
 
-const PAGES: Record<string, { name: () => string; page: () => Kid[] }> = {
-  overview: { name: () => tl('Overview'), page: () => overviewPage(notices, serverStrip, entry) }, blocked: { name: () => tl('Blocked'), page: blocked }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock) }, holes: { name: () => tl('Security holes'), page: holesPage }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage }, history: { name: () => tl('History'), page: historyPage }, traffic: { name: () => tl('Traffic'), page: () => trafficPage(blockDialog) }, sharing: { name: () => tl('Sharing'), page: sharing },
+/** With `open`, people who aren't signed in see it too, when that is switched on. What they get to see is decided in server/open.ts. */
+const PAGES: Record<string, { name: () => string; page: () => Kid[]; open?: boolean }> = {
+  overview: { name: () => tl('Overview'), page: () => overviewPage(notices, serverStrip, entry), open: true }, blocked: { name: () => tl('Blocked'), page: blocked, open: true }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock), open: true }, holes: { name: () => tl('Security holes'), page: holesPage }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage, open: true }, history: { name: () => tl('History'), page: historyPage }, traffic: { name: () => tl('Traffic'), page: () => trafficPage(blockDialog) }, sharing: { name: () => tl('Sharing'), page: sharing },
   servers: { name: () => tl('Servers'), page: serversPage }, never: { name: () => tl('Never block'), page: never }, settings: { name: () => tl('Settings'), page: settingsPage },
 };
 let signedIn = false, shown = ''; // the page and tab on the screen
 function show(): void {
   if (!signedIn) return;
-  const hash = location.hash.slice(1).split('/')[0], id = hash in PAGES ? hash : 'overview';
+  const pages = Object.entries(PAGES).filter(([, p]) => p.open || !st.guest);
+  const hash = location.hash.slice(1).split('/')[0], id = pages.some(([k]) => k === hash) ? hash : 'overview';
   const at = `${id}/${location.hash.split('/')[1] ?? ''}`, before = shown, y = at === before ? scrollY : 0;
   clearLives(); lineBox = null;
   for (const d of document.querySelectorAll('dialog')) d.close();
   if (st.account.mustEnrol) { document.title = 'NotTonight'; document.body.replaceChildren(h('main', { class: 'enrol' }, ownPage())); return; }
   document.title = `${PAGES[id].name()} · NotTonight`;
   keepFocus(() => document.body.replaceChildren(h('div', { class: 'app' },
-    h('div', { class: 'side' }, h('div', { class: 'brand' }, 'NotTonight'), h('nav', { 'aria-label': tl('Pages') }, Object.entries(PAGES).map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('div', { class: 'foot' }, h('label', {}, themePicker()), h('a', { class: 'muted small', href: '#settings/account', title: tl('Your account') }, (st.account.id && (st.account.name || st.account.who)) || tl('Your account')))),
+    h('div', { class: 'side' }, h('div', { class: 'brand' }, 'NotTonight'), h('nav', { 'aria-label': tl('Pages') }, pages.map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('div', { class: 'foot' }, h('label', {}, themePicker()), st.guest ? button(tl('Sign in'), () => leave(), 'sm') : h('a', { class: 'muted small', href: '#settings/account', title: tl('Your account') }, (st.account.id && (st.account.name || st.account.who)) || tl('Your account')))),
     h('main', {}, PAGES[id].page()))));
   document.querySelector('nav [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); // on a phone the menu scrolls sideways
   shown = at;
@@ -224,7 +227,8 @@ addEventListener('resize', drawLines);
 let lost = false;
 setInterval(async () => {
   if (!signedIn || document.hidden) return;
-  try { await load(); if (signedIn) redraw(); lost = false; } catch (e) { if (!lost && signedIn) toast((e as Error).message); lost = true; }
+  const guest = st.guest; // their sign-in can end while the page is open
+  try { await load(); if (signedIn) { if (guest === st.guest) redraw(); else show(); } lost = false; } catch (e) { if (!lost && signedIn) toast((e as Error).message); lost = true; }
 }, 10_000);
 // Coming back from a provider or an invitation: the sign-in page has something to finish.
 if (/^#(second|error|invite)=/.test(location.hash)) leave();

@@ -124,6 +124,7 @@ function people(): Kid[] {
 const CHOICES: Record<string, string> = { optional: tl('Optional, each person decides'), required: tl('Required for everyone'), daily: tl('Every day'), weekly: tl('Every week'), off: tl('Never'), google: 'Google', microsoft: 'Microsoft Entra', github: 'GitHub', oidc: tl('Another OpenID Connect server'), '': tl('None') };
 const HINTS: Record<string, () => string> = {
   PROTECT_CHALLENGE: () => tl('With Cloudflare Turnstile, for 12 hours or until the next ban. They still have to sign in after that. If Turnstile can’t be used, they stay kept out.'),
+  PUBLIC_VIEW: () => tl('Anyone who can reach NotTonight then sees who attacks, who is blocked, the honeypot and the charts, but can’t change anything. They don’t see settings, accounts, servers, log lines, your visitors, the software you run or addresses you never block. With Cloudflare Access in front, people still have to sign in there first.'),
   ALERT_EMAILS: () => tl('For example when an engine or server stops answering, or an attack starts.'),
   WEEKLY_SUMMARY: () => tl('Who attacked, what was blocked and anything unusual, on Mondays at 8:00.'),
   ACCESS_EMAILS: () => tl('Email addresses, or a whole domain such as @example.com. They get an account the first time they sign in with a provider.'),
@@ -186,8 +187,8 @@ function tunnel(): Kid[] {
 
 // ---- Protection of NotTonight itself ----
 
-type Protection = { on: boolean; disabled: boolean; problem: string; last: { at: number; kind: string; address: string } | null; caught: number; passed: { at: number; address: string } | null; ask: 'ready' | 'off' | 'keys' | 'soon' };
-const KINDS: Record<string, () => string> = { auth: () => tl('a wrong sign-in'), probe: () => tl('looking for weak spots'), flood: () => tl('too many requests') };
+type Protection = { on: boolean; disabled: boolean; problem: string; wall: string | null; stopped: number; last: { at: number; kind: string; address: string } | null; caught: number; passed: { at: number; address: string } | null; ask: 'ready' | 'off' | 'keys' | 'soon' };
+const KINDS: Record<string, () => string> = { auth: () => tl('a wrong sign-in'), probe: () => tl('looking for weak spots'), flood: () => tl('too many requests'), attack: () => tl('a known attack') };
 const ASK: Record<Protection['ask'], (p: Protection) => string> = {
   ready: (p) => (p.passed ? tl('Last showed they are a person: {address}, {time} ago', { address: p.passed.address, time: span(Date.now() - p.passed.at) }) : tl('Who is kept out can show they are a person. Nobody has since the last start.')),
   soon: () => tl('Who is kept out can show they are a person from a few minutes after the start.'),
@@ -203,7 +204,8 @@ function protection(): Kid[] {
         ? [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)), h('p', { class: 'muted small' }, tl('Start NotTonight with compose.crowdsec.yaml to ban addresses that keep trying. The Protection page of the wiki shows how.'))]
         : [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)),
           h('p', { class: 'muted small' }, p.last ? tl('Last bad visit: {kind} from {address}, {time} ago', { kind: KINDS[p.last.kind](), address: p.last.address, time: span(Date.now() - p.last.at) }) : tl('No bad visits since the last start.')),
-          h('p', { class: 'muted small' }, tl('Kept out now: {n}', { n: num(p.caught) }))],
+          h('p', { class: 'muted small' }, tl('Kept out now: {n}', { n: num(p.caught) })),
+          !p.disabled && (p.wall ? h('p', { class: 'bad small' }, tl('The web firewall isn’t working: {details}', { details: tlog(p.wall) })) : h('p', { class: 'muted small' }, p.wall === null ? tl('The web firewall is starting.') : tl('The web firewall checks each request. Attacks stopped since the last start: {n}', { n: num(p.stopped) })))],
         asking() && h('p', { class: p.ask === 'keys' || p.ask === 'off' ? 'bad small' : 'muted small' }, ASK[p.ask](p)))]), h('br'),
     settingsCard(tl('Limits'), null, group('protect'))];
 }

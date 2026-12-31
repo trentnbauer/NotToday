@@ -50,7 +50,9 @@ function few<T>(id: string, rows: T[], row: (x: T) => Kid[], empty: string): Kid
   if (!rows.length) return [none(empty)];
   return [h('ul', { class: 'lines-list' }, (shown.has(id) ? rows : rows.slice(0, 6)).map((x) => h('li', {}, row(x)))), rows.length > 6 && button(shown.has(id) ? tl('Show fewer') : tl('Show more'), () => { if (!shown.delete(id)) shown.add(id); redraw(true); }, 'sm', `more${id}`)];
 }
-const connect = () => h('p', { class: 'muted' }, tl('This comes from a honeypot, a fake server that only attackers visit.'), ' ', h('a', { href: '#settings/honeypot' }, tl('Connect yours')));
+/** Why visitors see dots. */
+export const covered = () => tl('To keep private things private, what was typed shows as ••• until it has come from three different networks.');
+const connect = () => h('p', { class: 'muted' }, tl('This comes from a honeypot, a fake server that only attackers visit.'), ' ', st.guest ? tl('None is connected yet.') : h('a', { href: '#settings/honeypot' }, tl('Connect yours')));
 const loading = (error: string) => h('div', { class: 'card empty' }, error || tl('Counting…'));
 
 // ---- Overview ----
@@ -60,10 +62,10 @@ export function overviewPage(notices: () => Kid[], servers: () => Kid, open: (b:
   overview.again();
   return [head(tl('Overview'), tl('Who is attacking, and what they try'), period(overview.again)), live(() => {
     const o = overview.get(), hp = st.honeypot.set || !!st.honeypot.last;
-    const first = !st.engines.length ? h('div', { class: 'card notice' }, h('p', {}, noEngines())) : !st.servers.length && h('div', { class: 'card notice' }, h('p', {}, tl('No servers yet, so nobody is blocked anywhere.'), ' ', h('a', { href: '#servers' }, tl('Add a server'))));
+    const first = !st.guest && !st.engines.length ? h('div', { class: 'card notice' }, h('p', {}, noEngines())) : !st.guest && !st.servers.length && h('div', { class: 'card notice' }, h('p', {}, tl('No servers yet, so nobody is blocked anywhere.'), ' ', h('a', { href: '#servers' }, tl('Add a server'))));
     if (!o) return [...notices(), first, loading(overview.error())];
     return [...notices(), first,
-      numbers([st.bans.length, tl('blocked now')], [o.addresses, tl('different attackers')], [st.servers.reduce((n, s) => n + (s.mode === 'live' ? s.stopped : 0), 0), tl('connections stopped today')], [o.commands, tl('commands typed')]),
+      numbers([st.bans.length, tl('blocked now')], [o.addresses, tl('different attackers')], [st.stopped ?? st.servers.reduce((n, s) => n + (s.mode === 'live' ? s.stopped : 0), 0), tl('connections stopped today')], [o.commands, tl('commands typed')]),
       h('div', { class: 'tiles wide' },
         mapCard(tl('Where attackers come from'), hp ? tl('Everyone your engines blocked or who touched the honeypot, each address counted once') : tl('Everyone your engines blocked, each address counted once'), o.countries, (v) => tl('{country}: {n} attackers', v)),
         card(tl('What they try to run'), hp ? bars(o.typed, tl('No commands typed in this period.'), true, true) : connect())),
@@ -80,6 +82,7 @@ export function overviewPage(notices: () => Kid[], servers: () => Kid, open: (b:
 const honeypot = feed<Honeypot>('/api/honeypot');
 const connection = (): string => {
   const { status, last } = st.honeypot, time = last && ago(last);
+  if (st.guest) return time ? tl('Last visit {time}', { time }) : tl('No visits yet');
   if (status === 'connected') return time ? tl('Connected, last visit {time}', { time }) : tl('Connected, no visits yet');
   if (status === 'starting') return tl('Connecting');
   if (status === 'broken') return time ? tl('Not connected, last visit {time}', { time }) : tl('Not connected');
@@ -94,7 +97,7 @@ export function honeypotPage(): Kid[] {
     const p = honeypot.get();
     if (!p) return [trouble(), loading(honeypot.error())];
     return [trouble(),
-      numbers([p.visits, tl('visits')], [p.addresses, tl('different addresses')], [p.logins, tl('logins tried')], [p.commands, tl('commands typed')]),
+      numbers([p.visits, tl('visits')], [p.addresses, tl('different addresses')], [p.logins, tl('logins tried')], [p.commands, tl('commands typed')]), !!st.guest && h('p', { class: 'muted small after' }, covered()),
       h('div', { class: 'tiles wide' },
         mapCard(tl('Where attacks come from'), tl('Visits to the honeypot'), p.countries, (v) => tl('{country}: {n} visits', v)),
         h('div', { class: 'stack' }, card(tl('Top usernames'), bars(p.usernames, tl('No logins tried in this period.'))), card(tl('Top passwords'), bars(p.passwords, tl('No passwords tried in this period.'))))),

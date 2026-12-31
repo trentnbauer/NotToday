@@ -64,13 +64,14 @@ export function topList(title: string, items: { text: string; n: number; pick: (
 
 export async function attackDetails(a: Attack, block: (address: string) => void, unblock: (address: string) => unknown): Promise<void> {
   const banned = st.bans.some((b) => b.value === a.value);
-  const box = h('div', { class: 'events' }, h('p', { class: 'muted' }, tl('Asking the engine…')));
+  const box = h('div', { class: 'events' }, st.guest ? h('p', { class: 'muted' }, tl('Sign in to see the log lines.')) : h('p', { class: 'muted' }, tl('Asking the engine…')));
   const row = (k: string, v: string): Kid[] => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
   const facts = h('dl', { class: 'meta' });
   const fill = (d?: Detail) => facts.replaceChildren(...[...row(tl('What they did'), `${tlog(a.reason)}${a.attempts ? ` (${tries(a.attempts)})` : ''}`), ...row(tl('Caught by'), sourceName(a.source)), ...row(tl('Rule'), a.scenario), ...row(tl('Country'), country(a.country)), ...row(tl('Network'), a.network),
     ...row(tl('Raised'), when(a.at)), ...(d ? [...row(tl('First attempt'), d.began ? when(d.began, { dateStyle: 'medium', timeStyle: 'medium' }) : ''), ...row(tl('Last attempt'), d.ended ? when(d.ended, { dateStyle: 'medium', timeStyle: 'medium' }) : ''), ...row(tl('In the engine’s words'), d.message)] : [])] as Node[]);
   fill();
-  dialog(a.value, [facts, box], { text: banned ? tl('Unblock') : tl('Block'), cls: 'primary', ok: async () => { if (banned) await unblock(a.value); else block(a.value); }, cancel: tl('Close') });
+  dialog(a.value, [facts, box], st.guest ? undefined : { text: banned ? tl('Unblock') : tl('Block'), cls: 'primary', ok: async () => { if (banned) await unblock(a.value); else block(a.value); }, cancel: tl('Close') });
+  if (st.guest) return;
   try {
     const d = await api<Detail>('/api/attacks/one', { id: a.id });
     fill(d);
@@ -109,7 +110,7 @@ export function attacksPage(block: (address: string) => void, unblock: (address:
           h('td', { title: a.scenario || null }, h('div', {}, tlog(a.reason)), h('div', { class: 'muted small' }, [a.attempts ? tries(a.attempts) : '', a.banned ? '' : tl('not banned')].filter(Boolean).join(', '))),
           h('td', { 'data-l': tl('Caught by') }, sourceName(a.source)),
           h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `a${a.id}`, 'aria-label': tl('Details of {address}', { address: a.value }), onclick: () => attackDetails(a, block, unblock) }, tl('Details')))))),
-        search.value || from.value ? tl('Nothing matches.') : st.engines.length ? tl('No alerts in this period.') : noEngines()),
+        search.value || from.value ? tl('Nothing matches.') : st.engines.length || st.guest ? tl('No alerts in this period.') : noEngines()),
         d.rows.length < d.total && (limit < 1000 ? h('div', { class: 'row' }, button(tl('Show more'), () => { limit = Math.min(1000, limit * 2); void draw(); }, '', 'more')) : h('p', { class: 'muted small' }, tl('Showing {n} of {all}. Search to find the rest.', { n: num(d.rows.length), all: num(d.total) }))),
       ].filter((x) => x !== false)));
       if (!kept) from.focus(); // what was used is gone, such as the list of engines after one is picked

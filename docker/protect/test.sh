@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # NotTonight protecting itself, with the real CrowdSec and the compose files as users run them, from a folder that holds nothing else.
-# Checks that guessing at the sign-in gets an address banned and kept out, that others aren't, and that unblocking works.
+# Checks that guessing at the sign-in gets an address banned and kept out, that others aren't, that unblocking works, and that the web firewall stops an attack.
 # Usage: APP_IMAGE=… docker/protect/test.sh
 set -euo pipefail
 : "${APP_IMAGE:?set APP_IMAGE}"
@@ -17,7 +17,7 @@ dc() { docker compose -p "$p" --project-directory "$dir" -f "$dir/compose.yaml" 
 cleanup() {
   status=$?
   [ $status -eq 0 ] || dc logs --tail 40 2>&1 || true
-  docker rm -f "$p-attacker" "$p-bystander" >/dev/null 2>&1 || true
+  docker rm -f "$p-attacker" "$p-bystander" "$p-intruder" >/dev/null 2>&1 || true
   dc down -v >/dev/null 2>&1 || true
   rm -rf "$dir"
 }
@@ -46,6 +46,21 @@ sleep 12
 until_ok 5 "unblocking lets the attacker back in, and it stays that way" is attacker 200
 probes() { for path in /.env /wp-login.php /.git/config /phpmyadmin; do status attacker "$path"; done; sleep 3; is attacker 403; }
 until_ok 10 "looking for weak spots gets the attacker kept out again" probes
+# The web firewall, with CrowdSec's own rules. NemesIIS isn't among the paths NotTonight looks out for itself, so only the firewall can stop it.
+NEMESIS='/a%22,1%25)%0d%0aX' INTRUDER=203.0.113.88
+docker run -d --name "$p-intruder" --network "${p}_default" --ip "$INTRUDER" --entrypoint sleep "$APP_IMAGE" 600 >/dev/null
+until_ok 180 "the web firewall has its rules and works" view '.wall == ""'
+until_ok 1 "a normal visit gets through it" is intruder 200
+[ "$(status intruder "$NEMESIS")" = 403 ] || { echo "FAILED: NemesIIS got through" >&2; exit 1; }
+echo "ok: the first try of NemesIIS is stopped"
+api /api/protection | jq -e '.stopped >= 1' >/dev/null
+until_ok 20 "one try is enough to be banned" is intruder 403
+api /api/state | jq -e ".bans[] | select(.value == \"$INTRUDER\") | .sources == [\"nottonight\"] and (.reasons[0] | test(\"CVE-2026-142748\"))" >/dev/null || { echo "FAILED: wrong ban: $(api /api/state | jq -c .bans)" >&2; exit 1; }
+echo "ok: the ban names the hole"
+until_ok 1 "someone who did nothing is not banned" is bystander 200
+dc stop crowdsec >/dev/null 2>&1
+until_ok 5 "without CrowdSec, visitors still get in" is bystander 200
+dc start crowdsec >/dev/null 2>&1
 echo "PROTECTION_DISABLE=true" >> "$dir/.env"; dc up -d --no-build >/dev/null 2>&1
 app="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(dc ps -q app)")"
 until_ok 30 "PROTECTION_DISABLE lets everyone in" is attacker 200

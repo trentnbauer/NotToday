@@ -20,12 +20,15 @@ const TYPED = ['username', 'password', 'command', 'detail'];
 const HOURS = [24, 168, 720, 8760, 0];
 
 const VIEWS = `
+  CREATE TEMP TABLE IF NOT EXISTS open_own (ip TEXT PRIMARY KEY) WITHOUT ROWID;
+  CREATE TEMP TRIGGER IF NOT EXISTS open_visit AFTER INSERT ON main.honeypot WHEN NOT open_address(new.ip) BEGIN INSERT OR IGNORE INTO open_own VALUES (new.ip); END;
   CREATE TEMP TABLE IF NOT EXISTS open_typed (kind TEXT, value TEXT, PRIMARY KEY (kind, value)) WITHOUT ROWID;
   CREATE TEMP VIEW IF NOT EXISTS open_bans AS SELECT open_source(source) AS source, value, until, since, iif(source = '${BY_HAND}', '${tx('Blocked by hand')}', open_reason(reason)) AS reason, open_rule(scenario) AS scenario, attempts, country FROM main.bans WHERE open_address(value);
   CREATE TEMP VIEW IF NOT EXISTS open_catches AS SELECT at, open_source(source) AS source, value, country, open_reason(reason) AS reason FROM main.catches WHERE open_address(value);
   CREATE TEMP VIEW IF NOT EXISTS open_attacks AS SELECT id, open_source(source) AS source, at, value, country, network, open_reason(reason) AS reason, open_rule(scenario) AS scenario, attempts, banned FROM main.attacks WHERE open_address(value);
-  CREATE TEMP VIEW IF NOT EXISTS open_honeypot AS SELECT key, at, ip, port, visit, ${TYPED.map((c) => `iif(${c} = '' OR ${c} IN (SELECT value FROM open_typed WHERE kind = '${c}'), ${c}, '${COVERED}') AS ${c}`).join(', ')} FROM main.honeypot WHERE open_address(ip);`;
+  CREATE TEMP VIEW IF NOT EXISTS open_honeypot AS SELECT key, at, ip, port, visit, ${TYPED.map((c) => `iif(${c} = '' OR ${c} IN (SELECT value FROM open_typed WHERE kind = '${c}'), ${c}, '${COVERED}') AS ${c}`).join(', ')} FROM main.honeypot WHERE ip NOT IN (SELECT ip FROM open_own);`;
 
+// The honeypot can hold a million visits, so its own visitors are looked up in a table (open_own, kept by a trigger) and not worked out for each row.
 export function createOpen(db: DatabaseSync, engines: Engine[]) {
   let allowed: (net: Net) => Net[] = () => [], print = '', next = 0, ready = false;
   const seen = new Map<string, number>();
@@ -57,13 +60,13 @@ export function createOpen(db: DatabaseSync, engines: Engine[]) {
       ready = true;
     }
     const nets = own(), now = nets.map((n) => `${n.v}/${n.start}/${n.len}`).join();
-    if (now !== print) { print = now; allowed = allowIndex(nets); seen.clear(); next = 0; }
+    if (now !== print) { print = now; allowed = allowIndex(nets); seen.clear(); next = 0; db.exec('DELETE FROM open_own; INSERT INTO open_own SELECT ip FROM (SELECT DISTINCT ip FROM main.honeypot) WHERE NOT open_address(ip)'); }
     const began = Date.now();
     if (began < next) return;
     db.exec('DELETE FROM open_typed');
     // An address's network, roughly: its /24, or everything before the first colon in IPv6. Too wide only covers more.
-    for (const c of TYPED) db.prepare(`INSERT INTO open_typed SELECT '${c}', ${c} FROM main.honeypot WHERE ${c} <> '' AND open_address(ip) GROUP BY ${c} HAVING count(DISTINCT iif(instr(ip, ':'), substr(ip, 1, instr(ip, ':')), rtrim(ip, '0123456789'))) >= ${NETWORKS}`).run();
-    recount(db);
+    for (const c of TYPED) db.prepare(`INSERT INTO open_typed SELECT '${c}', ${c} FROM main.honeypot WHERE ${c} <> '' AND ip NOT IN (SELECT ip FROM open_own) GROUP BY ${c} HAVING count(DISTINCT iif(instr(ip, ':'), substr(ip, 1, instr(ip, ':')), rtrim(ip, '0123456789'))) >= ${NETWORKS}`).run();
+    recount(db, 'open_');
     next = Date.now() + Math.max(5 * 60_000, (Date.now() - began) * 200);
   }
 
