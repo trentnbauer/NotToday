@@ -2,7 +2,7 @@
 import { tl, tlog } from '../../lib/i18n.ts';
 import { type Place, worldMap } from './map.ts';
 import { group, settingsCard } from './settings.ts';
-import { act, api, button, change, country, dialog, field, h, head, type Kid, live, num, redraw, select, span, st, toast } from './ui.ts';
+import { act, api, button, change, country, dialog, field, h, head, type Kid, live, num, redraw, type Row, select, span, st, toast } from './ui.ts';
 
 type Top = { value: string; n: number };
 type Try = { at: number; ip: string; port: number; username: string; password: string; command: string; detail: string };
@@ -33,7 +33,7 @@ const card = (title: string, ...kids: (Kid | Kid[])[]) => h('section', { class: 
 const none = (text: string) => h('p', { class: 'muted' }, text);
 const numbers = (...xs: [number, string][]) => h('div', { class: 'card strip numbers' }, xs.map(([n, text]) => h('div', {}, h('strong', {}, num(n)), h('div', { class: 'muted small' }, text))));
 /** A list with a bar for each number. */
-function bars(rows: Top[], empty: string, mono = true, long = false): Kid {
+export function bars(rows: Top[], empty: string, mono = true, long = false): Kid {
   if (!rows.length) return none(empty);
   const most = Math.max(...rows.map((r) => r.n));
   return h('ol', { class: long ? 'bars long' : 'bars' }, rows.map((r) => { const bar = h('span', { class: 'fill' }); bar.style.width = `${(r.n / most) * 100}%`; return h('li', {}, h('bdi', { class: mono ? 'mono' : '' }, r.value), h('span', { class: 'track', 'aria-hidden': 'true' }, bar), h('span', { class: 'n' }, num(r.n))); }));
@@ -56,20 +56,20 @@ const loading = (error: string) => h('div', { class: 'card empty' }, error || tl
 // ---- Overview ----
 
 const overview = feed<Overview>('/api/overview');
-export function overviewPage(notices: () => Kid[], servers: () => Kid): Kid[] {
+export function overviewPage(notices: () => Kid[], servers: () => Kid, open: (b: Row) => void): Kid[] {
   overview.again();
   return [head(tl('Overview'), tl('Who is attacking, and what they try'), period(overview.again)), live(() => {
     const o = overview.get(), hp = st.honeypot.set || !!st.honeypot.last;
     if (!o) return [...notices(), loading(overview.error())];
     return [...notices(),
       numbers([st.bans.length, tl('blocked now')], [o.addresses, tl('different attackers')], [st.servers.reduce((n, s) => n + (s.mode === 'live' ? s.stopped : 0), 0), tl('connections stopped today')], [o.commands, tl('commands typed')]),
-      h('div', { class: 'cols wide' },
+      h('div', { class: 'tiles wide' },
         mapCard(tl('Where attackers come from'), hp ? tl('Everyone your engines blocked or who touched the honeypot, each address counted once') : tl('Everyone your engines blocked, each address counted once'), o.countries, (v) => tl('{country}: {n} attackers', v)),
         card(tl('What they try to run'), hp ? bars(o.typed, tl('No commands typed in this period.'), true, true) : connect())),
-      h('div', { class: 'cols' },
+      h('div', { class: 'tiles' },
         card(tl('Why they were blocked'), bars(o.reasons.map((r) => ({ ...r, value: tlog(r.value) })), tl('Nobody was blocked in this period.'), false)),
         card(tl('Passwords they try'), hp ? bars(o.passwords, tl('No passwords tried in this period.')) : connect()),
-        card(tl('Latest blocks'), ...(st.bans.length ? [h('ul', { class: 'lines-list' }, st.bans.slice(0, 5).map((b) => h('li', {}, h('div', {}, h('span', { class: 'mono' }, b.value), ' ', b.reasons.map((r) => tlog(r)).join(', ')), h('div', { class: 'muted small' }, [country(b.country), ago(b.since)].filter(Boolean).join(', '))))), h('a', { href: '#blocked' }, tl('Everyone who is blocked'))] : [none(tl('Nobody is blocked right now.'))]))),
+        card(tl('Latest blocks'), ...(st.bans.length ? [h('ul', { class: 'lines-list' }, st.bans.slice(0, 5).map((b) => h('li', {}, h('div', {}, h('button', { type: 'button', class: 'plain mono', 'data-k': `o${b.value}`, 'aria-label': tl('Details of {address}', { address: b.value }), onclick: () => open(b) }, b.value), ' ', b.reasons.map((r) => tlog(r)).join(', ')), h('div', { class: 'muted small' }, [country(b.country), ago(b.since)].filter(Boolean).join(', '))))), h('a', { href: '#blocked' }, tl('Everyone who is blocked'))] : [none(tl('Nobody is blocked right now.'))]))),
       servers()];
   })];
 }
@@ -94,10 +94,10 @@ export function honeypotPage(): Kid[] {
     if (!p) return [trouble(), loading(honeypot.error())];
     return [trouble(),
       numbers([p.visits, tl('visits')], [p.addresses, tl('different addresses')], [p.logins, tl('logins tried')], [p.commands, tl('commands typed')]),
-      h('div', { class: 'cols wide' },
+      h('div', { class: 'tiles wide' },
         mapCard(tl('Where attacks come from'), tl('Visits to the honeypot'), p.countries, (v) => tl('{country}: {n} visits', v)),
         h('div', { class: 'stack' }, card(tl('Top usernames'), bars(p.usernames, tl('No logins tried in this period.'))), card(tl('Top passwords'), bars(p.passwords, tl('No passwords tried in this period.'))))),
-      h('div', { class: 'cols' },
+      h('div', { class: 'tiles' },
         card(tl('Commands typed'), h('p', { class: 'muted small' }, tl('Attackers typed these. Never run one or open a link in it.')), ...few('typed', p.typed, (x) => [h('bdi', { class: 'mono cmd' }, x.command), by(x)], tl('No commands typed in this period.'))),
         card(tl('Latest attempts'), ...few('tried', p.tried, (x) => [h('div', {}, SERVICES[x.port]?.() ?? tl('Port {n}', { n: x.port }), ': ', h('bdi', { class: 'mono' }, x.username || x.password ? [x.username, x.password].filter(Boolean).join(' / ') : x.detail)), by(x)], tl('Nothing tried in this period.'))))];
   })];

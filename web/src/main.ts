@@ -1,8 +1,10 @@
 import { lang, locale, tl, tlog } from '../../lib/i18n.ts';
 import { honeypotPage, overviewPage } from './honeypot.ts';
+import { openEntry } from './address.ts';
+import { attacksPage } from './attacks.ts';
 import { ownPage, settingsPage, showKey, themePicker } from './settings.ts';
 import { signIn } from './signin.ts';
-import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, live, load, MIN, num, type Preview, redraw, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
+import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, live, load, MIN, num, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
 
 /** The safety stop: a list that grew too fast waits here until someone looks at it. */
 const waiting = () => [st.blockingOff && h('div', { class: 'card notice' }, h('strong', {}, tl('Blocking is switched off by BLOCKING_DISABLE in .env. Every server is in test mode.'))), ...st.servers.filter((s) => s.held).map((s) => h('div', { class: 'card notice', role: 'status' },
@@ -20,6 +22,8 @@ function lifted(values: string[], none: string): void {
 }
 const unblock = (target: string) => change<{ lifted: string[] }>('/api/unblock', { target }).then((r) => lifted(r.lifted, tl('{address} wasn’t blocked.', { address: target })), (e: Error) => toast(e.message));
 
+const entry = (b: Row): void => { void openEntry(b, blockDialog, unblock); };
+
 // ---- Pages ----
 
 function blocked(): Kid[] {
@@ -32,12 +36,12 @@ function blocked(): Kid[] {
   const list = live(() => {
     const rows = found();
     // shortcut: the first 200 rows only, search finds the rest; add pages if people need to browse further.
-    return [table([tl('Address'), tl('What they did'), tl('Caught by'), tl('Ends in'), ''], rows.slice(0, 200).map((b) => h('tr', {},
+    return [table([tl('Address'), tl('What they did'), tl('Caught by'), tl('Ends in'), ''], rows.slice(0, 200).map((b) => h('tr', { class: 'pick', onclick: (e: MouseEvent) => { if (!(e.target as Element).closest('button') && !getSelection()?.toString()) entry(b); } },
       h('td', {}, h('div', { class: 'mono' }, b.value), h('div', { class: 'muted small' }, country(b.country))),
       h('td', { title: b.scenarios.filter(Boolean).join(', ') || null }, h('div', {}, b.reasons.map((r) => tlog(r)).join(', ')), !!b.attempts && h('div', { class: 'muted small' }, b.attempts === 1 ? tl('1 attempt') : tl('{n} attempts', { n: num(b.attempts) }))),
       h('td', { 'data-l': tl('Caught by') }, b.sources.map(sourceName).join(', ')),
       h('td', { 'data-l': tl('Ends in') }, span(b.until - st.now)),
-      h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `u${b.value}`, 'aria-label': tl('Unblock {address}', { address: b.value }), onclick: () => unblock(b.value) }, tl('Unblock')))))),
+      h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `o${b.value}`, 'aria-label': tl('Details of {address}', { address: b.value }), onclick: () => entry(b) }, tl('Details')), h('button', { type: 'button', class: 'sm', 'data-k': `u${b.value}`, 'aria-label': tl('Unblock {address}', { address: b.value }), onclick: () => unblock(b.value) }, tl('Unblock')))))),
     st.bans.length ? tl('Nothing matches.') : st.engines.length ? tl('Nobody is blocked right now.') : tl('No engines yet. Add them to .env, as the Installation page of the wiki shows.')),
     rows.length > 200 && h('p', { class: 'muted small' }, tl('Showing 200 of {n}. Search to find the rest.', { n: num(rows.length) }))];
   });
@@ -49,11 +53,11 @@ function blocked(): Kid[] {
   }, { class: 'muted' });
   return [head(tl('Blocked'), sub, button(tl('Unblock me'), me, 'primary')),
     live(() => [...notices(), serverStrip()]),
-    h('div', { class: 'bar' }, search, pick, button(tl('Block an address'), blockDialog)), list];
+    h('div', { class: 'bar' }, search, pick, button(tl('Block an address'), () => blockDialog())), list];
 }
 
-function blockDialog(): void {
-  const target = h('input', { required: true, autofocus: true, autocomplete: 'off', placeholder: '203.0.113.7' }), why = h('input', { maxlength: 200, autocomplete: 'off' });
+function blockDialog(address?: string): void {
+  const target = h('input', { required: true, autofocus: true, autocomplete: 'off', placeholder: '203.0.113.7', value: address }), why = h('input', { maxlength: 200, autocomplete: 'off' });
   const hours = select({}, [['4', tl('4 hours')], ['24', tl('1 day')], ['168', tl('7 days')], ['720', tl('30 days')], ['8760', tl('1 year')]], '24');
   dialog(tl('Block an address'), [field(tl('Address or network'), target), field(tl('For how long'), hours), field(tl('Reason (optional)'), why)], {
     text: tl('Block'), cls: 'primary', ok: async () => {
@@ -166,13 +170,23 @@ function never(): Kid[] {
   return [head(tl('Never block'), tl('These always win, even against a blocked network that contains them'), button(tl('Add an address'), add, 'primary')),
     h('p', { class: 'muted' }, tl('Home and private addresses are never blocked, so they don’t need to be here. Your own public address does.')), h('br'),
     live(() => [table([tl('Address'), tl('Note'), ''], st.never.map((n) => h('tr', {}, h('td', { class: 'mono' }, n.target), h('td', {}, n.note), h('td', { class: 'act' }, h('div', {}, button(tl('Remove'), () => act('/api/never/remove', { target: n.target }), 'sm', `n${n.target}`))))), tl('The list is empty.')),
-      h('h2', {}, tl('Lists that are never blocked')), h('p', { class: 'muted' }, tl('For example the addresses of a service you use.')), h('br'), ...st.lists.filter((l) => l.use === 'never').map((l) => h('div', { class: 'card ticks' }, h('strong', {}, l.name), listInfo(l))), button(tl('Add a list'), () => listDialog('never'), '', 'addlist')])];
+      h('h2', {}, tl('Lists that are never blocked')), h('p', { class: 'muted' }, tl('For example the addresses of a service you use.')), h('br'), ...st.lists.filter((l) => l.use === 'never').map((l) => h('div', { class: 'card ticks' }, h('strong', {}, l.name), listInfo(l))), button(tl('Add a list'), () => listDialog('never'), '', 'addlist'), ...engineLists()])];
 }
+
+/** The engines' own allowlists. They can only be changed on the engine, but they can count everywhere. */
+const engineLists = (): Kid[] => [h('h2', {}, tl('Allowlists on your engines')),
+  h('p', { class: 'muted' }, tl('An engine never bans the addresses on its own allowlists. Tick one to let them through on every server too. Only do that for an engine you trust, because whoever controls it can add addresses. To change an allowlist, use “cscli allowlists” on its engine.')), h('br'),
+  ...st.allowlists.map((l) => {
+    const box = h('input', { type: 'checkbox', 'data-k': `al${l.source}/${l.name}`, checked: l.used, onchange: () => act('/api/allowlists/use', { source: l.source, name: l.name, on: box.checked }) });
+    return h('div', { class: 'card ticks' }, h('strong', {}, l.name), h('p', { class: 'muted small' }, l.note ? tl('On {engine}. {note}', { engine: sourceName(l.source), note: l.note }) : tl('On {engine}', { engine: sourceName(l.source) })),
+      l.entries.length ? h('ul', { class: 'entries' }, l.entries.slice(0, 50).map((x) => h('li', {}, h('span', { class: 'mono' }, x.value), !!x.note && h('span', { class: 'muted small' }, ' ', x.note), !!x.until && h('span', { class: 'muted small' }, ' ', tl('Ends in {time}', { time: span(x.until - st.now) })))), l.entries.length > 50 && h('li', { class: 'muted small' }, tl('Showing 50 of {n}.', { n: num(l.entries.length) }))) : h('p', { class: 'muted' }, tl('The list is empty.')),
+      h('div', {}, h('label', {}, box, tl('Never block these on any server'))));
+  }), !st.allowlists.length && h('div', { class: 'card empty' }, tl('Your engines have no allowlists.'))];
 
 // ---- Frame ----
 
 const PAGES: Record<string, { name: () => string; page: () => Kid[] }> = {
-  overview: { name: () => tl('Overview'), page: () => overviewPage(notices, serverStrip) }, blocked: { name: () => tl('Blocked'), page: blocked }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage }, history: { name: () => tl('History'), page: historyPage }, sharing: { name: () => tl('Sharing'), page: sharing },
+  overview: { name: () => tl('Overview'), page: () => overviewPage(notices, serverStrip, entry) }, blocked: { name: () => tl('Blocked'), page: blocked }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock) }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage }, history: { name: () => tl('History'), page: historyPage }, sharing: { name: () => tl('Sharing'), page: sharing },
   servers: { name: () => tl('Servers'), page: serversPage }, never: { name: () => tl('Never block'), page: never }, settings: { name: () => tl('Settings'), page: settingsPage },
 };
 let signedIn = false;
@@ -186,6 +200,7 @@ function show(): void {
   document.body.replaceChildren(h('div', { class: 'app' },
     h('div', { class: 'side' }, h('div', { class: 'brand' }, 'NotTonight'), h('nav', { 'aria-label': tl('Pages') }, Object.entries(PAGES).map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()))), h('div', { class: 'foot' }, h('label', {}, themePicker()), h('a', { class: 'muted small', href: '#settings/account', title: tl('Your account') }, st.account.name || st.account.who))),
     h('main', {}, PAGES[id].page())));
+  document.querySelector('nav [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' }); // on a phone the menu scrolls sideways
   scrollTo(0, 0);
   drawLines();
 }

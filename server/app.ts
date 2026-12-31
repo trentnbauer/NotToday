@@ -8,6 +8,8 @@ import { formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
 import { type Accounts, createAccounts, type Session } from './accounts.ts';
 import { newKey, sha256, visitor } from './auth.ts';
 import { activeBans, actor, block, BY_HAND, listFor, log, type Server, unblock, UserError } from './bans.ts';
+import { allowlists, useAllowlist } from './allowlists.ts';
+import { attack, attacks } from './attacks.ts';
 import { openAlerts, pace } from './alerts.ts';
 import { type Engine, poll } from './engines.ts';
 import { createOidc } from './oidc.ts';
@@ -17,6 +19,7 @@ import { createMail } from './mail.ts';
 import { createReleases } from './releases.ts';
 import { createProtect, isProbe, type Protect } from './protect.ts';
 import { basePath, envBool, type Settings } from './settings.ts';
+import { known } from './address.ts';
 import { honeypotPage, overviewPage } from './honeypot.ts';
 import { createHoneypot, type Honeypot } from './honeypot-live.ts';
 import { createTunnel, type Tunnel } from './tunnel.ts';
@@ -92,14 +95,14 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     account: accounts.account(s), people: accounts.people(), settings: settings.view(), tunnel: tunnel.view(), honeypot: honeypot.view(),
     version, now: Date.now(), blockingOff,
     me: me && formatNet(me), meHome: !!me && isPrivate(me),
-    engines: engines.map(({ id, name, error, answered, reading }) => ({ id, name, error, answered, reading })),
+    engines: engines.map(({ id, name, error, answered, reading, behind }) => ({ id, name, error, answered, reading, behind })),
     bans: activeBans(db),
     servers: servers().map((s) => {
       const { entries, held, over } = listFor(db, s);
       return { id: s.id, name: s.name, mode: mode(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over };
     }),
     lists: allLists(db).map(({ entries, ...l }) => ({ ...l, source: sourceOf(l.id), count: (JSON.parse(entries) as string[]).length })),
-    presets: PRESETS,
+    presets: PRESETS, allowlists: allowlists(db),
     alerts: openAlerts(db), pace: pace(db),
     links: db.prepare('SELECT source, server FROM links').all(),
     never: db.prepare('SELECT target, note FROM never ORDER BY target').all(),
@@ -163,6 +166,9 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       db.prepare('DELETE FROM links WHERE source = ?').run(sourceOf(l.id));
       log(db, l.name, tx('List removed'));
     },
+    'POST /api/attacks': (b) => attacks(db, b),
+    'POST /api/attacks/one': (b) => attack(db, engines, b.id),
+    'POST /api/allowlists/use': (b) => useAllowlist(db, b),
     'POST /api/never/add': (b) => {
       const net = parseNet(String(b.target ?? ''));
       if (!net) throw new UserError(tx('That is not an address or a network. Write it like 203.0.113.7 or 203.0.113.0/24.'));
@@ -208,12 +214,13 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'GET /api/backups': () => backups.view(),
     'POST /api/backups/make': async () => ({ name: await backups.make('manual') }),
     'POST /api/backups/remove': (b, _, s) => { accounts.fresh(s); backups.remove(b.name); },
-    'POST /api/backups/restore': async (b, _, s) => { accounts.fresh(s); await backups.restore(b.name, s.who); void tunnel.sync(); },
+    'POST /api/backups/restore': async (b, _, s) => { accounts.fresh(s); await backups.restore(b.name, s.who); for (const e of engines) e.lastRead = undefined; void tunnel.sync(); },
     'GET /api/protection': () => protect.view(),
     'POST /api/protection/lift': (b) => { protect.lift(b.address); log(db, String(b.address), tx('Unblocked')); },
     'GET /api/env': () => envFile.view(),
     'POST /api/env/allow': (b, _, s) => { accounts.fresh(s, 5); envFile.allow(b.on === true); log(db, '', b.on === true ? tx('Downloading the env file allowed') : tx('Downloading the env file switched off')); },
     'POST /api/env/file': (_b, _, s) => { accounts.fresh(s, 5); const text = envFile.file(version); log(db, '', tx('Env file downloaded, secrets included')); return { text }; },
+    'POST /api/address': (b) => known(db, b.target),
     'POST /api/overview': (b) => overviewPage(db, count(b.hours, 100_000)),
     'POST /api/honeypot': (b) => honeypotPage(db, count(b.hours, 100_000)),
     'GET /api/honeypot/line': () => honeypot.line(),

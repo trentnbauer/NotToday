@@ -9,7 +9,7 @@ services:
       - protection:/protection
 
   fail2ban:
-    image: crazymax/fail2ban:1.1.0
+    image: crazymax/fail2ban:1.1.1
     restart: unless-stopped
     # NotTonight puts the log and this start script in the shared volume, so it has to be there first.
     depends_on:

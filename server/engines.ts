@@ -8,7 +8,7 @@ import { type Ban, BY_HAND, log } from './bans.ts';
 import { transaction } from './db.ts';
 import { reason } from './reasons.ts';
 
-export type Engine = { id: string; name: string; url: string; user: string; password: string; error: string; answered: number | null; metrics: string; reading?: { lines: number; at: number }; file?: string; token?: string; polling?: Promise<void> };
+export type Engine = { id: string; name: string; url: string; user: string; password: string; error: string; answered: number | null; metrics: string; reading?: { lines: number; at: number }; file?: string; token?: string; polling?: Promise<void>; lastRead?: number; deepRead?: number; behind?: string };
 
 /** The engine that guards NotTonight itself. */
 export const OWN = 'nottonight';
@@ -48,20 +48,20 @@ export function goDuration(s: string): number {
 }
 
 type Decision = { id: number; origin: string; type: string; value: string; duration: string; simulated?: boolean };
-type Alert = { created_at: string; scenario?: string; events_count?: number; source?: { cn?: string }; decisions?: Decision[] | null; events?: { meta?: { key: string; value: string }[] | null }[] | null };
+export type Alert = { id?: number; created_at: string; start_at?: string; stop_at?: string; message?: string; scenario?: string; events_count?: number; source?: { cn?: string; value?: string; ip?: string; as_name?: string }; decisions?: Decision[] | null; events?: { timestamp?: string; meta?: { key: string; value: string }[] | null }[] | null };
 
-async function call(e: Engine, method: string, path: string, body?: unknown): Promise<Response> {
+async function call(e: Engine, method: string, path: string, body?: unknown, wait = 8000): Promise<Response> {
   return fetch(new URL(path, e.url), {
-    method, redirect: 'error', signal: AbortSignal.timeout(8000),
+    method, redirect: 'error', signal: AbortSignal.timeout(wait),
     headers: { 'user-agent': `nottonight/${process.env.APP_VERSION || 'dev'}`, 'content-type': 'application/json', ...(e.token ? { authorization: `Bearer ${e.token}` } : {}) }, // CrowdSec refuses a login without a versioned User-Agent
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
 }
 
 /** A call with this engine's login, signing in first when needed. */
-async function authed(e: Engine, method: string, path: string): Promise<Response> {
+export async function authed(e: Engine, method: string, path: string, wait?: number): Promise<Response> {
   if (e.token) {
-    const r = await call(e, method, path);
+    const r = await call(e, method, path, undefined, wait);
     if (r.status !== 401) return r;
     e.token = undefined;
   }
@@ -69,7 +69,16 @@ async function authed(e: Engine, method: string, path: string): Promise<Response
   if (r.status === 401 || r.status === 403) throw new Error(tx('The engine refused the login. If it is new, approve it on the engine with: cscli machines validate {user}', { user: e.user }));
   if (!r.ok) throw new Error(tx('The engine answered with an error ({status}).', { status: r.status }));
   e.token = (await r.json() as { token: string }).token;
-  return call(e, method, path);
+  return call(e, method, path, undefined, wait);
+}
+
+/** How far the engine's clock is ahead of ours. */
+export const clockOff = (r: Response, now: number) => (Date.parse(r.headers.get('date') ?? '') || now) - now;
+
+/** Why a call to an engine failed, in plain words. */
+export function explain(err: unknown, seconds = 8): string {
+  const x = err as Error & { cause?: { code?: string } };
+  return x.name === 'TimeoutError' ? tx('No answer within {n} seconds', { n: seconds }) : x.name === 'TypeError' ? tx('Can’t be reached ({code})', { code: x.cause?.code ?? x.message }) : x.message;
 }
 
 /** Reads the engine's bans into the database. On any failure its last known bans stay until they expire. */
@@ -78,7 +87,7 @@ async function read(db: DatabaseSync, e: Engine): Promise<void> {
   if (!r.ok) throw new Error(tx('The engine answered with an error ({status}).', { status: r.status }));
   const alerts = (await r.json() ?? []) as Alert[];
   if (!Array.isArray(alerts)) throw new Error(tx('The engine sent something that is not a list of bans.'));
-  const now = Date.now(), date = Date.parse(r.headers.get('date') ?? ''), off = date - now;
+  const now = Date.now(), off = clockOff(r, now);
   const skew = Math.abs(off) > 5000 ? off : 0; // an engine whose clock is wrong still orders bans and unblocks correctly
   const unblocks = new Map((db.prepare('SELECT * FROM unblocks').all() as { target: string; at: number }[]).map((u) => [u.target, u.at]));
   const bans = new Map<string, Ban>(), lifted: number[] = [];
@@ -138,8 +147,7 @@ export function poll(db: DatabaseSync, e: Engine): Promise<void> {
       e.error = '';
       e.answered = Date.now();
     } catch (err) {
-      const x = err as Error & { cause?: { code?: string } };
-      e.error = x.name === 'TimeoutError' ? tx('No answer within 8 seconds') : x.name === 'TypeError' ? tx('Can’t be reached ({code})', { code: x.cause?.code ?? x.message }) : x.message;
+      e.error = explain(err);
     }
     if (e.error !== before) console.log(e.error ? `${e.name}: ${e.error}` : `${e.name}: connected, reading its bans`);
   })().finally(() => { e.polling = undefined; });

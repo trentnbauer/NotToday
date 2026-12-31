@@ -2,7 +2,7 @@
 
 NotTonight shares CrowdSec bans between your servers: when one catches an attacker, the others block them too.
 
-**[Documentation](../../wiki)**
+**[Live demo](https://trentnbauer.github.io/NotTonight/)** · **[Documentation](../../wiki)**
 
 ## Quick start
 

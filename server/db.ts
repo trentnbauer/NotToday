@@ -18,7 +18,12 @@ export function openDb(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS places (ip TEXT PRIMARY KEY, country TEXT);
     CREATE TABLE IF NOT EXISTS honeypot (key INTEGER PRIMARY KEY, at INTEGER, ip TEXT, port INTEGER, visit INTEGER, username TEXT, password TEXT, command TEXT, detail TEXT);
     CREATE INDEX IF NOT EXISTS honeypot_at ON honeypot (at);
+    CREATE INDEX IF NOT EXISTS honeypot_ip ON honeypot (ip);
     CREATE INDEX IF NOT EXISTS catches_value ON catches (value);
+    CREATE TABLE IF NOT EXISTS attacks (id INTEGER PRIMARY KEY, source TEXT, alert INTEGER, at INTEGER, value TEXT, country TEXT, network TEXT, reason TEXT, scenario TEXT, attempts INTEGER, banned INTEGER, raised TEXT, UNIQUE (source, alert, raised));
+    CREATE INDEX IF NOT EXISTS attacks_at ON attacks (at);
+    CREATE INDEX IF NOT EXISTS attacks_value ON attacks (value);
+    CREATE TABLE IF NOT EXISTS allowlists (source TEXT, name TEXT, note TEXT, entries TEXT, used INTEGER DEFAULT 0, PRIMARY KEY (source, name));
     CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, text TEXT, since INTEGER);
     CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, target TEXT, text TEXT, who TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT);
