@@ -46,6 +46,7 @@ async function app(t: TestContext, env: Record<string, string> = {}) {
     if (value !== 'canary-user') { ban.run('canary.example', value, now + HOUR, now - i, reason, scenario, 'NL'); caught.run(now - i, 'canary.example', value, 'NL', reason); }
     attack.run('canary.example', i + 1, now - i, value, reason, scenario);
   }
+  db.exec("UPDATE attacks SET cve = 'CVE-2021-44228' WHERE value IN ('192.0.2.1', '203.0.113.99')");
   const line = (ip: string, o: object) => JSON.stringify({ src_ip: ip, dst_port: 22, timestamp: new Date(now - 60_000).toISOString(), ...o });
   const login = (ip: string, password: string) => line(ip, { eventid: 'cowrie.login.failed', username: 'root', password });
   keep(db, ['192.0.2.1', '198.51.100.7', '203.0.113.5'].map((ip) => login(ip, 'letmein')));
@@ -102,6 +103,7 @@ test('visitors get nothing private', async (t) => {
   const hp = (await call('/api/honeypot', { hours: 0 })).json;
   assert.deepEqual([hp.passwords, hp.usernames], [[{ value: 'letmein', n: 3 }], [{ value: 'root', n: 7 }]]);
   assert.deepEqual([hp.typed[0].command, hp.logins, hp.tried.some((x: { password: string }) => x.password === '•••')], ['•••', 7, true]);
+  assert.deepEqual((await call('/api/overview', { hours: 24 })).json.holes.map((x: { id: string; n: number }) => [x.id, x.n]), [['CVE-2021-44228', 1]]);
   // Searching for what is left out finds nothing either.
   for (const q of ['canary', '203.0.113.9']) assert.equal((await call('/api/attacks', { starts: [Date.now() - 24 * HOUR], source: '', q, limit: 25 })).json.total, 0);
   assert.equal((await call('/api/attacks', { starts: [Date.now() - 24 * HOUR], source: 'canary.example', q: '', limit: 25 })).json.total, 0);

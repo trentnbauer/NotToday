@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { formatNet, parseNet } from '../lib/net.ts';
+import { holeTitle } from './cves.ts';
 import { transaction } from './db.ts';
 
 export type Event = { key: bigint; at: number; ip: string; port: number; visit: number; username: string; password: string; command: string; detail: string };
@@ -53,6 +54,7 @@ export function trim(db: DatabaseSync, most = MOST): void {
 export const COVERED = '•••';
 type From = '' | 'open_';
 type Top = { value: string; n: number };
+export type Tried = { id: string; name: string; n: number; addresses: number; last: number };
 const since = (hours: number) => (hours ? Date.now() - hours * 3_600_000 : 0);
 // Long periods count every event, so their answer is used again for a while: longer when it took longer.
 // shortcut: a year of a million events takes 3 seconds, in which nothing else is answered; count per day in a table of its own when that hurts.
@@ -93,5 +95,8 @@ export const overviewPage = (db: DatabaseSync, hours: number, of: From = '') => 
     commands: (db.prepare(`SELECT count(*) AS n FROM ${of}honeypot WHERE at > ? AND command <> ''`).get(from) as { n: number }).n,
     typed: top(db, 'command', from, 8, of), passwords: top(db, 'password', from, 5, of),
     reasons: db.prepare(`SELECT reason AS value, count(*) AS n FROM ${of}catches WHERE at > ? GROUP BY 1 ORDER BY n DESC, 1 LIMIT 5`).all(from) as Top[],
+    // Which holes attackers tried, and never which of them are in software people here run: that is only on the Security holes page.
+    holes: (db.prepare(`SELECT a.cve AS id, coalesce(c.name, (SELECT max(about) FROM cve_rules WHERE cve = a.cve), '') AS name, count(*) AS n, count(DISTINCT a.value) AS addresses, max(a.at) AS last
+      FROM ${of}attacks a LEFT JOIN cves c ON c.id = a.cve WHERE a.at > ? AND a.cve <> '' GROUP BY a.cve ORDER BY n DESC, last DESC LIMIT 5`).all(from) as Tried[]).map((x) => ({ ...x, name: holeTitle(x.id, x.name) })),
   };
 });

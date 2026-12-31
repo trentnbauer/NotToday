@@ -1,5 +1,6 @@
 // The Overview, the Honeypot page and the honeypot's settings. What attackers typed goes in as text, never as HTML.
 import { tl, tlog } from '../../lib/i18n.ts';
+import type { Tried } from '../../server/honeypot.ts';
 import { type Place, worldMap } from './map.ts';
 import { group, settingsCard } from './settings.ts';
 import { act, api, button, change, country, dialog, field, h, head, type Kid, live, noEngines, num, redraw, type Row, select, span, st, toast } from './ui.ts';
@@ -7,7 +8,7 @@ import { act, api, button, change, country, dialog, field, h, head, type Kid, li
 type Top = { value: string; n: number };
 type Try = { at: number; ip: string; port: number; username: string; password: string; command: string; detail: string };
 type Honeypot = { visits: number; addresses: number; logins: number; commands: number; countries: Place[]; usernames: Top[]; passwords: Top[]; typed: Try[]; tried: Try[] };
-type Overview = { countries: Place[]; addresses: number; commands: number; typed: Top[]; passwords: Top[]; reasons: Top[] };
+type Overview = { countries: Place[]; addresses: number; commands: number; typed: Top[]; passwords: Top[]; reasons: Top[]; holes: Tried[] };
 
 let hours = 24, countriesOpen = false;
 /** What a page counts, read again when it is drawn and more than a few seconds old. */
@@ -67,10 +68,14 @@ export function overviewPage(notices: () => Kid[], servers: () => Kid, open: (b:
     return [...notices(), first,
       numbers([st.bans.length, tl('blocked now')], [o.addresses, tl('different attackers')], [st.stopped ?? st.servers.reduce((n, s) => n + (s.mode === 'live' ? s.stopped : 0), 0), tl('connections stopped today')], [o.commands, tl('commands typed')]),
       h('div', { class: 'tiles wide' },
-        mapCard(tl('Where attackers come from'), hp ? tl('Everyone your engines blocked or who touched the honeypot, each address counted once') : tl('Everyone your engines blocked, each address counted once'), o.countries, (v) => tl('{country}: {n} attackers', v)),
-        card(tl('What they try to run'), hp ? bars(o.typed, tl('No commands typed in this period.'), true, true) : connect())),
+        h('div', { class: 'stack' },
+          mapCard(tl('Where attackers come from'), hp ? tl('Everyone your engines blocked or who touched the honeypot, each address counted once') : tl('Everyone your engines blocked, each address counted once'), o.countries, (v) => tl('{country}: {n} attackers', v)),
+          card(tl('Security holes they try'), ...(o.holes.length ? [h('ul', { class: 'lines-list' }, o.holes.map((x) => h('li', {}, st.guest ? x.name : h('a', { href: `#holes/${x.id}`, 'data-k': `h${x.id}` }, x.name),
+            h('div', { class: 'muted small' }, [x.name === x.id ? '' : x.id, x.n === 1 ? tl('1 alert') : x.addresses === 1 ? tl('{n} alerts from 1 address', { n: num(x.n) }) : tl('{n} alerts from {m} addresses', { n: num(x.n), m: num(x.addresses) }), ago(x.last)].filter(Boolean).join(', ')))))] : [none(tl('No known security hole was tried in this period.'))]))),
+        h('div', { class: 'stack' },
+          card(tl('What they try to run'), hp ? bars(o.typed, tl('No commands typed in this period.'), true, true) : connect()),
+          card(tl('Why they were blocked'), bars(o.reasons.map((r) => ({ ...r, value: tlog(r.value) })), tl('Nobody was blocked in this period.'), false)))),
       h('div', { class: 'tiles' },
-        card(tl('Why they were blocked'), bars(o.reasons.map((r) => ({ ...r, value: tlog(r.value) })), tl('Nobody was blocked in this period.'), false)),
         card(tl('Passwords they try'), hp ? bars(o.passwords, tl('No passwords tried in this period.')) : connect()),
         card(tl('Latest blocks'), ...(st.bans.length ? [h('ul', { class: 'lines-list' }, st.bans.slice(0, 5).map((b) => h('li', {}, h('div', {}, h('button', { type: 'button', class: 'plain mono', 'data-k': `o${b.value}`, 'aria-label': tl('Details of {address}', { address: b.value }), onclick: () => open(b) }, b.value), ' ', b.reasons.map((r) => tlog(r)).join(', ')), h('div', { class: 'muted small' }, [country(b.country), ago(b.since)].filter(Boolean).join(', '))))), h('a', { href: '#blocked' }, tl('Everyone who is blocked'))] : [none(tl('Nobody is blocked right now.'))]))),
       servers()];

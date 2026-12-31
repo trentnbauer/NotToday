@@ -10,6 +10,9 @@ const NEMESIIS = 'CVE-2026-142748', NICK: Record<string, string> = { [NEMESIIS]:
 /** A hole's number, after the name people know it by. */
 export const holeName = (id: string) => (NICK[id] ? `${NICK[id]}, ${id}` : id);
 
+/** What a hole is called: the name people know it by, before the official one. */
+export const holeTitle = (id: string, name: string) => [NICK[id], name].filter(Boolean).join(': ') || id;
+
 /** NemesIIS closes a quote in the address and starts a new line of code: a quote, a comma, a number, a bracket, a line break. The same pattern is in the wiki's rule for engines (Security-holes.md). */
 export const NEMESIIS_PATH = /(?:["\u201c\u201d\uff02]|%u(?:201[cd]|ff02)|\\xe2\\x80\\x9[cd])[^,)]{0,20},[^)]{1,40}\)[^\r\n\u0085\u2028\u2029]{0,200}?(?:[\r\n\u0085\u2028\u2029]|%u202[89]|\\xe2\\x80\\xa[89])/i;
 const decoded = (s: string) => s.replace(/(?:%[0-9a-f]{2})+/gi, (x) => { try { return decodeURIComponent(x); } catch { return x; } });
@@ -83,7 +86,7 @@ export function createCves(db: DatabaseSync, doFetch: typeof fetch = fetch) {
       const mine = software.filter((s) => isIn(s.name, `${x.product || x.name} ${ALSO[x.id] ?? ''}`)), done = checked.get(x.id) ?? null;
       // An old hole nobody tries here isn't worth a warning: its update came out long ago.
       const recent = mine.some((s) => Date.parse(x.added) >= s.since - RECENT), warn = !done && !!mine.length && (recent || !!x.n);
-      return { ...x, name: NICK[x.id] ? `${NICK[x.id]}: ${x.name}` : x.name, mine: mine.map((s) => s.name), checked: done, recent, warn };
+      return { ...x, name: holeTitle(x.id, x.name), mine: mine.map((s) => s.name), checked: done, recent, warn };
     });
   };
   /** What to warn about, as [key, text]. The text is mailed and logged, so it never says which software: that list is worth a lot to an attacker. */
