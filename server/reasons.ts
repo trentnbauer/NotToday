@@ -3,6 +3,11 @@ import { holeName, holeOf } from './cves.ts';
 
 type Alert = { scenario?: string; events?: { meta?: { key: string; value: string }[] | null }[] | null };
 
+/** A rule's own name, such as crowdsecurity/ssh-bf. */
+export const RULE = /^[\w.-]+\/[\w.:-]+$/;
+/** How every text below starts. Anything else was typed by whoever made the ban, so people who aren't signed in don't see it (open.ts). */
+export const PLAIN = /^(Tried|Asked for|Opened the fake|Opened Redis|Touched|Guessed|Looked for|Flooded|Failed Plex|Scraped|Scanned|Blocked by hand)\b/;
+
 /** What an attacker did, in plain words. Saved in English and shown with tlog(). A scenario nobody described keeps CrowdSec's own name. */
 export function reason(a: Alert, origin: string): string {
   const scenario = String(a.scenario ?? '').slice(0, 200);
@@ -29,6 +34,7 @@ export function reason(a: Alert, origin: string): string {
   if (scenario === 'nottonight/sign-in') return tx('Guessed at the NotTonight sign-in');
   if (scenario === 'nottonight/probe') return tx('Looked for weak spots in NotTonight');
   if (scenario === 'nottonight/flood') return tx('Flooded NotTonight with requests');
+  if (/\s/.test(scenario)) return scenario; // a note someone typed, not a rule
   const s = scenario.toLowerCase().split('/').at(-1)!;
   if (/ssh/.test(s)) return tx('Guessed SSH passwords');
   if (/plex/.test(s)) return tx('Failed Plex logins');

@@ -29,10 +29,10 @@ export function log(db: DatabaseSync, target: string, text: string, who = actor.
   db.exec('DELETE FROM history WHERE id <= (SELECT max(id) FROM history) - 5000');
 }
 
-/** Active bans, one row per attacker, newest first. With a server, only from the sources shared with it. */
-export function activeBans(db: DatabaseSync, server?: number): Row[] {
+/** Active bans, one row per attacker, newest first. With a server, only from the sources shared with it. `from` is open_ for people who aren't signed in (open.ts). */
+export function activeBans(db: DatabaseSync, server?: number, from: '' | 'open_' = ''): Row[] {
   const bans = (server === undefined
-    ? db.prepare('SELECT * FROM bans WHERE until > ? ORDER BY since DESC, value').all(Date.now())
+    ? db.prepare(`SELECT * FROM ${from}bans WHERE until > ? ORDER BY since DESC, value`).all(Date.now())
     : db.prepare('SELECT * FROM bans WHERE until > ? AND source IN (SELECT source FROM links WHERE server = ?) ORDER BY since DESC, value').all(Date.now(), server)) as Ban[];
   const rows = new Map<string, Row>();
   for (const b of bans) {

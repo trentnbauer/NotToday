@@ -17,6 +17,7 @@ export const SETTINGS: Setting[] = [
   s('signin', 'SESSION_DAYS', tx('Days a sign-in lasts'), 'number', { def: '14', min: 1, max: 365 }),
   s('signin', 'AUTH_2FA', tx('Second step when signing in'), 'choice', { def: 'optional', choices: ['optional', 'required'] }),
   s('signin', 'ACCESS_EMAILS', tx('Who may join without being added first'), 'list', { ok: /^[^\s@]*@[^\s@]+\.[^\s@]+$/ }),
+  s('signin', 'PUBLIC_VIEW', tx('Let people look around without signing in'), 'switch', { def: 'false' }),
   ...PROVIDERS.flatMap((n) => [
     s(`provider${n}`, `AUTH_${n}_TYPE`, tx('Provider'), 'choice', { choices: ['', 'google', 'microsoft', 'github', 'oidc'] }),
     s(`provider${n}`, `AUTH_${n}_NAME`, tx('Name on the button')),
