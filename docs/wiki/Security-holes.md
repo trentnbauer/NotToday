@@ -18,7 +18,7 @@ A CVE number alone doesn't say what an attack looks like. So a hole says *No rul
 The rules run in your CrowdSec engines, because they see your websites' logs. NotTonight can't see which rules an engine has. There are two kinds:
 
 - **In logs.** For websites, install the collection once on the engine that reads their logs: `cscli collections install crowdsecurity/base-http-scenarios`
-- **With the web firewall (AppSec).** These look at each request before your website gets it, so they need CrowdSec's [AppSec component](https://docs.crowdsec.net/docs/appsec/intro) in your reverse proxy. The rules are in `crowdsecurity/appsec-virtual-patching`.
+- **With the web firewall (AppSec).** These look at each request before your website gets it, so your website or its web server has to ask CrowdSec. See [Web firewall](Web-firewall).
 
 New rules arrive when the engine updates its Hub files. CrowdSec's Linux packages do that every day. In Docker, run this now and then, or from a daily task:
 

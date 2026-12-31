@@ -12,11 +12,13 @@ It does not replace the CrowdSec engines that find attackers. It reads their ban
 - [Traffic](Traffic): who visits, who was stopped, and what to expect.
 - [Alerts](Alerts): what your engines caught, the charts, and the engines' allowlists.
 - [Security holes](Security-holes): known holes attackers use, such as NemesIIS, and the rules that spot them.
+- [Web firewall](Web-firewall): stop those attacks before your website answers, without a proxy in front of it.
 - [Honeypot](Honeypot): see what attackers try, and copy the old history from Grafana.
 - [Signing in](Sign-in): accounts, passkeys, providers, and what to do when locked out.
 - [Cloudflare tunnel](Cloudflare-tunnel): reach NotTonight from anywhere, with a login in front.
 - [Protection](Protection): keep password guessers away from NotTonight itself.
-- [Email](Email): sign-in links and warnings by email.
+- [Phone alerts](Phone-alerts): warnings through ntfy, Discord or Telegram.
+- [Email](Email): sign-in links, warnings and a weekly summary by email.
 - [Backups](Backups): what is in them, and going back to one.
 - [Env file](Env-file): every setting in one file, to move or keep.
 - [API](API): for other apps.

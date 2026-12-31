@@ -66,13 +66,16 @@ export function createMail(settings: Settings, { timeout = 20_000, verify = true
 }
 export type Mail = ReturnType<typeof createMail>;
 
+/** NotTonight's own address, for a link in a message. Only known when it runs the tunnel. */
+export const appLink = (settings: Settings): string => { const host = settings.on('TUNNEL_ENABLED') && settings.get('APP_HOSTNAME'); return host ? `https://${host}/` : ''; };
+
 /** Tells everyone in ALERT_EMAILS what just went wrong, in their own language. Called from a timer: never throws. */
 export async function alertMail(db: DatabaseSync, settings: Settings, mail: Mail, texts: string[]): Promise<void> {
   if (!mail.ready()) return;
-  const host = settings.on('TUNNEL_ENABLED') && settings.get('APP_HOSTNAME');
+  const link = appLink(settings);
   await Promise.all(settings.list('ALERT_EMAILS').map((to) => {
     const [l, l2] = langOf(db.prepare('SELECT lang, locale FROM users WHERE email = ?').get(to) as { lang: string; locale: string } | undefined);
-    return inLang(l, l2, () => mail.send(to, texts.length === 1 ? tlog(texts[0]) : tl('NotTonight: {n} things need a look', { n: texts.length }), [...texts.map((x) => tlog(x)), ...(host ? ['', `https://${host}/`] : [])].join('\n')))
+    return inLang(l, l2, () => mail.send(to, texts.length === 1 ? tlog(texts[0]) : tl('NotTonight: {n} things need a look', { n: texts.length }), [...texts.map((x) => tlog(x)), ...(link ? ['', link] : [])].join('\n')))
       .catch((e: Error) => console.log(`An alert could not be emailed: ${e.message}`));
   }));
 }

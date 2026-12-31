@@ -2,7 +2,7 @@
 import { tl, tlog } from '../../lib/i18n.ts';
 import type { Hole } from '../../server/cves.ts';
 import { when } from './attacks.ts';
-import { api, button, h, head, type Kid, num, select, table } from './ui.ts';
+import { api, button, h, head, keepFocus, type Kid, num, select, table } from './ui.ts';
 
 const rule = (x: Hole): Kid => (x.log || x.waf ? h('div', {}, [x.log ? tl('In logs') : '', x.waf ? tl('With the web firewall (AppSec)') : ''].filter(Boolean).join(', ')) : h('span', { class: 'muted' }, tl('No rule yet')));
 const FILTERS: Record<string, { name: () => string; fits: (x: Hole) => unknown }> = {
@@ -25,7 +25,7 @@ export function holesPage(): Kid[] {
         h('td', { 'data-l': tl('How CrowdSec spots it') }, rule(x)),
         h('td', { 'data-l': tl('Tried here') }, x.n ? [h('div', {}, x.n === 1 ? tl('1 alert') : tl('{n} alerts', { n: num(x.n) })), h('div', { class: 'muted small' }, when(x.last!))] : h('span', { class: 'muted' }, tl('Never'))))),
       all.length ? tl('Nothing matches.') : tl('The lists haven’t been read yet. That happens within a minute of the start, and then every day.')),
-      found.length > limit && h('div', { class: 'row' }, button(tl('Show more'), () => { limit *= 2; draw(); })),
+      found.length > limit && h('div', { class: 'row' }, button(tl('Show more'), () => { limit *= 2; keepFocus(draw); }, '', 'more')),
       !!read && h('p', { class: 'muted small' }, tl('Read {time}. It is read again every day.', { time: when(read) })),
     ].filter((x) => x !== false));
   }
