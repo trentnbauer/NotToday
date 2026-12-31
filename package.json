@@ -10,6 +10,7 @@
     "start": "node --disable-warning=ExperimentalWarning server/index.ts",
     "check": "tsc",
     "test": "node --disable-warning=ExperimentalWarning --test",
+    "demo": "node --disable-warning=ExperimentalWarning scripts/demo.ts",
     "i18n": "WRITE_I18N=1 node --test --test-name-pattern=catalogue lib/i18n.test.ts"
   },
   "devDependencies": {
