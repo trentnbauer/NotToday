@@ -36,7 +36,7 @@ export function parseList(text: string): Parsed {
 export async function download(url: string, doFetch: typeof fetch = fetch): Promise<string> {
   let r: Response;
   try {
-    r = await doFetch(url, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': `nottonight/${process.env.APP_VERSION || 'dev'}` } });
+    r = await doFetch(url, { signal: AbortSignal.timeout(20_000), headers: { 'user-agent': `nottoday/${process.env.APP_VERSION || 'dev'}` } });
   } catch { throw new UserError(tx('The link can’t be reached.')); }
   if (!r.ok || !r.body) throw new UserError(tx('The link answered with an error ({status}).', { status: r.status }));
   const parts: Uint8Array[] = [];

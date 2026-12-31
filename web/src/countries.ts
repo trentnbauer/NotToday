@@ -23,7 +23,7 @@ export function countriesDialog(s: Server): void {
       const look = await api<Look>('/api/servers/countries/look', { countries }), here = countries.filter(clockIsIn);
       const own: Kid = look.own ? h('p', { class: 'bad' }, tl('You are in one of these countries right now. Your address, {address}, goes on the never-block list, so you still get in from here. From any other address there, such as your phone’s, you won’t.', { address: look.own }))
         : here.length ? h('p', { class: 'bad' }, tl('You seem to be in {country}, going by this browser’s clock. Put your own public address on the never-block list first, or you may not reach {server} yourself.', { country: country(here[0]), server: s.name }))
-          : !st.me || st.meHome ? h('p', {}, tl('You are on your home network, so NotTonight can’t see which country you are in. If it is one of these, put your own public address on the never-block list first.'))
+          : !st.me || st.meHome ? h('p', {}, tl('You are on your home network, so NotToday can’t see which country you are in. If it is one of these, put your own public address on the never-block list first.'))
           : null;
       dialog(tl('Block these countries on {server}?', { server: s.name }), [h('p', {}, named(countries)), own,
         h('p', { class: 'muted' }, tl('That is {percent} of all IPv4 addresses, in {n} networks. Services you use from there, such as monitoring or certificate checks, can’t reach {server} either.', { percent: look.v4.toLocaleString(locale(), { style: 'percent', maximumSignificantDigits: 2 }), n: num(look.networks), server: s.name })),

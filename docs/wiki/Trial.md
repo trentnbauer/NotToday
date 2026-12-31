@@ -1,15 +1,15 @@
 # Trying it out
 
-A careful way to start with NotTonight next to what you have now. Do one step, check it, and only then do the next. Nothing is blocked before step 6, and your old pages keep running until step 10.
+A careful way to start with NotToday next to what you have now. Do one step, check it, and only then do the next. Nothing is blocked before step 6, and your old pages keep running until step 10.
 
 These steps were practised on four pretend servers, one with the [ComposeFiles](https://github.com/trentnbauer/ComposeFiles) honeypot. They have not been done on real servers yet.
 
 ## 1. Check that the image can be downloaded
 
-On the server that will run NotTonight:
+On the server that will run NotToday:
 
 ```bash
-docker pull ghcr.io/trentnbauer/nottonight:latest
+docker pull ghcr.io/trentnbauer/nottoday:latest
 docker info --format '{{.DockerRootDir}}'
 ```
 
@@ -54,11 +54,11 @@ On the Servers page, choose *Start blocking* for this one server. Then test it w
 
 **Good:** all four happen. Always do the last one: a mobile address is often shared with other people.
 
-If something goes wrong, choose *Pause blocking*, which is on every page, or *Back to test mode* for this one server. Without NotTonight, `docker compose -f compose.blocker.yaml down` on the server lifts every block.
+If something goes wrong, choose *Pause blocking*, which is on every page, or *Back to test mode* for this one server. Without NotToday, `docker compose -f compose.blocker.yaml down` on the server lifts every block.
 
 ## 7. Add the honeypot
 
-Add its engine to `.env`, run `docker compose up -d`, and share it with the server. Then let NotTonight [read its logs](Honeypot#connect-it). Don't put a blocker on the honeypot, and don't let it reach NotTonight.
+Add its engine to `.env`, run `docker compose up -d`, and share it with the server. Then let NotToday [read its logs](Honeypot#connect-it). Don't put a blocker on the honeypot, and don't let it reach NotToday.
 
 Touch the honeypot with the phone on mobile data, as an attacker would.
 
@@ -81,18 +81,18 @@ One at a time: add it, share with it, a day in test mode, then *Start blocking*.
 
 ## 10. Switch the old pages off
 
-Do this when NotTonight has run for two weeks without a surprise.
+Do this when NotToday has run for two weeks without a surprise.
 
 ### The CrowdSec Web UI
 
 Compare these for the last 24 hours, one engine at a time:
 
-| In the Web UI | In NotTonight | They should |
+| In the Web UI | In NotToday | They should |
 |---|---|---|
 | Alerts | *Alerts*, with that engine chosen | Be the same, apart from imported lists |
-| Active decisions | *Blocked* | Have the same addresses. NotTonight shows an address once, also when several engines caught it |
+| Active decisions | *Blocked* | Have the same addresses. NotToday shows an address once, also when several engines caught it |
 
-NotTonight leaves out CrowdSec's community list and lists that were loaded into an engine, so the Web UI can show thousands more. It also leaves out private addresses.
+NotToday leaves out CrowdSec's community list and lists that were loaded into an engine, so the Web UI can show thousands more. It also leaves out private addresses.
 
 Then stop it with `docker compose down`, without `-v`, so that `docker compose up -d` brings it back.
 
@@ -109,6 +109,6 @@ Then stop it with `docker compose down`, without `-v`, so that `docker compose u
 
 They count the same things, and were equal in practice with the same logs. A small difference is fine when a page was opened a little later. If they are far apart, copy the history again: nothing is counted twice. Also compare *Top usernames* and *Top passwords*.
 
-The map can look different: Grafana places a dot per city, NotTonight one per country.
+The map can look different: Grafana places a dot per city, NotToday one per country.
 
 Then stop it with `docker compose down`, without `-v`. Keep its volumes for a month: they are the only other copy of the old history. After that, also remove the old `logpull` line from `authorized_keys` on the honeypot.

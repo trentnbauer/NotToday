@@ -61,7 +61,7 @@ export function createOidc(settings: Settings, doFetch: typeof fetch = fetch) {
         method: 'POST', headers: { accept: 'application/json' }, body: new URLSearchParams({ grant_type: 'authorization_code', code: query.get('code') ?? '', redirect_uri: go.redirect, client_id: p.id, client_secret: p.secret, code_verifier: go.verifier }),
       });
       if (!d) {
-        const headers = { authorization: `Bearer ${got.access_token}`, accept: 'application/json', 'user-agent': 'nottonight' };
+        const headers = { authorization: `Bearer ${got.access_token}`, accept: 'application/json', 'user-agent': 'nottoday' };
         const [me, mails] = await Promise.all([ask<{ login: string; name?: string }>('https://api.github.com/user', 'profile', { headers }), ask<{ email: string; primary: boolean; verified: boolean }[]>('https://api.github.com/user/emails', 'emails', { headers })]);
         const mail = mails.find((m) => m.primary && m.verified);
         if (!mail) throw new UserError(tx('That account has no verified email address.'), 403);

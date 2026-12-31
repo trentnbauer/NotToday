@@ -23,7 +23,7 @@ export function holesPage(): Kid[] {
   };
   /** The software list, folded away once it is filled in. */
   const list = (): HTMLElement => h('details', { class: 'card part', open: open || !software.length, ontoggle: (e: Event) => { open = (e.target as HTMLDetailsElement).open; } }, h('summary', {}, tl('Software you run ({n})', { n: num(software.length) })),
-    h('p', { class: 'muted small' }, tl('NotTonight warns you when attackers start using a hole in one of these. It only compares names and doesn’t know your version, so a match means “look it up”, not that you can be broken into. The list stays in NotTonight and its backups: warnings by email or on your phone don’t name the software.')),
+    h('p', { class: 'muted small' }, tl('NotToday warns you when attackers start using a hole in one of these. It only compares names and doesn’t know your version, so a match means “look it up”, not that you can be broken into. The list stays in NotToday and its backups: warnings by email or on your phone don’t name the software.')),
     !!software.length && h('div', { class: 'rows' }, software.map((s) => h('div', {}, h('div', {}, s.name, h('div', { class: 'muted small' }, !s.n ? tl('No known hole has this name. If that surprises you, try a shorter name.') : s.n === 1 ? tl('1 known hole') : tl('{n} known holes', { n: num(s.n) }))), button(tl('Remove'), () => save('/api/software/remove', { name: s.name }), 'sm', `sw${s.name}`)))));
   const mark = (x: Hole): Kid => !!x.mine.length && h('div', { class: 'small' }, h('div', { class: x.warn ? 'bad' : 'muted' }, tl('On your list: {names}. Only the name was compared, not your version.', { names: x.mine.join(', ') })), !!x.checked && h('div', { class: 'muted' }, tl('Checked {time}', { time: when(x.checked) })));
   function draw(): void {
@@ -50,5 +50,5 @@ export function holesPage(): Kid[] {
     keepFocus(draw);
   }, (e: Error) => { body.replaceChildren(h('p', { class: 'bad' }, e.message)); });
   void reload();
-  return [head(tl('Security holes'), sub, button(tl('Add software'), add, 'primary')), h('p', { class: 'muted' }, tl('The rules run in your engines, which need to have them installed. What an engine catches is on the Alerts page too.'), ' ', h('a', { href: 'https://github.com/trentnbauer/NotTonight/wiki/Security-holes', target: '_blank', rel: 'noreferrer' }, tl('How to switch them on'))), h('br'), own, h('br'), h('div', { class: 'bar' }, search, pick), body];
+  return [head(tl('Security holes'), sub, button(tl('Add software'), add, 'primary')), h('p', { class: 'muted' }, tl('The rules run in your engines, which need to have them installed. What an engine catches is on the Alerts page too.'), ' ', h('a', { href: 'https://github.com/trentnbauer/NotToday/wiki/Security-holes', target: '_blank', rel: 'noreferrer' }, tl('How to switch them on'))), h('br'), own, h('br'), h('div', { class: 'bar' }, search, pick), body];
 }

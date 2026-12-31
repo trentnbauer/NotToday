@@ -1,4 +1,4 @@
-# Protects NotTonight's own sign-in with a small CrowdSec engine next to it. Its bans are shared like those of any other engine.
+# Protects NotToday's own sign-in with a small CrowdSec engine next to it. Its bans are shared like those of any other engine.
 # docker compose -f compose.yaml -f compose.crowdsec.yaml up -d
 # PROTECTION_DISABLE=true in .env is the way back in.
 services:
@@ -11,7 +11,7 @@ services:
   crowdsec:
     image: crowdsecurity/crowdsec:v1.8.3
     restart: unless-stopped
-    # NotTonight puts the log and this start script in the shared volume, so it has to be there first.
+    # NotToday puts the log and this start script in the shared volume, so it has to be there first.
     depends_on:
       app:
         condition: service_healthy
@@ -19,7 +19,7 @@ services:
     security_opt: ["no-new-privileges:${NO_NEW_PRIVILEGES:-true}"]
     environment:
       TZ: ${TZ:-Etc/UTC}
-      CUSTOM_HOSTNAME: NotTonight
+      CUSTOM_HOSTNAME: NotToday
     volumes:
       - protection:/protection
       - crowdsec-config:/etc/crowdsec

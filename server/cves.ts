@@ -51,7 +51,7 @@ export function softwareName(v: unknown): string {
 export function createCves(db: DatabaseSync, doFetch: typeof fetch = fetch) {
   let next = 0, read: number | null = null, error = '';
   const get = async (url: string): Promise<Record<string, unknown>> => {
-    const r = await doFetch(url, { headers: { 'user-agent': 'nottonight' }, signal: AbortSignal.timeout(60_000) });
+    const r = await doFetch(url, { headers: { 'user-agent': 'nottoday' }, signal: AbortSignal.timeout(60_000) });
     if (!r.ok) throw new Error(tx('It answered with an error ({status}).', { status: r.status }));
     return await r.json() as Record<string, unknown> ?? {};
   };

@@ -1,7 +1,7 @@
-# Passes NotTonight's lines on, so nothing from the CrowdSec hub is needed to read them.
-name: nottonight/raw
-filter: evt.Line.Labels.type == 'nottonight'
+# Passes NotToday's lines on, so nothing from the CrowdSec hub is needed to read them.
+name: nottoday/raw
+filter: evt.Line.Labels.type == 'nottoday'
 onsuccess: next_stage
 statics:
   - parsed: program
-    value: nottonight
+    value: nottoday

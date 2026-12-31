@@ -21,7 +21,7 @@ async function pretend(t: TestContext) {
   const s = createServer((req, res) => {
     const json = (code: number, body: unknown) => res.writeHead(code, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (e.down) return void json(500, {});
-    if (!/^nottonight\//.test(req.headers['user-agent'] ?? '')) return void json(401, {});
+    if (!/^nottoday\//.test(req.headers['user-agent'] ?? '')) return void json(401, {});
     if (req.url === '/v1/watchers/login') return void json(200, { token: 't' });
     if (req.headers.authorization !== 'Bearer t') return void json(401, {});
     const id = /^\/v1\/decisions\/(\d+)$/.exec(req.url ?? '')?.[1];
@@ -57,7 +57,7 @@ async function app(t: TestContext, engines: { url: string }[] = [], trustProxy =
   const cookie = (await call('/api/login', { password: PASSWORD })).headers.get('set-cookie')!.split(';')[0];
   const ui = (path: string, body?: unknown, headers = {}) => call(path, body, { cookie, ...headers });
   const read = async () => { await Promise.all(list.map((e) => poll(db, e))); return (await ui('/api/state')).json; };
-  /** Adds a server and gives back how its module calls NotTonight. */
+  /** Adds a server and gives back how its module calls NotToday. */
   const server = async (name: string, ...sources: string[]) => {
     const authorization = `Bearer ${(await ui('/api/servers/add', { name })).json.key}`;
     const { id } = (await ui('/api/state')).json.servers.find((x: { name: string }) => x.name === name);
@@ -244,7 +244,7 @@ test('an engine that stops answering keeps its last known bans', async (t) => {
   assert.match(s.engines[0].error, /500/);
 });
 
-test('an engine that was broken into can’t break NotTonight', async (t) => {
+test('an engine that was broken into can’t break NotToday', async (t) => {
   const a = await pretend(t);
   a.ban('203.0.113.7');
   Object.assign(a.alerts[0], { source: { cn: '__proto__' }, scenario: 'x'.repeat(5000), events_count: 'many' });
@@ -252,7 +252,7 @@ test('an engine that was broken into can’t break NotTonight', async (t) => {
   assert.deepEqual([b.value, b.country, b.attempts, b.scenarios[0].length, b.reasons[0].length], ['203.0.113.7', '', 0, 200, 200]);
   await assert.rejects(capped(new Response('x'.repeat(11)), 10).text(), /too much data/);
   assert.equal(await capped(new Response('x'.repeat(10)), 10).text(), 'x'.repeat(10));
-  // Its metrics address can't send NotTonight on to somewhere else.
+  // Its metrics address can't send NotToday on to somewhere else.
   let visits = 0;
   const other = createServer((_, res) => { visits++; res.end('cs_filesource_hits_total 5\n'); }), there = await listen(other), send = createServer((_, res) => { res.writeHead(302, { location: there }).end(); });
   t.after(() => { other.close(); send.close(); });

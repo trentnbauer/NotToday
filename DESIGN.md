@@ -1,4 +1,4 @@
-# NotTonight UI conventions
+# NotToday UI conventions
 
 Keep new screens consistent with the rest of the app. Colours, type and spacing live as CSS tokens in `web/src/styles.css`; theme switching is in `web/src/theme.ts`. Reuse shared components before writing another one. The general rules below are shared by every app built from the template (taken from Frames); add this app's own rules under *App-specific* at the end.
 

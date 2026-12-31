@@ -26,7 +26,7 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
   const now = Date.now(), nets = ['203.0.113', '198.51.100', '192.0.2'], from = ['NL', 'BR', 'US', 'VN', 'IN', 'DE', 'CN', 'RU', 'FR', 'SG'];
   const kinds: [string, string, string, number][] = [ // engine, reason, scenario, attempts
     ['honeypot', 'Tried SSH logins', 'homelab/honeypot', 14], ['honeypot', 'Tried Telnet logins', 'homelab/honeypot', 5], ['honeypot', 'Asked for /.env', 'homelab/honeypot', 3], ['wings', 'Looked for weak spots on a website', 'crowdsecurity/http-probing', 11],
-    ['honeypot', 'Tried Remote Desktop', 'homelab/honeypot', 22], ['plex', 'Failed Plex logins', 'homelab/plex-bf', 6], ['honeypot', 'Opened Redis', 'homelab/honeypot', 1], ['wings', 'Tried SSH logins', 'crowdsecurity/ssh-bf', 9], ['wings', 'Tried a known security hole (NemesIIS, CVE-2026-142748)', 'crowdsecurity/vpatch-CVE-2026-142748', 2], ['nottonight', 'Guessed at the NotTonight sign-in', 'nottonight/sign-in', 6]];
+    ['honeypot', 'Tried Remote Desktop', 'homelab/honeypot', 22], ['plex', 'Failed Plex logins', 'homelab/plex-bf', 6], ['honeypot', 'Opened Redis', 'homelab/honeypot', 1], ['wings', 'Tried SSH logins', 'crowdsecurity/ssh-bf', 9], ['wings', 'Tried a known security hole (NemesIIS, CVE-2026-142748)', 'crowdsecurity/vpatch-CVE-2026-142748', 2], ['nottoday', 'Guessed at the NotToday sign-in', 'nottoday/sign-in', 6]];
   const ban = db.prepare('INSERT OR IGNORE INTO bans VALUES (?, ?, ?, ?, ?, ?, ?, ?)'), caught = db.prepare('INSERT OR IGNORE INTO catches VALUES (?, ?, ?, ?, ?)'), past = db.prepare('INSERT INTO history (at, target, text, who) VALUES (?, ?, ?, ?)');
   for (const [name, live, sources] of [['Honeypot host', true, ['honeypot']], ['Media server', true, ['honeypot', 'wings', 'plex']], ['Websites', true, ['honeypot', 'wings']], ['Desktops', false, ['honeypot']]] as const) {
     await call('/api/servers/add', { name, kind: name === 'Websites' ? 'cloudflare' : 'linux' });
@@ -44,10 +44,10 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
   for (const name of ['Microsoft .NET', 'Confluence', 'Jellyfin', 'WordPress']) await call('/api/software/add', { name });
   await call('/api/keys/add', { name: 'Home Assistant', scope: 'read' });
   await call('/api/people/add', { email: 'sam@example.com', name: 'Sam' });
-  await call('/api/settings', { APP_HOSTNAME: 'nottonight.example.com', SMTP_HOST: 'smtp.example.com', SMTP_FROM: 'nottonight@example.com', ALERT_EMAILS: 'alex@example.com' });
+  await call('/api/settings', { APP_HOSTNAME: 'nottoday.example.com', SMTP_HOST: 'smtp.example.com', SMTP_FROM: 'nottoday@example.com', ALERT_EMAILS: 'alex@example.com' });
   await call('/api/backups/make', {});
   db.exec('DELETE FROM history'); // setting all this up isn't worth showing
-  const names: Record<string, string> = { honeypot: 'Honeypot', wings: 'Wings', plex: 'Plex', nottonight: 'NotTonight' };
+  const names: Record<string, string> = { honeypot: 'Honeypot', wings: 'Wings', plex: 'Plex', nottoday: 'NotToday' };
   for (let i = 27; i >= 0; i--) {
     const [engine, reason, scenario, n] = kinds[i % kinds.length], value = `${nets[i % 3]}.${(i * 47 + 66) % 200 + 1}`, country = from[(i * 7) % from.length], since = now - i * 8 * 60_000 - 90_000;
     ban.run(engine, value, since + 4 * HOUR, since, reason, scenario, n + (i % 3), country);
@@ -95,7 +95,7 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
 /** Every path the pages ask for, answered by the real server. */
 export async function demoData(): Promise<Demo> {
   const dir = join(tmpdir(), `nt-demo-${process.pid}`), password = randomBytes(12).toString('hex'), db = openDb(':memory:'), now = Date.now();
-  const engines = [['honeypot', 'Honeypot'], ['wings', 'Wings'], ['plex', 'Plex'], ['nottonight', 'NotTonight']].map(([id, name]): Engine => ({ id, name, url: 'http://192.0.2.10:8080', user: '', password: '', error: '', answered: now, metrics: '', reading: { lines: 48_210, at: now } }));
+  const engines = [['honeypot', 'Honeypot'], ['wings', 'Wings'], ['plex', 'Plex'], ['nottoday', 'NotToday']].map(([id, name]): Engine => ({ id, name, url: 'http://192.0.2.10:8080', user: '', password: '', error: '', answered: now, metrics: '', reading: { lines: 48_210, at: now } }));
   const env = { APP_PASSWORD: password, BACKUP_DIR: join(dir, 'backups'), PROTECTION: 'crowdsec', PROTECTION_DIR: join(dir, 'protection'), CONFIG_INSTANCES_0_ID: 'honeypot', CONFIG_INSTANCES_0_NAME: 'Honeypot', CONFIG_INSTANCES_0_LAPI_URL: 'http://192.0.2.10:8080' };
   const s = createServer(createHandler({ db, engines, settings: openSettings(db, env, openVault(db, randomBytes(16).toString('hex'))), doFetch: () => Promise.reject(new Error('offline')) }));
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
@@ -117,7 +117,7 @@ export async function demoData(): Promise<Demo> {
     for (const p of [...paths].sort()) { const r = await call(p); if (r.status === 200 && typeof r.body === 'object') answers[p] = r.body; }
     const at = answers['/api/state'] as { me: string; meHome: boolean; honeypot: object; bans: { value: string }[] };
     at.me = '203.0.113.250'; at.meHome = false;
-    answers['/api/honeypot/line'] = { line: `restrict,command="tail -q -n +1 -F /srv/honeypot/logs/cowrie.json /srv/honeypot/logs/opencanary.json" ssh-ed25519 (your own key) nottonight` };
+    answers['/api/honeypot/line'] = { line: `restrict,command="tail -q -n +1 -F /srv/honeypot/logs/cowrie.json /srv/honeypot/logs/opencanary.json" ssh-ed25519 (your own key) nottoday` };
     Object.assign(answers['/api/protection'] as object, { wall: '', stopped: 12, caught: 3, last: { at: now - 25 * 60_000, kind: 'attack', address: '203.0.113.88' } });
     Object.assign(at.honeypot, { set: true, status: 'connected', error: '' }); // nothing real to connect to
     const ask = async (path: string, body: unknown) => { answers[asked(path, body)] = (await call(path, body)).body; };

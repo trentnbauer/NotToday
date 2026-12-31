@@ -76,7 +76,7 @@ const factors = (): Kid[] => {
     h('div', { class: 'card rows' },
       h('div', {}, h('div', {}, tl('Authenticator app'), h('div', { class: 'muted small' }, a.totp ? tl('On. Recovery codes left: {n}', { n: a.codes }) : tl('Off'))), a.totp ? button(tl('Turn off'), () => dialog(tl('Turn off the authenticator app?'), [h('p', {}, tl('Your recovery codes stop working too.'))], { text: tl('Turn off'), cls: 'danger', ok: () => change('/api/me/totp/off', {}) }), 'sm', 'totp') : button(tl('Add'), () => addTotp().catch(say), 'sm', 'totp')),
       a.passkeys.map((p) => h('div', {}, h('div', {}, tl('Passkey: {name}', { name: p.name }), h('div', { class: 'muted small' }, tl('Added {date}', { date: when(p.at) }))), button(tl('Remove'), () => dialog(tl('Remove the passkey {name}?', { name: p.name }), [h('p', {}, tl('You can’t sign in with it any more. Delete it on your device as well.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/me/passkeys/remove', { id: p.id }) }), 'sm', p.id))),
-      h('div', {}, h('div', {}, tl('Add a passkey'), !canPasskey() && h('div', { class: 'muted small' }, tl('Only when NotTonight is opened over https.'))), h('button', { type: 'button', class: 'sm', disabled: !canPasskey(), 'data-k': 'addpasskey', onclick: addPasskey }, tl('Add'))))];
+      h('div', {}, h('div', {}, tl('Add a passkey'), !canPasskey() && h('div', { class: 'muted small' }, tl('Only when NotToday is opened over https.'))), h('button', { type: 'button', class: 'sm', disabled: !canPasskey(), 'data-k': 'addpasskey', onclick: addPasskey }, tl('Add'))))];
 };
 function account(): Kid[] {
   const password = () => {
@@ -85,7 +85,7 @@ function account(): Kid[] {
   };
   return [live(() => {
     const a = st.account;
-    return [a.open ? h('div', { class: 'card notice bad' }, h('strong', {}, tl('AUTH_DISABLE is true in .env, so anyone who can reach NotTonight can use it.'))) : null,
+    return [a.open ? h('div', { class: 'card notice bad' }, h('strong', {}, tl('AUTH_DISABLE is true in .env, so anyone who can reach NotToday can use it.'))) : null,
       !a.id && !a.open && h('div', { class: 'card notice' }, h('div', {}, h('strong', {}, tl('You are signed in without an account of your own')), h('p', { class: 'muted small' }, tl('Add yourself under People. Then you can use a second step, and leave APP_PASSWORD empty.')))),
       !!a.id && h('p', {}, tl('Signed in as {email}', { email: a.email })),
       !!a.id && h('div', { class: 'row' }, button(a.password ? tl('Change password') : tl('Set a password'), password, '', 'pw')),
@@ -98,7 +98,7 @@ function account(): Kid[] {
 /** "Firefox on Windows", from what the browser sends. */
 const browser = (a: string) => { const b = /(Edg|OPR|Firefox|Chrome|Safari)\//.exec(a)?.[1], os = /Windows|Android|iPhone|iPad|Mac OS X|Linux/.exec(a)?.[0]; return [({ Edg: 'Edge', OPR: 'Opera' } as Record<string, string>)[b ?? ''] ?? b, os].filter(Boolean).join(', ') || a.slice(0, 40); };
 /** The whole page for someone who has to add a second step before anything else. */
-export const ownPage = (): Kid[] => [h('h1', {}, tl('Add a second step')), h('p', { class: 'muted' }, tl('NotTonight asks everyone for one. Add it to go on.')), live(() => (st.account.mustEnrol ? factors() : [h('div', { class: 'row' }, button(tl('Go on'), () => location.reload(), 'primary'))])), h('div', { class: 'row' }, button(tl('Sign out'), signOut))];
+export const ownPage = (): Kid[] => [h('h1', {}, tl('Add a second step')), h('p', { class: 'muted' }, tl('NotToday asks everyone for one. Add it to go on.')), live(() => (st.account.mustEnrol ? factors() : [h('div', { class: 'row' }, button(tl('Go on'), () => location.reload(), 'primary'))])), h('div', { class: 'row' }, button(tl('Sign out'), signOut))];
 
 // ---- People ----
 
@@ -125,7 +125,7 @@ function people(): Kid[] {
 const CHOICES: Record<string, string> = { optional: tl('Optional, each person decides'), required: tl('Required for everyone'), daily: tl('Every day'), weekly: tl('Every week'), off: tl('Never'), google: 'Google', microsoft: 'Microsoft Entra', github: 'GitHub', oidc: tl('Another OpenID Connect server'), '': tl('None') };
 const HINTS: Record<string, () => string> = {
   PROTECT_CHALLENGE: () => tl('With Cloudflare Turnstile, for 12 hours or until the next ban. They still have to sign in after that. If Turnstile can’t be used, they stay kept out.'),
-  PUBLIC_VIEW: () => tl('Anyone who can reach NotTonight then sees who attacks, who is blocked, the honeypot and the charts, but can’t change anything. They don’t see settings, accounts, servers, log lines, your visitors, the software you run or addresses you never block. With Cloudflare Access in front, people still have to sign in there first.'),
+  PUBLIC_VIEW: () => tl('Anyone who can reach NotToday then sees who attacks, who is blocked, the honeypot and the charts, but can’t change anything. They don’t see settings, accounts, servers, log lines, your visitors, the software you run or addresses you never block. With Cloudflare Access in front, people still have to sign in there first.'),
   ALERT_EMAILS: () => tl('For example when an engine or server stops answering, or an attack starts.'),
   WEEKLY_SUMMARY: () => tl('Who attacked, what was blocked and anything unusual, on Mondays at 8:00.'),
   ACCESS_EMAILS: () => tl('Email addresses, or a whole domain such as @example.com. They get an account the first time they sign in with a provider.'),
@@ -160,7 +160,7 @@ function signingIn(): Kid[] {
     if (isNew) type.value = 'google';
     type.querySelector('option[value=""]')?.remove();
     const set = () => { issuer.hidden = !['oidc', 'microsoft'].includes(type.value); }; set(); type.addEventListener('change', set);
-    dialog(isNew ? tl('Add a provider') : tl('Change the provider'), [h('p', { class: 'muted small' }, tl('Register NotTonight with the provider first, with this redirect address:')), h('pre', { tabindex: 0 }, `${here()}/auth/callback`), ...rows], { text: tl('Save'), cls: 'primary', ok: () => send(inputs).then(again) });
+    dialog(isNew ? tl('Add a provider') : tl('Change the provider'), [h('p', { class: 'muted small' }, tl('Register NotToday with the provider first, with this redirect address:')), h('pre', { tabindex: 0 }, `${here()}/auth/callback`), ...rows], { text: tl('Save'), cls: 'primary', ok: () => send(inputs).then(again) });
   };
   const used = all.filter((p) => of(p, 'TYPE').value), free = all.find((p) => !of(p, 'TYPE').value && !of(p, 'TYPE').locked);
   return [settingsCard(tl('Rules'), null, group('signin')),
@@ -168,7 +168,7 @@ function signingIn(): Kid[] {
     used.length ? h('div', { class: 'card rows' }, used.map((p) => h('div', {}, h('div', {}, of(p, 'NAME').value || CHOICES[of(p, 'TYPE').value], h('div', { class: 'muted small' }, of(p, 'CLIENT_ID').value && of(p, 'CLIENT_SECRET').set ? CHOICES[of(p, 'TYPE').value] : tl('Not finished: it needs a client ID and secret'))),
       h('div', { class: 'row' }, button(tl('Change'), () => edit(p), 'sm'), !p.xs.some((x) => x.locked) && button(tl('Remove'), () => dialog(tl('Remove {name}?', { name: of(p, 'NAME').value || CHOICES[of(p, 'TYPE').value] }), [h('p', {}, tl('Nobody can sign in with it any more. Accounts stay.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/settings', Object.fromEntries(p.xs.map((x) => [x.name, '']))).then(again) }), 'sm'))))) : null,
     h('div', { class: 'row' }, free && button(tl('Add a provider'), () => edit(free))),
-    h('h2', {}, tl('Check that a person is there')), settingsCard('Cloudflare Turnstile', tl('Keeps password-guessing programs off the sign-in page. It starts five minutes after NotTonight does, so wrong keys can’t lock you out: restart to get in.'), group('turnstile'))];
+    h('h2', {}, tl('Check that a person is there')), settingsCard('Cloudflare Turnstile', tl('Keeps password-guessing programs off the sign-in page. It starts five minutes after NotToday does, so wrong keys can’t lock you out: restart to get in.'), group('turnstile'))];
 }
 
 // ---- Cloudflare tunnel ----
@@ -176,17 +176,17 @@ function signingIn(): Kid[] {
 const TUNNEL: Record<State['tunnel']['status'], () => string> = { off: () => tl('Off'), starting: () => tl('Connecting'), connected: () => tl('Connected'), broken: () => tl('Not working') };
 function tunnel(): Kid[] {
   const outside = (href: string, text: string) => h('a', { href, target: '_blank', rel: 'noreferrer' }, text);
-  return [h('p', { class: 'muted' }, tl('Reach NotTonight from anywhere without opening a port.')), h('br'),
+  return [h('p', { class: 'muted' }, tl('Reach NotToday from anywhere without opening a port.')), h('br'),
     live(() => { const t = st.tunnel; return [h('div', { class: 'card ticks form' }, h('strong', { class: t.status === 'connected' ? 'ok' : t.status === 'broken' ? 'bad' : '' }, t.busy ? tl('Setting it up at Cloudflare') : TUNNEL[t.status]()),
       !!t.error && h('p', { class: 'bad small' }, tlog(t.error)), !!t.problem && h('p', { class: 'bad small' }, tlog(t.problem)),
       !!t.host && t.status === 'connected' && h('p', {}, outside(`https://${t.host}/`, t.host)),
-      t.enabled && h('p', { class: 'muted small' }, !t.access ? tl('No Cloudflare Access in front: anyone can reach the sign-in page.') : t.managed ? tl('Cloudflare Access lets in: {list}', { list: t.allow.join(', ') || tl('nobody yet') }) : tl('NotTonight checks that Cloudflare Access let each visitor in.')),
+      t.enabled && h('p', { class: 'muted small' }, !t.access ? tl('No Cloudflare Access in front: anyone can reach the sign-in page.') : t.managed ? tl('Cloudflare Access lets in: {list}', { list: t.allow.join(', ') || tl('nobody yet') }) : tl('NotToday checks that Cloudflare Access let each visitor in.')),
       h('div', { class: 'row' }, t.enabled && button(tl('Try again'), () => act('/api/tunnel/sync', {}), 'sm', 'tsync'), t.lines.length > 0 && button(tl('Log'), () => dialog(tl('Tunnel log'), [h('pre', { class: 'log', tabindex: 0 }, t.lines.join('\n'))]), 'sm', 'tlog')))]; }), h('br'),
-    settingsCard(tl('Set up by NotTonight'), [tl('NotTonight makes the tunnel, the address and the login in front of it, and keeps them in step with People. Make a token with the permissions Cloudflare Tunnel, DNS and Access: Apps and Policies (Edit), and Access: Organizations (Read).'), ' ', outside('https://dash.cloudflare.com/profile/api-tokens', tl('Make a token'))], group('tunnel')),
-    h('h2', {}, tl('Or a tunnel you made yourself')), settingsCard(tl('Tunnel from the Cloudflare dashboard'), tl('With a tunnel token here, NotTonight only runs the tunnel. Send its address to http://127.0.0.1:3000 at Cloudflare. If Cloudflare Access is in front, fill in its team domain and audience tag, so NotTonight checks it too.'), group('tunnel-own'))];
+    settingsCard(tl('Set up by NotToday'), [tl('NotToday makes the tunnel, the address and the login in front of it, and keeps them in step with People. Make a token with the permissions Cloudflare Tunnel, DNS and Access: Apps and Policies (Edit), and Access: Organizations (Read).'), ' ', outside('https://dash.cloudflare.com/profile/api-tokens', tl('Make a token'))], group('tunnel')),
+    h('h2', {}, tl('Or a tunnel you made yourself')), settingsCard(tl('Tunnel from the Cloudflare dashboard'), tl('With a tunnel token here, NotToday only runs the tunnel. Send its address to http://127.0.0.1:3000 at Cloudflare. If Cloudflare Access is in front, fill in its team domain and audience tag, so NotToday checks it too.'), group('tunnel-own'))];
 }
 
-// ---- Protection of NotTonight itself ----
+// ---- Protection of NotToday itself ----
 
 type Protection = { on: boolean; disabled: boolean; problem: string; wall: string | null; stopped: number; last: { at: number; kind: string; address: string } | null; caught: number; passed: { at: number; address: string } | null; ask: 'ready' | 'off' | 'keys' | 'soon' };
 const KINDS: Record<string, () => string> = { auth: () => tl('a wrong sign-in'), probe: () => tl('looking for weak spots'), flood: () => tl('too many requests'), attack: () => tl('a known attack') };
@@ -199,10 +199,10 @@ const ASK: Record<Protection['ask'], (p: Protection) => string> = {
 function protection(): Kid[] {
   const asking = () => st.settings.some((x) => x.name === 'PROTECT_CHALLENGE' && x.value === 'true');
   const state = (p: Protection) => (p.disabled ? tl('Switched off by PROTECTION_DISABLE in .env') : !p.on ? tl('No bans yet, only the limit below') : p.problem ? tl('Not working') : tl('CrowdSec is watching'));
-  return [h('p', { class: 'muted' }, tl('Keeps out whoever guesses at the sign-in of NotTonight itself. Home addresses, the never-block list and people who are signed in are always let through.')), h('br'),
+  return [h('p', { class: 'muted' }, tl('Keeps out whoever guesses at the sign-in of NotToday itself. Home addresses, the never-block list and people who are signed in are always let through.')), h('br'),
     later<Protection>('/api/protection', (p) => [
       h('div', { class: 'card ticks form' }, h('strong', { class: !p.on || p.disabled ? '' : p.problem ? 'bad' : 'ok' }, state(p)), !p.on
-        ? [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)), h('p', { class: 'muted small' }, tl('Start NotTonight with compose.crowdsec.yaml to ban addresses that keep trying. The Protection page of the wiki shows how.'))]
+        ? [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)), h('p', { class: 'muted small' }, tl('Start NotToday with compose.crowdsec.yaml to ban addresses that keep trying. The Protection page of the wiki shows how.'))]
         : [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)),
           h('p', { class: 'muted small' }, p.last ? tl('Last bad visit: {kind} from {address}, {time} ago', { kind: KINDS[p.last.kind](), address: p.last.address, time: span(Date.now() - p.last.at) }) : tl('No bad visits since the last start.')),
           h('p', { class: 'muted small' }, tl('Kept out now: {n}', { n: num(p.caught) })),
@@ -259,10 +259,10 @@ function backups(): Kid[] {
 type EnvRow = { name: string; value: string; secret: boolean; status: 'same' | 'differs' | 'app' | 'env' };
 const STATUS: Record<EnvRow['status'], () => string> = { same: () => tl('Same in .env and the app'), differs: () => tl('Different in the app, .env wins'), app: () => tl('Saved in the app only'), env: () => tl('In .env only') };
 function envFile(): Kid[] {
-  return [h('p', { class: 'muted' }, tl('Everything NotTonight runs with now, as a .env file. Use it to move to another server, or to keep the settings with your compose file.')), h('br'),
+  return [h('p', { class: 'muted' }, tl('Everything NotToday runs with now, as a .env file. Use it to move to another server, or to keep the settings with your compose file.')), h('br'),
     later<{ allowed: boolean; on: boolean; rows: EnvRow[] }>('/api/env', (d, again) => [
       h('div', { class: 'card ticks form' }, h('strong', {}, tl('Download with every secret in it')), h('p', { class: 'muted small' }, !d.allowed ? tl('Locked by ALLOW_ENV_EXPORT in .env.') : tl('Off until you allow it, and off again after one download. You need to have signed in within the last 5 minutes. APP_SECRET_KEY is not in the file.')),
-        d.allowed && h('div', { class: 'row' }, d.on ? [button(tl('Download nottonight.env'), () => api<{ text: string }>('/api/env/file', {}).then((r) => { saveFile('nottonight.env', new Blob([r.text], { type: 'text/plain' })); again(); }, say), 'primary'), button(tl('Switch off'), () => api('/api/env/allow', { on: false }).then(again, say))]
+        d.allowed && h('div', { class: 'row' }, d.on ? [button(tl('Download nottoday.env'), () => api<{ text: string }>('/api/env/file', {}).then((r) => { saveFile('nottoday.env', new Blob([r.text], { type: 'text/plain' })); again(); }, say), 'primary'), button(tl('Switch off'), () => api('/api/env/allow', { on: false }).then(again, say))]
           : button(tl('Allow one download'), () => api('/api/env/allow', { on: true }).then(again, say)))), h('br'),
       table([tl('Variable'), tl('Value'), tl('Where it is set')], d.rows.map((r) => h('tr', {}, h('td', { class: 'mono' }, r.name), h('td', { class: r.secret ? 'muted' : 'mono', 'data-l': tl('Value') }, r.secret ? tl('Set, not shown') : r.value || tl('Empty')), h('td', { class: r.status === 'differs' ? 'bad' : '', 'data-l': tl('Where it is set') }, STATUS[r.status]()))), tl('Nothing is set yet.'))])];
 }

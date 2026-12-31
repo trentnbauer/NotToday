@@ -1,8 +1,8 @@
 # The blocker: run this on every server that should block attackers. It needs a .env file next to it with the two lines
-# NotTonight shows when you add a server (NOTTONIGHT_URL and NOTTONIGHT_KEY), then: docker compose -f compose.blocker.yaml up -d
+# NotToday shows when you add a server (NOTTODAY_URL and NOTTODAY_KEY), then: docker compose -f compose.blocker.yaml up -d
 services:
   blocker:
-    image: ${BLOCKER_IMAGE:-ghcr.io/trentnbauer/nottonight-blocker:latest}
+    image: ${BLOCKER_IMAGE:-ghcr.io/trentnbauer/nottoday-blocker:latest}
     restart: unless-stopped
     network_mode: host   # the server's own firewall, not one inside the container
     cap_drop: [ALL]
@@ -12,8 +12,8 @@ services:
     security_opt: ["no-new-privileges:${NO_NEW_PRIVILEGES:-true}"]
     environment:
       TZ: ${TZ:-Etc/UTC}
-      NOTTONIGHT_URL: ${NOTTONIGHT_URL:-}
-      NOTTONIGHT_KEY: ${NOTTONIGHT_KEY:-}
+      NOTTODAY_URL: ${NOTTODAY_URL:-}
+      NOTTODAY_KEY: ${NOTTODAY_KEY:-}
     healthcheck:
       test: ["CMD", "sh", "-c", "[ $$(( $$(date +%s) - $$(stat -c %Y /tmp/alive) )) -lt 90 ]"]
       interval: 30s

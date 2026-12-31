@@ -35,10 +35,10 @@ export function createPhone(db: DatabaseSync, settings: Settings, doFetch: typeo
 
   /** Sends one message, or throws what went wrong in words, without the address or key it was sent with. */
   async function send(id: string, text: string): Promise<void> {
-    const w = WAYS[id], used = setup(w), { url, body, headers } = w.ask(get, 'NotTonight', text.length > MOST - 200 ? `${text.slice(0, MOST - 200)}…` : text, appLink(settings));
+    const w = WAYS[id], used = setup(w), { url, body, headers } = w.ask(get, 'NotToday', text.length > MOST - 200 ? `${text.slice(0, MOST - 200)}…` : text, appLink(settings));
     let again = true;
     try {
-      const r = await doFetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'nottonight', ...headers }, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(20_000) });
+      const r = await doFetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'nottoday', ...headers }, body: JSON.stringify(body), redirect: 'manual', signal: AbortSignal.timeout(20_000) });
       if (!r.ok) {
         again = r.status === 429 || r.status >= 500;
         const o = await r.json().catch(() => null) as Record<string, unknown> | null, said = o?.description ?? o?.message ?? o?.error;

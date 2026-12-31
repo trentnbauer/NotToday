@@ -28,8 +28,8 @@ export const SETTINGS: Setting[] = [
   s('tunnel', 'TUNNEL_ENABLED', tx('Run the tunnel'), 'switch', { def: 'false' }),
   s('tunnel', 'CLOUDFLARE_API_TOKEN', tx('API token'), 'secret'),
   s('tunnel', 'CLOUDFLARE_ACCOUNT_ID', tx('Account ID'), 'text', { ok: /^[0-9a-f]{32}$/i }),
-  s('tunnel', 'APP_HOSTNAME', tx('Address, such as nottonight.example.com'), 'text', { ok: HOST }),
-  s('tunnel', 'TUNNEL_NAME', tx('Name of the tunnel at Cloudflare'), 'text', { def: 'NotTonight' }),
+  s('tunnel', 'APP_HOSTNAME', tx('Address, such as nottoday.example.com'), 'text', { ok: HOST }),
+  s('tunnel', 'TUNNEL_NAME', tx('Name of the tunnel at Cloudflare'), 'text', { def: 'NotToday' }),
   s('tunnel', 'TUNNEL_ACCESS', tx('Cloudflare Access in front: only people with an account get through'), 'switch', { def: 'true' }),
   s('tunnel-own', 'TUNNEL_TOKEN', tx('Tunnel token'), 'secret'),
   s('tunnel-own', 'ACCESS_TEAM_DOMAIN', tx('Access team domain, such as team.cloudflareaccess.com'), 'text', { ok: /^[a-z0-9-]+\.cloudflareaccess\.com$/i }),
@@ -40,7 +40,7 @@ export const SETTINGS: Setting[] = [
   s('mail', 'SMTP_USER', tx('Username')),
   s('mail', 'SMTP_PASSWORD', tx('Password'), 'secret'),
   s('mail', 'SMTP_FROM', tx('From address'), 'text', { ok: /^[^\s@<>,;]+@[^\s@<>,;]+$/ }),
-  s('mail', 'SMTP_FROM_NAME', tx('From name'), 'text', { def: 'NotTonight' }),
+  s('mail', 'SMTP_FROM_NAME', tx('From name'), 'text', { def: 'NotToday' }),
   s('mail', 'ALERT_EMAILS', tx('Who gets an email when something is wrong'), 'list', { ok: /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/ }),
   s('mail', 'WEEKLY_SUMMARY', tx('Also send them a summary every Monday'), 'switch', { def: 'true' }),
   s('ntfy', 'NTFY_URL', tx('Topic address, such as https://ntfy.sh/your-topic'), 'secret', { ok: /^https?:\/\/[^\s/@?#]+\/[\w-]{1,64}$/ }), // whoever knows a topic can read it
@@ -56,7 +56,7 @@ export const SETTINGS: Setting[] = [
   s('report', 'ABUSEIPDB_REPORT', tx('Report attackers, in public'), 'switch', { def: 'false' }),
   s('repeat', 'REPEAT_MAX_DAYS', tx('Longest block, in days (0: never longer than the engine says)'), 'number', { def: '30', min: 0, max: 365 }),
   s('protect', 'RATE_LIMIT', tx('Requests one address may make in a minute (0: no limit)'), 'number', { def: '300', min: 0, max: 100_000 }),
-  s('protect', 'PROTECT_ALL', tx('Also keep everyone out that NotTonight blocks elsewhere'), 'switch', { def: 'false' }),
+  s('protect', 'PROTECT_ALL', tx('Also keep everyone out that NotToday blocks elsewhere'), 'switch', { def: 'false' }),
   s('protect', 'PROTECT_CHALLENGE', tx('Let someone who is kept out show they are a person instead'), 'switch', { def: 'false' }),
   s('traffic', 'TRAFFIC_DOMAINS', tx('Domains to count, with commas between them'), 'list', { ok: HOST }),
   s('turnstile', 'TURNSTILE_SITE_KEY', tx('Site key')),
@@ -65,7 +65,7 @@ export const SETTINGS: Setting[] = [
 /** Only read from the environment: the ways back in, and what is needed before the app can run. They go in the exported file too. */
 export const ENV_ONLY = ['APP_PASSWORD', 'BASE_URL', 'TRUST_PROXY', 'BLOCKING_DISABLE', 'AUTH_DISABLE', 'TURNSTILE_DISABLE', 'TURNSTILE_DELAY_SECONDS', 'TUNNEL_DISABLE', 'PROTECTION_DISABLE', 'APP_IMAGE', 'APP_BIND_ADDRESS', 'APP_PORT', 'NO_NEW_PRIVILEGES', 'TZ'];
 
-/** BASE_URL as a path without a slash at the end: "/nottonight", or nothing. */
+/** BASE_URL as a path without a slash at the end: "/nottoday", or nothing. */
 export const basePath = (v = '') => { const p = (URL.canParse(v) ? new URL(v).pathname : v).trim().replace(/^\/*|\/+$/g, ''); return /^[\w.~-]+(\/[\w.~-]+)*$/.test(p) ? `/${p}` : ''; };
 export const envBool = (v: string | undefined) => /^(true|1|yes|on)$/i.test((v ?? '').trim());
 
@@ -85,7 +85,7 @@ export function secretKeys(env: NodeJS.ProcessEnv, dataDir: string): { key: stri
   return { key, old: [], done: () => {} };
 }
 
-const derive = (key: string) => Buffer.from(hkdfSync('sha256', key, 'nottonight', 'secrets', 32));
+const derive = (key: string) => Buffer.from(hkdfSync('sha256', key, 'nottoday', 'secrets', 32));
 function seal(key: Buffer, name: string, text: string): string {
   const iv = randomBytes(12), c = createCipheriv('aes-256-gcm', key, iv).setAAD(Buffer.from(name)); // tied to its name, so one secret can't be swapped for another
   const body = Buffer.concat([c.update(text, 'utf8'), c.final()]);

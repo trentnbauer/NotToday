@@ -39,7 +39,7 @@ export function createEnvFile(settings: Settings) {
     file(version: string): string {
       if (!allowed || !on) throw new UserError(tx('Allow the download first.'), 403);
       if (vault.unreadable.size) throw new UserError(tx('Some saved secrets can’t be read with this APP_SECRET_KEY: {list}. Enter them again first.', { list: [...vault.unreadable].join(', ') }), 409);
-      const all = rows(), lines = [`# NotTonight ${version}, ${new Date().toISOString().slice(0, 10)}. Save it as .env next to compose.yaml. What is in it wins over what is saved in the app.`,
+      const all = rows(), lines = [`# NotToday ${version}, ${new Date().toISOString().slice(0, 10)}. Save it as .env next to compose.yaml. What is in it wins over what is saved in the app.`,
         '# It holds every secret: keep it private, and never commit it. APP_SECRET_KEY is left out: keep the one you have.', '', '# Off, so the secrets can’t be downloaded a second time.', 'ALLOW_ENV_EXPORT=false'];
       for (const group of ['Set in .env only', 'Engines', 'Settings']) { const g = all.filter((r) => r.group === group); if (g.length) lines.push('', `# ${group}`, ...g.map((r) => envLine(r.name, r.value))); }
       on = false;

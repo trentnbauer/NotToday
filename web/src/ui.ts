@@ -87,7 +87,7 @@ export async function api<T = Record<string, never>>(path: string, body?: unknow
   let r: Response;
   try {
     r = await fetch(`.${path}`, body === undefined ? { headers: { 'x-lang': lang() } } : { method: 'POST', headers: { 'content-type': 'application/json', 'x-lang': lang() }, body: JSON.stringify(body) }); // relative, so it works under a BASE_URL
-  } catch { throw new Error(tl('NotTonight can’t be reached. Check that it is running.')); }
+  } catch { throw new Error(tl('NotToday can’t be reached. Check that it is running.')); }
   const out = await r.json().catch(() => ({}));
   if (r.status === 401) needSignIn(out.error);
   if (!r.ok) throw new Error(out.error ?? tl('Something went wrong. The container’s log says what.'));
@@ -164,7 +164,7 @@ export const status = (s: Server) => !s.seen ? h('span', { class: 'muted' }, tl(
 export const KINDS: Record<Server['kind'], () => string> = { linux: () => tl('A Linux server, with its own firewall'), cloudflare: () => tl('Cloudflare, for websites behind it'), proxmox: () => tl('Proxmox VE, for every machine on it') };
 
 /** What a page says while no CrowdSec engine is set up. */
-export const noEngines = (): Kid[] => [tl('No engines yet. They are set in the .env file.'), ' ', h('a', { href: 'https://github.com/trentnbauer/NotTonight/wiki/Installation', target: '_blank', rel: 'noreferrer' }, tl('How to add one'))];
+export const noEngines = (): Kid[] => [tl('No engines yet. They are set in the .env file.'), ' ', h('a', { href: 'https://github.com/trentnbauer/NotToday/wiki/Installation', target: '_blank', rel: 'noreferrer' }, tl('How to add one'))];
 
 let rowId = 0;
 /** Ties a row's buttons to its first cell, so a screen reader says which row a "Remove" belongs to. */
