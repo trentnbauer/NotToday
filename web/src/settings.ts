@@ -3,7 +3,7 @@ import { lang, LANGS, locale, setLang, tl, tlog } from '../../lib/i18n.ts';
 import { honeypotSettings } from './honeypot.ts';
 import { canPasskey, newPasskey } from './passkey.ts';
 import { qr } from './qr.ts';
-import { act, api, button, change, dialog, field, h, head, here, type Kid, live, load, num, redraw, select, type Setting, span, st, type State, table, toast } from './ui.ts';
+import { act, api, button, change, dialog, field, h, head, here, type Kid, live, load, num, redraw, select, type Setting, span, st, type State, table, tabOf, toast } from './ui.ts';
 
 export const themePicker = (cls = 'sm') => { const s = select({ class: cls, 'aria-label': tl('Theme'), onchange: () => { window.theme.set(s.value); for (const o of document.querySelectorAll<HTMLSelectElement>('[data-theme-pick]')) o.value = s.value; }, 'data-theme-pick': true }, [['system', tl('System theme')], ['light', tl('Light')], ['dark', tl('Dark')]], window.theme.get()); return s; };
 export function showKey(title: string, text: string, value: string): void {
@@ -271,7 +271,7 @@ function envFile(): Kid[] {
 
 const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel }, protection: { name: () => tl('Protection'), page: protection }, honeypot: { name: () => tl('Honeypot'), page: honeypotSettings }, phone: { name: () => tl('Phone alerts'), page: phone }, email: { name: () => tl('Email'), page: email }, backups: { name: () => tl('Backups'), page: backups }, env: { name: () => tl('Env file'), page: envFile } };
 export function settingsPage(): Kid[] {
-  const hash = location.hash.split('/')[1] ?? '', id = hash in TABS ? hash : 'general';
+  const id = tabOf(TABS, location.hash);
   requestAnimationFrame(() => { const tab = document.querySelector<HTMLElement>('.tabs [aria-current]'), box = tab?.parentElement; if (tab && box) box.scrollLeft = tab.offsetLeft - box.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2; }); // on a phone the tabs scroll
   return [head(tl('Settings'), tl('Version {version}', { version: st.version })), h('div', { class: 'tabs', role: 'navigation', 'aria-label': tl('Settings') }, Object.entries(TABS).map(([k, t]) => h('a', { href: `#settings/${k}`, 'aria-current': k === id && 'page' }, t.name()))), ...TABS[id].page()];
 }

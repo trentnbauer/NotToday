@@ -1,7 +1,7 @@
 // The Traffic page: who visits, what is counted, and what to expect next.
 import { locale, tl, tlog } from '../../lib/i18n.ts';
 import { group, settingsCard } from './settings.ts';
-import { act, api, button, country, h, head, type Kid, live, num, redraw, select, span, st, table, toast } from './ui.ts';
+import { act, api, button, country, h, head, type Kid, live, num, redraw, select, span, st, table, tabOf, toast } from './ui.ts';
 
 export type View = {
   totals: { source: string; visitors: number; passed: number; stopped: number }[]; more: boolean;
@@ -71,7 +71,7 @@ function expected(block: Block): Kid[] {
 
 const TABS: Record<string, { name: () => string; page: (block: Block) => Kid[] }> = { visitors: { name: () => tl('Visitors'), page: visitors }, forecast: { name: () => tl('Forecast'), page: expected } };
 export function trafficPage(block: Block): Kid[] {
-  const hash = location.hash.split('/')[1] ?? '', id = hash in TABS ? hash : 'visitors';
+  const id = tabOf(TABS, location.hash);
   return [head(tl('Traffic'), id === 'forecast' ? tl('What to expect, from what was caught before') : tl('Who visits, and who was stopped')),
     h('div', { class: 'tabs', role: 'navigation', 'aria-label': tl('Traffic') }, Object.entries(TABS).map(([k, t]) => h('a', { href: `#traffic/${k}`, 'aria-current': k === id && 'page' }, t.name()))), ...TABS[id].page(block)];
 }

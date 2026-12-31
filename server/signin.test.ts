@@ -184,20 +184,24 @@ test('signing in with a provider', async (t) => {
     Object.assign(p, { claims, nonce: o.nonce ?? q.get('nonce') });
     const back = await (o.other ? browser() : b)(`/auth/callback?code=c&state=${q.get('state')}`);
     if (!o.other && !o.nonce) assert.equal(createHash('sha256').update(p.asked!.get('code_verifier')!).digest('base64url'), q.get('code_challenge'));
-    return { b, to: decodeURIComponent(back.location!) };
+    return { b, to: back.location!, why: back.location === '/#error=' ? ok(await b('/api/signin')).failed : '' };
   };
-  assert.match((await go()).to, /ann@example\.com has no account here/);
+  const no = await go();
+  assert.match(no.why, /ann@example\.com has no account here/);
+  assert.equal(ok(await no.b('/api/signin')).failed, ''); // said once
   ok(await owner('/api/people/add', { email: 'ann@example.com' }));
   const good = await go();
   assert.equal(good.to, '/');
   assert.equal(ok(await good.b('/api/state')).account.email, 'ann@example.com');
   for (const bad of [await go({ aud: 'other' }), await go({ exp: 1 }), await go({ iss: 'https://evil.example' }), await go({}, { nonce: 'other' }), await go({ email_verified: false }), await go({}, { other: true })]) { assert.match(bad.to, /^\/#error=/); assert.equal((await bad.b('/api/state')).status, 401); }
   p.alg = 'none'; assert.match((await go()).to, /^\/#error=/); p.alg = 'RS256';
-  assert.match((await go({ email: 'bob@friends.example' })).to, /no account/);
+  assert.match((await go({ email: 'bob@friends.example' })).why, /no account/);
   settings.save({ ACCESS_EMAILS: '@friends.example' });
   assert.equal((await go({ email: 'bob@friends.example' })).to, '/');
-  assert.match((await go({ email: 'bob@notfriends.example' })).to, /no account/);
-  assert.match(decodeURIComponent((await browser()('/auth/start?p=2')).location!), /common/);
+  assert.match((await go({ email: 'bob@notfriends.example' })).why, /no account/);
+  const shared = browser();
+  await shared('/auth/start?p=2');
+  assert.match(ok(await shared('/api/signin')).failed, /common/);
   // A provider is only the first step for someone who has a second one.
   const { secret } = ok(await good.b('/api/me/totp/start', {}));
   ok(await good.b('/api/me/totp/confirm', { code: codeAt(secret, stepNow()) }));
