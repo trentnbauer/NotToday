@@ -18,10 +18,11 @@ docker exec -d "$name" sh -c 'HOME=/tmp exec cloudflared tunnel --no-autoupdate 
 url=''
 for _ in $(seq 60); do url="$(docker exec "$name" grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/quick.log | head -1 || true)"; [ -n "$url" ] && break; sleep 1; done
 [ -n "$url" ] || fail "no address from trycloudflare.com"
-# Goes to Cloudflare's address for all these tunnels, so it doesn't wait for a DNS record of a name that is seconds old.
+# Goes to Cloudflare's address for all these tunnels, so no resolver can remember the name as missing.
+# Cloudflare sometimes publishes a new name 5 to 20 minutes late (github.com/cloudflare/cloudflared/issues/1835), hence the long wait.
 host="${url#https://}"
 status() { curl -sS -m 10 --connect-to "$host:443:trycloudflare.com:443" -o /dev/null -w '%{http_code}' "$url$1" 2>/tmp/nt-tunnel-curl.log || true; }
-for _ in $(seq 60); do [ "$(status /healthz)" = 200 ] && break; sleep 2; done
+for _ in $(seq 300); do [ "$(status /healthz)" = 200 ] && break; sleep 5; done
 [ "$(status /healthz)" = 200 ] || fail "/healthz can't be reached through the tunnel: $(status /healthz) $(cat /tmp/nt-tunnel-curl.log) DNS: $(curl -sS -m 10 -H 'accept: application/dns-json' "https://1.1.1.1/dns-query?name=$host" 2>&1 || true)"
 echo "ok: the app answers through a real tunnel"
 for path in / /api/signin /web/src/main.ts; do [ "$(status $path)" = 403 ] || fail "$path is open without Cloudflare Access: $(status $path)"; done

@@ -23,13 +23,13 @@ APP_IMAGE=nottonight:ci BLOCKER_IMAGE=nottonight-blocker:ci docker/crowdsec/test
 
 ## The test of NotTonight's own protection
 
-`docker/protect/test.sh crowdsec` and `docker/protect/test.sh fail2ban` start the compose files the way users do, from a folder with nothing else in it. One visitor guesses passwords and gets banned, another mistypes once and doesn't. It also runs in CI:
+`docker/protect/test.sh` starts the compose files the way users do, from a folder with nothing else in it. One visitor guesses passwords and gets banned, another mistypes once and doesn't. It also runs in CI:
 
 ```bash
-APP_IMAGE=nottonight:ci docker/protect/test.sh crowdsec
+APP_IMAGE=nottonight:ci docker/protect/test.sh
 ```
 
-What the two containers start with is in `docker/protect/`. It ships in NotTonight's image, which copies it to the shared volume at every start, so users never download it.
+What the engine starts with is in `docker/protect/`. It ships in NotTonight's image, which copies it to the shared volume at every start, so users never download it.
 
 ## Setting up a new repository from the template
 
