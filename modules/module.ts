@@ -1,6 +1,8 @@
 // What every blocker that isn't the Linux one shares: asking NotToday for the list, reporting back, and lifting everything when it should.
 // A blocker only says how its own firewall takes a list. See the wiki's Writing a blocker page.
 import { writeFileSync } from 'node:fs';
+import { Agent } from 'node:http';
+import { connect } from 'node:tls';
 import { tx } from '../lib/i18n.ts';
 import { isPrivate, parseNet, tooBroad } from '../lib/net.ts';
 
@@ -95,6 +97,24 @@ export function createRunner(blocker: Blocker, { url, key, doFetch = fetch, now 
   }
   return { tick, lift: (gone = false) => lift(gone, 'Stopped. All blocks are lifted.'), done: () => lifted };
 }
+
+/** Where a request to a firewall's own https address goes. With a fingerprint, only the certificate that has it is accepted, and nothing is sent before that is checked. `wrong` is what to say about another one. */
+export function secure(url: string, fingerprint: string, wrong: string): { agent: Agent; host: string; port: number } {
+  const { hostname, port: p } = new URL(url), host = hostname.replace(/^\[|\]$/g, ''), port = Number(p || 443), pin = fingerprint.replaceAll(':', '').toUpperCase();
+  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
+  agent.createConnection = ((_: unknown, done: (e: Error | null, s?: unknown) => void) => {
+    const s = connect({ host, port, servername: /[a-z]/i.test(host) && !host.includes(':') ? host : undefined, rejectUnauthorized: !pin }, () => {
+      const got = s.getPeerCertificate().fingerprint256?.replaceAll(':', '');
+      if (!pin || got === pin) return done(null, s);
+      s.destroy();
+      done(new Error(wrong));
+    });
+    s.once('error', (e) => done(e));
+  }) as never;
+  return { agent, host, port };
+}
+/** The error codes of a certificate nobody vouches for. */
+export const UNTRUSTED = /CERT|SIGNED|SIGNATURE|ALTNAME/;
 
 /** A setting that has to be there. */
 export function need(name: string, ok = /./): string {

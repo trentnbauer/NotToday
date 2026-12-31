@@ -148,7 +148,7 @@ function drawLines(): void {
 }
 
 /** The lines each blocker needs besides NotToday's own two. */
-const EXTRA: Record<string, string> = { cloudflare: '\nCLOUDFLARE_API_TOKEN=\nCLOUDFLARE_ACCOUNT_ID=\nCLOUDFLARE_DOMAINS=', proxmox: '\nPROXMOX_URL=\nPROXMOX_TOKEN_ID=\nPROXMOX_TOKEN_SECRET=\nPROXMOX_FINGERPRINT=' };
+const EXTRA: Record<string, string> = { cloudflare: '\nCLOUDFLARE_API_TOKEN=\nCLOUDFLARE_ACCOUNT_ID=\nCLOUDFLARE_DOMAINS=', proxmox: '\nPROXMOX_URL=\nPROXMOX_TOKEN_ID=\nPROXMOX_TOKEN_SECRET=\nPROXMOX_FINGERPRINT=', unifi: '\nUNIFI_URL=\nUNIFI_API_KEY=\nUNIFI_SITE=\nUNIFI_FINGERPRINT=' };
 function serversPage(): Kid[] {
   const add = () => {
     const n = h('input', { required: true, maxlength: 60, autofocus: true, autocomplete: 'off' }), kind = select({}, Object.entries(KINDS).map(([k, t]): [string, string] => [k, t()]), 'linux');
@@ -165,10 +165,10 @@ function serversPage(): Kid[] {
   return [head(tl('Servers'), tl('What finds attackers, and what blocks them'), button(tl('Add a server'), add, 'primary')), live(() => [...waiting(),
     h('h2', {}, tl('Blocking')), table([tl('Server'), tl('Status'), tl('On its list'), tl('Most it can take'), ''], st.servers.map((s) => {
       const max = h('input', { class: 'max', type: 'number', min: 0, max: 100000, value: s.max, 'data-k': `max${s.id}`, 'aria-label': tl('Most entries {server} can take', { server: s.name }), onchange: () => act('/api/servers/max', { id: s.id, max: Number(max.value) }, tl('Saved')) });
-      return h('tr', {}, h('td', {}, s.name, s.kind !== 'linux' && h('div', { class: 'muted small' }, s.kind === 'cloudflare' ? 'Cloudflare' : 'Proxmox VE')), h('td', {}, status(s), countriesInfo(s), s.kind === 'cloudflare' && asks(s), !!s.problem && !silent(s) && h('div', { class: 'small' }, tlog(s.problem))), h('td', { 'data-l': tl('On its list') }, num(s.size), !!s.over && h('div', { class: 'bad small' }, tl('{n} didn’t fit', { n: num(s.over) }))), h('td', { 'data-l': tl('Most it can take') }, max),
+      return h('tr', {}, h('td', {}, s.name, s.kind !== 'linux' && h('div', { class: 'muted small' }, { cloudflare: 'Cloudflare', proxmox: 'Proxmox VE', unifi: 'UniFi' }[s.kind])), h('td', {}, status(s), countriesInfo(s), s.kind === 'cloudflare' && asks(s), !!s.problem && !silent(s) && h('div', { class: 'small' }, tlog(s.problem))), h('td', { 'data-l': tl('On its list') }, num(s.size), !!s.over && h('div', { class: 'bad small' }, tl('{n} didn’t fit', { n: num(s.over) }))), h('td', { 'data-l': tl('Most it can take') }, max),
         h('td', { class: 'act' }, h('div', {}, s.mode === 'live' || s.paused ? button(tl('Back to test mode'), () => act('/api/servers/mode', { id: s.id, live: false }), 'sm', `m${s.id}`) : !st.paused && button(tl('Start blocking'), () => live2(s), 'sm', `m${s.id}`), countriesButton(s), button(tl('Remove'), () => remove(s), 'sm', `r${s.id}`))));
     }), tl('No servers yet. Add the first one to start in test mode.')),
-    st.servers.length > 0 && h('p', { class: 'muted small after' }, tl('Cloudflare can let visitors show they are a person instead of blocking them. A Linux server and Proxmox can only block: a firewall stops a visitor before there is a page to show. Proxmox can’t block whole countries: it takes one address at a time.')),
+    st.servers.length > 0 && h('p', { class: 'muted small after' }, tl('Cloudflare can let visitors show they are a person instead of blocking them. The others can only block: a firewall stops a visitor before there is a page to show. Proxmox and UniFi can’t block whole countries.')),
     h('h2', {}, tl('Engines')), table([tl('Engine'), tl('Status'), tl('Latest ban'), tl('Bans')], st.engines.map((e) => {
       const own = st.bans.filter((b) => b.sources.includes(e.id));
       return h('tr', {}, h('td', {}, e.name), h('td', {}, e.error ? h('span', { class: 'bad' }, tlog(e.error)) : h('span', { class: 'ok' }, tl('Connected')), !!e.error && !!e.answered && h('div', { class: 'muted small' }, tl('Last answered {time} ago', { time: span(st.now - e.answered) })), !!e.reading && h('div', { class: 'muted small' }, tl('Last read a log line {time} ago', { time: span(st.now - e.reading.at) }))),

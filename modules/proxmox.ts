@@ -1,12 +1,11 @@
 // The Proxmox blocker: one list for every host, virtual machine and container of a Proxmox VE cluster.
 // It fills the datacenter's "blacklist" IP set, which Proxmox's own firewall drops everywhere, and only touches the entries it made.
 // It never switches Proxmox's firewall on, and never blocks an address the hosts are managed from: a mistake there locks people out.
-import { Agent, request } from 'node:http';
-import { connect } from 'node:tls';
+import { request } from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { tx } from '../lib/i18n.ts';
 import { formatNet, type Net, parseNet, subtract } from '../lib/net.ts';
-import { type Blocker, need, run } from './module.ts';
+import { type Blocker, need, run, secure, UNTRUSTED } from './module.ts';
 
 const SET = 'blacklist', MARK = 'NotToday', HOUR = 3_600_000;
 /** Proxmox takes one address at a time. A long list is spread over several rounds, so NotToday keeps hearing from this blocker. */
@@ -15,20 +14,10 @@ export type Call = <T = unknown>(method: string, path: string, params?: Record<s
 
 /** Calls to Proxmox's API. With a fingerprint, only the certificate that has it is accepted, and the token is not sent before that is checked. */
 export function proxmox(url: string, token: string, fingerprint = ''): Call {
-  const { hostname, port } = new URL(url), host = hostname.replace(/^\[|\]$/g, ''), pin = fingerprint.replaceAll(':', '').toUpperCase();
-  const agent = new Agent({ keepAlive: true, maxSockets: 1 });
-  agent.createConnection = ((_: unknown, done: (e: Error | null, s?: unknown) => void) => {
-    const s = connect({ host, port: Number(port || 443), servername: /[a-z]/i.test(host) && !host.includes(':') ? host : undefined, rejectUnauthorized: !pin }, () => {
-      const got = s.getPeerCertificate().fingerprint256?.replaceAll(':', '');
-      if (!pin || got === pin) return done(null, s);
-      s.destroy();
-      done(new Error(tx('Proxmox’s certificate has another fingerprint than PROXMOX_FINGERPRINT.')));
-    });
-    s.once('error', (e) => done(e));
-  }) as never;
+  const to = secure(url, fingerprint, tx('Proxmox’s certificate has another fingerprint than PROXMOX_FINGERPRINT.'));
   return <T>(method: string, path: string, params?: Record<string, string | number>) => new Promise<T>((resolve, reject) => {
     const body = params ? new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString() : '', inUrl = method === 'GET' || method === 'DELETE';
-    const req = request({ agent, host, port: port || 443, method, path: `/api2/json${path}${body && inUrl ? `?${body}` : ''}`, timeout: 15_000, headers: { authorization: `PVEAPIToken=${token}`, ...(inUrl ? {} : { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(body) }) } }, (r) => {
+    const req = request({ ...to, method, path: `/api2/json${path}${body && inUrl ? `?${body}` : ''}`, timeout: 15_000, headers: { authorization: `PVEAPIToken=${token}`, ...(inUrl ? {} : { 'content-type': 'application/x-www-form-urlencoded', 'content-length': Buffer.byteLength(body) }) } }, (r) => {
       let text = '';
       r.setEncoding('utf8').on('data', (d) => { text += d; }).on('error', reject).on('end', () => {
         if (r.statusCode === 401 || r.statusCode === 403) return reject(new Error(tx('Proxmox refused the API token ({details}). It needs Sys.Audit and Sys.Modify on /.', { details: r.statusMessage ?? '' })));
@@ -37,7 +26,7 @@ export function proxmox(url: string, token: string, fingerprint = ''): Call {
       });
     });
     req.on('timeout', () => req.destroy(new Error('timeout')));
-    req.on('error', (e: NodeJS.ErrnoException) => reject(/fingerprint/.test(e.message) ? e : new Error(/CERT|SIGNED|SIGNATURE|ALTNAME/.test(e.code ?? '') ? tx('Proxmox’s certificate isn’t trusted. Put its SHA-256 fingerprint in PROXMOX_FINGERPRINT.') : tx('Proxmox can’t be reached ({details}).', { details: e.code ?? e.message }))));
+    req.on('error', (e: NodeJS.ErrnoException) => reject(/fingerprint/.test(e.message) ? e : new Error(UNTRUSTED.test(e.code ?? '') ? tx('Proxmox’s certificate isn’t trusted. Put its SHA-256 fingerprint in PROXMOX_FINGERPRINT.') : tx('Proxmox can’t be reached ({details}).', { details: e.code ?? e.message }))));
     req.end(inUrl ? undefined : body);
   });
 }

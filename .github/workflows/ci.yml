@@ -32,7 +32,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: docker compose config --quiet
-      - run: for f in compose.blocker.yaml compose.cloudflare.yaml compose.proxmox.yaml; do docker compose -f "$f" config --quiet; done
+      - run: for f in compose.blocker.yaml compose.cloudflare.yaml compose.proxmox.yaml compose.unifi.yaml; do docker compose -f "$f" config --quiet; done
       - name: Sign-in against the real Cloudflare Turnstile
         run: node --disable-warning=ExperimentalWarning scripts/turnstile-live.ts
       - name: A wrong key at the real CrowdSec CTI
@@ -137,7 +137,7 @@ jobs:
             docker pull "$BLOCKER_IMAGE"
           fi
           docker/crowdsec/test.sh
-      - name: Start the Cloudflare and Proxmox blockers from this image
+      - name: Start the Cloudflare, Proxmox and UniFi blockers from this image
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
           APP_DIGEST: ${{ steps.build.outputs.digest }}

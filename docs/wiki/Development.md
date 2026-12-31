@@ -21,7 +21,7 @@ docker build -f docker/blocker/Dockerfile -t nottoday-blocker:ci .
 APP_IMAGE=nottoday:ci BLOCKER_IMAGE=nottoday-blocker:ci docker/crowdsec/test.sh
 ```
 
-`docker/modules/test.sh` starts the Cloudflare and Proxmox blockers from the app's image. It checks that they run and report to NotToday, not that they block.
+`docker/modules/test.sh` starts the Cloudflare, Proxmox and UniFi blockers from the app's image. It checks that they run and report to NotToday, not that they block.
 
 ## The test with a real honeypot
 

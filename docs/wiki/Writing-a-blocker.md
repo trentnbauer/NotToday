@@ -1,6 +1,6 @@
 # Writing a blocker
 
-A blocker makes one firewall match NotToday's list. There are three: Linux, Cloudflare and Proxmox VE. This is how to add another, for example for a router.
+A blocker makes one firewall match NotToday's list. There are four: Linux, Cloudflare, Proxmox VE and UniFi. This is how to add another, for example for a firewall of another brand. `modules/unifi.ts` is a complete example. Pull requests are welcome, and a blocker of your own can also live outside this repository.
 
 ## The two calls
 
@@ -50,12 +50,12 @@ run('My router', {
 });
 ```
 
-An error you throw is shown as the problem and tried again a minute later. `need('ROUTER_URL')` reads a setting that has to be there.
+An error you throw is shown as the problem and tried again a minute later. `need('ROUTER_URL')` reads a setting that has to be there. `secure()` connects to a firewall that made its own certificate, and checks its fingerprint first.
 
 Then:
 
-1. Add its name to `KINDS` in `server/bans.ts` and `web/src/ui.ts`, and its settings to `EXTRA` in `web/src/main.ts`.
-2. Copy `compose.proxmox.yaml` for it. It runs from NotToday's own image, so there is nothing else to publish.
+1. Add its name to `KINDS` in `server/bans.ts` and `web/src/ui.ts`, and its settings to `EXTRA` in `web/src/main.ts`, where the table names it too. Then run `npm run i18n`.
+2. Copy `compose.proxmox.yaml` for it, and add it to `ci.yml` and `docker/modules/test.sh`. It runs from NotToday's own image, so there is nothing else to publish.
 3. Test it in `modules/modules.test.ts` against a pretend firewall that keeps what it is told, including the case where a mistake would lock someone out.
 4. Describe it on the [Blocking](Blocking) page, and say what it was tested on.
 

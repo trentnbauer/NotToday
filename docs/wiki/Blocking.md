@@ -59,7 +59,7 @@ Tick this under a Cloudflare server on the *Servers* page, and Cloudflare shows 
 | What does the blocking | Can it check for a person? |
 |---|---|
 | Cloudflare | Yes, for websites behind it. |
-| Linux server, Proxmox VE | No, only block. A firewall stops a visitor before there is a page to show. |
+| Linux server, Proxmox VE, UniFi | No, only block. A firewall stops a visitor before there is a page to show. |
 | NotToday's own pages | Yes, with [Turnstile](Protection#a-check-instead-of-a-ban). |
 
 - It needs no Turnstile keys and no extra permission on the token.
@@ -96,6 +96,40 @@ It adds the addresses to the datacenter's `blacklist` IP set, marked *NotToday*.
 
 **This has never run on a real Proxmox.** It is written from Proxmox's source code and tested against a pretend one. Try it on a machine you can reach without the network.
 
+## Your whole network, at a UniFi gateway
+
+One blocker covers everything behind a UniFi gateway. It uses UniFi's official API and the zone-based firewall, so it needs both: UniFi Network 10.1 or later on a console with UniFi OS, and the zone-based firewall switched on. NotToday never switches it on.
+
+1. In UniFi Network, open *Integrations* and make an API key, as an admin who may change the firewall. The key can do everything that admin can, so keep it safe.
+2. On the **Servers** page, choose *Add a server*, and *UniFi* as what does the blocking.
+3. Put the lines it shows in `.env`:
+   - `UNIFI_URL`: the console's address, such as `https://192.0.2.1`;
+   - `UNIFI_API_KEY`: the key;
+   - `UNIFI_SITE`: the site's name, only when the console has more than one;
+   - `UNIFI_FINGERPRINT`: the SHA-256 fingerprint of the console's certificate, unless it has a trusted one. This shows it:
+
+   ```bash
+   openssl s_client -connect 192.0.2.1:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
+   ```
+
+   ```bash
+   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/compose.unifi.yaml
+   docker compose -f compose.unifi.yaml up -d
+   ```
+
+4. Share engines with it. In test mode it writes nothing at UniFi. *Start blocking* when you are ready.
+
+It makes lists named *NotToday IPv4 1* and so on, and for each list one policy per zone that drops what comes from *External*. Lists and policies of your own stay.
+
+- **UniFi goes through its policies in order, and the first one that fits wins.** If you have a policy of your own that allows visitors from *External*, check that NotToday's come before it. Otherwise that policy still lets blocked addresses in. NotToday doesn't check this.
+- Devices on your network can't get an answer from a blocked address either.
+- New bans are gathered for up to a minute, because each change makes the gateway load its firewall again.
+- UniFi doesn't tell NotToday how many visits it stopped, so no count is shown.
+- Stopping the blocker removes its lists and policies.
+- How many addresses a gateway can take depends on the model. *Most it can take* starts at 5,000: look at the gateway's memory before you raise it.
+
+**This has never run on a real UniFi console.** It is written from Ubiquiti's description of the API and tested against a pretend one. Try it at a moment when you can reach the console from inside your network.
+
 ## Block whole countries
 
 Choose *Countries* next to a server on the **Servers** page, and nobody from the countries you tick gets into that server. Each server has its own choice, and a server in test mode only counts them, so you can see first how many visitors it would stop.
@@ -105,6 +139,7 @@ Choose *Countries* next to a server on the **Servers** page, and nobody from the
 | Linux server | With every network registered in that country, from a list that is read again every day. |
 | Cloudflare | With Cloudflare's own knowledge of where a visitor is, in the same rule as the block list. With *Check for a person* ticked, these visitors get the check too. |
 | Proxmox VE | It can't. Proxmox takes one address at a time, and a country has thousands of networks. |
+| UniFi | It can't yet. UniFi has its own country blocking, in its own settings. |
 
 **Don't lock yourself out.** Put your own public address on the **Never block** page first. NotToday warns you when you choose the country you are in:
 

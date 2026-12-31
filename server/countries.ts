@@ -68,7 +68,7 @@ export function createCountries(db: DatabaseSync, doFetch: typeof fetch = fetch)
       return { networks: lands.reduce((n, l) => n + l.entries.length, 0), v4: lands.reduce((n, l) => n + l.v4, 0) / 256, own: covers(lands, me) ? formatNet(me!) : '' };
     },
     async save(s: Server, v: unknown, me: Net | null): Promise<void> {
-      if (!CAN_COUNTRY.includes(s.kind)) throw new UserError(tx('Proxmox takes one address at a time, which is too slow for a whole country.'));
+      if (!CAN_COUNTRY.includes(s.kind)) throw new UserError(tx('Proxmox and UniFi can’t block whole countries.'));
       const { codes, lands } = await read(v), n = lands.reduce((sum, l) => sum + l.entries.length, 0);
       if (s.kind === 'linux' && n > MOST) throw new UserError(tx('Those countries have {n} networks together. The most one server can take is {max}, so choose fewer.', { n, max: MOST }));
       // Nobody can block themselves, not even with the country they are in.
