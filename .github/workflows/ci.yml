@@ -35,6 +35,11 @@ jobs:
       - run: for f in compose.blocker.yaml compose.cloudflare.yaml compose.proxmox.yaml; do docker compose -f "$f" config --quiet; done
       - name: Sign-in against the real Cloudflare Turnstile
         run: node --disable-warning=ExperimentalWarning scripts/turnstile-live.ts
+      - name: An alert through a real ntfy server
+        run: |
+          docker run -d --name ntfy -p 127.0.0.1:8099:80 binwiederhier/ntfy serve
+          for _ in $(seq 30); do curl -fs http://127.0.0.1:8099/v1/health && break; sleep 1; done
+          node --disable-warning=ExperimentalWarning scripts/ntfy-live.ts http://127.0.0.1:8099
 
   scripts:
     runs-on: ubuntu-latest

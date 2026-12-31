@@ -41,6 +41,12 @@ export const SETTINGS: Setting[] = [
   s('mail', 'SMTP_FROM', tx('From address'), 'text', { ok: /^[^\s@<>,;]+@[^\s@<>,;]+$/ }),
   s('mail', 'SMTP_FROM_NAME', tx('From name'), 'text', { def: 'NotTonight' }),
   s('mail', 'ALERT_EMAILS', tx('Who gets an email when something is wrong'), 'list', { ok: /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/ }),
+  s('mail', 'WEEKLY_SUMMARY', tx('Also send them a summary every Monday'), 'switch', { def: 'true' }),
+  s('ntfy', 'NTFY_URL', tx('Topic address, such as https://ntfy.sh/your-topic'), 'secret', { ok: /^https?:\/\/[^\s/@?#]+\/[\w-]{1,64}$/ }), // whoever knows a topic can read it
+  s('ntfy', 'NTFY_TOKEN', tx('Access token (only if the topic needs one)'), 'secret', { ok: /^[\w-]+$/ }),
+  s('discord', 'DISCORD_WEBHOOK', tx('Webhook address'), 'secret', { ok: /^https:\/\/(\w+\.)?discord(app)?\.com\/api\/(v\d+\/)?webhooks\/\d+\/[\w-]+$/ }),
+  s('telegram', 'TELEGRAM_BOT_TOKEN', tx('Bot token'), 'secret', { ok: /^\d+:[\w-]+$/ }),
+  s('telegram', 'TELEGRAM_CHAT_ID', tx('Chat ID'), 'text', { ok: /^(-?\d+|@\w+)$/ }),
   s('backup', 'BACKUP_EVERY', tx('Make a backup'), 'choice', { def: 'daily', choices: ['daily', 'weekly', 'off'] }),
   s('backup', 'BACKUP_KEEP', tx('How many of each kind to keep'), 'number', { def: '14', min: 1, max: 1000 }),
   s('honeypot', 'HONEYPOT_SSH', tx('Honeypot, such as root@192.0.2.10'), 'text', { ok: /^[a-z_][\w.-]*@(\w[\w.-]*|\[[0-9a-f:]+\])(:\d{1,5})?$/i }),

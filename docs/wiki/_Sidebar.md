@@ -10,6 +10,7 @@
 - [Signing in](Sign-in)
 - [Cloudflare tunnel](Cloudflare-tunnel)
 - [Protection](Protection)
+- [Phone alerts](Phone-alerts)
 - [Email](Email)
 - [Backups](Backups)
 - [Env file](Env-file)
