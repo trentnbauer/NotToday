@@ -6,6 +6,10 @@ COPY package.json ./
 # No npm install: the app has no dependencies at run time. If it gets one, add `npm ci --omit=dev` here.
 # For the optional Cloudflare tunnel. Pinned; Dependabot proposes updates.
 COPY --from=cloudflared /usr/local/bin/cloudflared /usr/local/bin/cloudflared
+# ssh reads the honeypot's logs. Optional corporate/proxy CA for this step (docker build --secret id=extra_ca,src=ca.pem); never kept in a layer.
+RUN --mount=type=secret,id=extra_ca \
+    if [ -f /run/secrets/extra_ca ]; then export SSL_CERT_FILE=/run/secrets/extra_ca; fi; \
+    apk add --no-cache openssh-client-default openssh-keygen
 COPY lib ./lib
 COPY server ./server
 COPY modules ./modules

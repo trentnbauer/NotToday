@@ -137,6 +137,13 @@ jobs:
         run: |
           APP_IMAGE=app:ci; [ -z "$RELEASE_VERSION" ] || APP_IMAGE="$IMAGE@$APP_DIGEST"
           APP_IMAGE="$APP_IMAGE" docker/modules/test.sh
+      - name: Read a real honeypot, and copy its history from a real Grafana and Loki
+        env:
+          RELEASE_VERSION: ${{ inputs.release-version }}
+          APP_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          APP_IMAGE=app:ci; [ -z "$RELEASE_VERSION" ] || APP_IMAGE="$IMAGE@$APP_DIGEST"
+          APP_IMAGE="$APP_IMAGE" docker/honeypot/test.sh
       - name: A real Cloudflare tunnel, with the app checking who comes through
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}

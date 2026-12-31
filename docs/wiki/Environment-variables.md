@@ -57,6 +57,15 @@ Also under *Settings → Cloudflare tunnel*. See [Cloudflare tunnel](Cloudflare-
 | `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` | none | With `TUNNEL_TOKEN`: makes NotTonight check that Cloudflare Access let each visitor in. |
 | `TUNNEL_DISABLE` | `false` | `true` keeps the tunnel off, whatever the settings say. |
 
+## Honeypot
+
+Also under *Settings → Honeypot*. See [Honeypot](Honeypot).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `HONEYPOT_SSH` | none | The honeypot's login and address, such as `root@192.0.2.10` or `root@192.0.2.10:2222`. Empty: no honeypot is read. |
+| `HONEYPOT_LOGS` | `/var/lib/docker/volumes/honeypot_logs/_data` | The folder on the honeypot with `cowrie.json` and `opencanary.json`. |
+
 ## Protection
 
 See [Protection](Protection).

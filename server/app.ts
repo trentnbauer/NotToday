@@ -21,6 +21,9 @@ import { createProtect, isProbe, type Protect } from './protect.ts';
 import { basePath, envBool, type Settings } from './settings.ts';
 import { forecast } from './forecast.ts';
 import { createTraffic, type Traffic } from './traffic.ts';
+import { known } from './address.ts';
+import { honeypotPage, overviewPage } from './honeypot.ts';
+import { createHoneypot, type Honeypot } from './honeypot-live.ts';
 import { createTunnel, type Tunnel } from './tunnel.ts';
 import { createTurnstile } from './turnstile.ts';
 import { allLists, preview, PRESETS, refreshLists, saveList, sourceOf } from './lists.ts';
@@ -70,7 +73,7 @@ const count = (v: unknown, max: number): number => {
 };
 const today = () => new Date().toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
 
-export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), traffic = createTraffic(db, settings, { doFetch }) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; traffic?: Traffic }) {
+export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), honeypot = createHoneypot(db, settings), traffic = createTraffic(db, settings, { doFetch }) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; honeypot?: Honeypot; traffic?: Traffic }) {
   const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
   const base = basePath(env.BASE_URL), mail = createMail(settings), envFile = createEnvFile(settings), releases = createReleases(doFetch);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
@@ -91,7 +94,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
   };
 
   const state = (me: Net | null, s: Session) => (s.mustEnrol ? { version, now: Date.now(), account: accounts.account(s) } : {
-    account: accounts.account(s), people: accounts.people(), settings: settings.view(), tunnel: tunnel.view(),
+    account: accounts.account(s), people: accounts.people(), settings: settings.view(), tunnel: tunnel.view(), honeypot: honeypot.view(),
     version, now: Date.now(), blockingOff,
     me: me && formatNet(me), meHome: !!me && isPrivate(me),
     engines: engines.map(({ id, name, error, answered, reading, behind }) => ({ id, name, error, answered, reading, behind })),
@@ -211,7 +214,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       accounts.fresh(s);
       if (b.AUTH_2FA === 'required' && settings.get('AUTH_2FA') !== 'required') accounts.mayRequire(s);
       for (const name of settings.save(b)) log(db, name, tx('Setting changed'));
-      void tunnel.sync(); void traffic.tick();
+      void tunnel.sync(); void traffic.tick(); honeypot.sync();
     },
     'POST /api/me/lang': (_b, _, s) => accounts.speaks(s, lang(), locale()),
     'POST /api/mail/test': async (b, _, s) => {
@@ -230,6 +233,13 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'GET /api/env': () => envFile.view(),
     'POST /api/env/allow': (b, _, s) => { accounts.fresh(s, 5); envFile.allow(b.on === true); log(db, '', b.on === true ? tx('Downloading the env file allowed') : tx('Downloading the env file switched off')); },
     'POST /api/env/file': (_b, _, s) => { accounts.fresh(s, 5); const text = envFile.file(version); log(db, '', tx('Env file downloaded, secrets included')); return { text }; },
+    'POST /api/address': (b) => known(db, b.target),
+    'POST /api/overview': (b) => overviewPage(db, count(b.hours, 100_000)),
+    'POST /api/honeypot': (b) => honeypotPage(db, count(b.hours, 100_000)),
+    'GET /api/honeypot/line': () => honeypot.line(),
+    'POST /api/honeypot/sync': () => honeypot.sync(true),
+    'POST /api/honeypot/trust': () => { honeypot.trust(); log(db, '', tx('The honeypot’s new host key is trusted')); },
+    'POST /api/honeypot/import': (b) => honeypot.history.start(b),
     'POST /api/tunnel/sync': () => { void tunnel.sync(); },
     'POST /api/keys/remove': (b) => { db.prepare('DELETE FROM keys WHERE id = ?').run(count(b.id, Number.MAX_SAFE_INTEGER)); log(db, '', tx('Key removed')); },
   });

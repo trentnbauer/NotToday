@@ -43,6 +43,8 @@ export const SETTINGS: Setting[] = [
   s('mail', 'ALERT_EMAILS', tx('Who gets an email when something is wrong'), 'list', { ok: /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/ }),
   s('backup', 'BACKUP_EVERY', tx('Make a backup'), 'choice', { def: 'daily', choices: ['daily', 'weekly', 'off'] }),
   s('backup', 'BACKUP_KEEP', tx('How many of each kind to keep'), 'number', { def: '14', min: 1, max: 1000 }),
+  s('honeypot', 'HONEYPOT_SSH', tx('Honeypot, such as root@192.0.2.10'), 'text', { ok: /^[a-z_][\w.-]*@(\w[\w.-]*|\[[0-9a-f:]+\])(:\d{1,5})?$/i }),
+  s('honeypot', 'HONEYPOT_LOGS', tx('Folder of its logs, on the honeypot'), 'text', { def: '/var/lib/docker/volumes/honeypot_logs/_data', ok: /^\/[\w./-]+$/ }),
   s('protect', 'RATE_LIMIT', tx('Requests one address may make in a minute (0: no limit)'), 'number', { def: '300', min: 0, max: 100_000 }),
   s('protect', 'PROTECT_ALL', tx('Also keep everyone out that NotTonight blocks elsewhere'), 'switch', { def: 'false' }),
   s('traffic', 'TRAFFIC_DOMAINS', tx('Domains to count, with commas between them'), 'list', { ok: HOST }),
