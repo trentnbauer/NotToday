@@ -1,0 +1,12 @@
+# Decisions
+
+Choices that would be easy to undo by accident, and why they were made. What NotTonight is for, and what its owner decided, is in [plan.md](../plan.md).
+
+- **No packages at run time, no build step.** Node 22 has a web server, SQLite, encryption and TypeScript built in. There is nothing to update for security except Node itself, and the image holds the source that runs.
+- **Bans are never copied into other engines.** The first design did that, and filled every engine with duplicates. Servers get their list from NotTonight instead.
+- **NotTonight connects to the honeypot, never the other way round.** The honeypot is meant to be attacked, so it holds no key to anything.
+- **Settings are named after their environment variable.** One name in the app, in `.env`, in the export and in the wiki. The environment always wins, so a server can be rebuilt from its `.env`.
+- **A restore copies rows instead of swapping the file.** Nothing has to restart, a backup from an older version fits, and saved secrets stay.
+- **The CrowdSec next to NotTonight is one more engine.** Its bans arrive through the same code as every other engine's, can be shared, and are unblocked the same way.
+- **People who are signed in are never kept out by a ban.** Whoever sets off their own honeypot has to be able to unblock themselves.
+- **Unknown keys on `/api/v1` don't count as guessing.** A server whose key was removed keeps asking every few seconds, and would otherwise get itself banned everywhere. The keys are too long to guess.

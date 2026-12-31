@@ -23,6 +23,16 @@ APP_IMAGE=nottonight:ci BLOCKER_IMAGE=nottonight-blocker:ci docker/crowdsec/test
 
 `docker/modules/test.sh` starts the Cloudflare and Proxmox blockers from the app's image. It checks that they run and report to NotTonight, not that they block.
 
+## The test of NotTonight's own protection
+
+`docker/protect/test.sh crowdsec` and `docker/protect/test.sh fail2ban` start the compose files the way users do, from a folder with nothing else in it. One visitor guesses passwords and gets banned, another mistypes once and doesn't. It also runs in CI:
+
+```bash
+APP_IMAGE=nottonight:ci docker/protect/test.sh crowdsec
+```
+
+What the two containers start with is in `docker/protect/`. It ships in NotTonight's image, which copies it to the shared volume at every start, so users never download it.
+
 ## Setting up a new repository from the template
 
 GitHub copies the files but not the settings. Once, after *Use this template*:

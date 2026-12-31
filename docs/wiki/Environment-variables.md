@@ -57,6 +57,17 @@ Also under *Settings → Cloudflare tunnel*. See [Cloudflare tunnel](Cloudflare-
 | `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` | none | With `TUNNEL_TOKEN`: makes NotTonight check that Cloudflare Access let each visitor in. |
 | `TUNNEL_DISABLE` | `false` | `true` keeps the tunnel off, whatever the settings say. |
 
+## Protection
+
+See [Protection](Protection).
+
+| Variable | Default | What it does |
+|---|---|---|
+| `RATE_LIMIT` | `300` | Requests one address may make in a minute. `0` is no limit. |
+| `PROTECT_ALL` | `false` | `true` also keeps everyone out of NotTonight that your other engines banned. |
+| `PROTECTION_DISABLE` | `false` | The way back in: `true` switches the limit and the bans off. |
+| `COMPOSE_FILE` | none | `compose.yaml:compose.crowdsec.yaml` adds CrowdSec for every `docker compose` command. That file sets `PROTECTION` itself. |
+
 ## Email and backups
 
 Also under *Settings → Email* and *Settings → Backups*. See [Email](Email) and [Backups](Backups).

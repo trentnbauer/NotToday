@@ -1,0 +1,4 @@
+filenames: [/protection/auth.log]
+force_inotify: true
+labels:
+  type: nottonight

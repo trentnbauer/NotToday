@@ -4,6 +4,7 @@
 - [Blocking](Blocking)
 - [Signing in](Sign-in)
 - [Cloudflare tunnel](Cloudflare-tunnel)
+- [Protection](Protection)
 - [Email](Email)
 - [Backups](Backups)
 - [Env file](Env-file)
