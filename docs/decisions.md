@@ -10,3 +10,4 @@ Choices that would be easy to undo by accident, and why they were made. What Not
 - **The CrowdSec next to NotTonight is one more engine.** Its bans arrive through the same code as every other engine's, can be shared, and are unblocked the same way.
 - **People who are signed in are never kept out by a ban.** Whoever sets off their own honeypot has to be able to unblock themselves.
 - **Unknown keys on `/api/v1` don't count as guessing.** A server whose key was removed keeps asking every few seconds, and would otherwise get itself banned everywhere. The keys are too long to guess.
+- **No fail2ban.** The template offers it as the lighter choice, but everyone who runs NotTonight already uses CrowdSec. Its owner had it taken out.

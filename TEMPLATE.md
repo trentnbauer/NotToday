@@ -14,7 +14,7 @@ Everything the template repository should contain, gathered from QueueUp, Frames
 - The settings resolver (§3) and secret encryption with key rotation (§4), in `server/settings.ts`.
 - The rest of §3: the language picker, the env file export, backups, SMTP, "What's new", and `BASE_URL`. See the wiki's *Env file*, *Backups* and *Email* pages.
 - Three `.env` examples (§2).
-- Protection of the app itself (§5): rate limiting, and the CrowdSec and fail2ban overlays, each with a real-service test. The engine's bans are read like any other engine's, so there is no bouncer key. See the wiki's *Protection* page.
+- Protection of the app itself (§5): rate limiting, and the CrowdSec overlay with a real-service test. Without fail2ban, on the owner's decision: everyone who runs NotTonight has CrowdSec. The engine's bans are read like any other engine's, so there is no bouncer key. See the wiki's *Protection* page.
 - The Pages demo (§3a), without Vite: `scripts/demo.ts` takes its data from the real server. See the wiki's *Demo-pages* page.
 - `CONTRIBUTING.md` and `docs/decisions.md` (§1).
 - Translation-ready text (§3 *Multiple languages*): `lib/i18n.ts`, the catalogue `lib/locales/en.json` and its test, and each request answered in its browser's language.

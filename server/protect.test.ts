@@ -14,20 +14,20 @@ import { openSettings, openVault } from './settings.ts';
 const OWNER = 'o'.repeat(12), BAD = '203.0.113.66', GOOD = '203.0.113.77', HOME = '192.168.1.5';
 
 async function app(t: TestContext, more: Record<string, string> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'nt-')), env = { APP_PASSWORD: OWNER, TRUST_PROXY: 'true', PROTECTION: 'fail2ban', PROTECTION_DIR: dir, ...more };
+  const dir = mkdtempSync(join(tmpdir(), 'nt-')), env = { APP_PASSWORD: OWNER, TRUST_PROXY: 'true', PROTECTION: 'crowdsec', PROTECTION_DIR: dir, ...more };
   const db = openDb(':memory:'), settings = openSettings(db, env, openVault(db, 'k'.repeat(32))), s = createServer(createHandler({ db, engines: [], settings, started: 0 }));
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
   t.after(() => { s.close(); rmSync(dir, { recursive: true }); });
   const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
   const visit = (from: string, path = '/', body?: unknown, cookie = '') => fetch(base + path, { headers: { 'x-forwarded-for': from, 'content-type': 'application/json', cookie }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) });
   const signIn = async (from: string) => (await visit(from, '/api/login', { password: OWNER })).headers.getSetCookie()[0]?.split(';')[0] ?? '';
-  const ban = (address: string, seconds = 3600) => writeFileSync(join(dir, 'bans', address), `${Date.now() / 1000 + seconds} nottonight-auth`);
+  const ban = (value: string, source = 'nottonight') => db.prepare('INSERT INTO bans VALUES (?, ?, ?, ?, ?, ?, 0, ?)').run(source, value, Date.now() + 1e6, Date.now(), 'x', '', '');
   return { dir, db, settings, visit, signIn, ban, log: () => readFileSync(join(dir, 'auth.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => l.replace(/^\d{10} /, '')) };
 }
 
 test('wrong sign-ins and probes are logged, but never from home or the never-block list', async (t) => {
   const { visit, log, dir, db } = await app(t);
-  assert.ok(existsSync(join(dir, 'config', 'jail.conf')));
+  assert.ok(existsSync(join(dir, 'config', 'start.sh')));
   db.prepare("INSERT INTO never VALUES (?, '')").run(GOOD);
   for (const from of [BAD, GOOD, HOME]) { await visit(from, '/api/login', { password: 'wrong' }); await visit(from, '/.env'); await visit(from, '/nothing-here'); }
   await visit(BAD, '/api/login', { password: OWNER });
@@ -36,7 +36,7 @@ test('wrong sign-ins and probes are logged, but never from home or the never-blo
 });
 
 test('a banned address is kept out, unless it is signed in, at home or never blocked', async (t) => {
-  const { visit, signIn, ban, db, dir } = await app(t), cookie = await signIn(BAD);
+  const { visit, signIn, ban, db } = await app(t), cookie = await signIn(HOME);
   for (const a of [BAD, GOOD, HOME]) ban(a);
   db.prepare("INSERT INTO never VALUES (?, '')").run(GOOD);
   assert.equal((await visit(BAD)).status, 403);
@@ -45,15 +45,6 @@ test('a banned address is kept out, unless it is signed in, at home or never blo
   assert.equal((await visit(BAD, '/api/v1/bans')).status, 401); // other servers come with their own key
   assert.equal((await visit(BAD, '/', undefined, cookie)).status, 200);
   for (const a of [GOOD, HOME]) assert.equal((await visit(a)).status, 200);
-  // Lifting it tells fail2ban too.
-  const seen = await (await visit(BAD, '/api/protection', undefined, cookie)).json() as { bans: { address: string }[] };
-  assert.ok(seen.bans.some((b) => b.address === BAD));
-  assert.equal((await visit(BAD, '/api/protection/lift', { address: BAD }, cookie)).status, 200);
-  assert.ok(existsSync(join(dir, 'unban', BAD)));
-  assert.equal((await visit(BAD)).status, 200);
-  assert.equal((await visit(BAD, '/api/protection/lift', { address: '../../x' }, cookie)).status, 404);
-  ban(BAD, -5);
-  assert.equal((await visit(BAD)).status, 200);
 });
 
 test('PROTECTION_DISABLE is the way back in', async (t) => {
@@ -63,9 +54,8 @@ test('PROTECTION_DISABLE is the way back in', async (t) => {
 });
 
 test('only what its own engine caught counts, unless everyone is asked for', async (t) => {
-  const { visit, db, settings } = await app(t, { PROTECTION: 'crowdsec' });
-  const add = (source: string, value: string) => db.prepare('INSERT INTO bans VALUES (?, ?, ?, ?, ?, ?, 0, ?)').run(source, value, Date.now() + 1e6, Date.now(), 'x', '', '');
-  add('nottonight', BAD); add('honeypot', '203.0.113.0/25');
+  const { visit, ban, settings } = await app(t);
+  ban(BAD); ban('203.0.113.0/25', 'honeypot');
   assert.equal((await visit(BAD)).status, 403);
   assert.equal((await visit(GOOD)).status, 200);
   settings.save({ PROTECT_ALL: true });
