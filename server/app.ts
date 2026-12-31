@@ -358,12 +358,16 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       }
       const host = String((trustProxy && req.headers['x-forwarded-host']) || req.headers.host || 'localhost').split(',')[0].trim(), site = { host, id: host.replace(/:\d+$/, ''), url: `${secure ? 'https' : 'http'}://${host}${base}` };
       const ask = { me, agent: req.headers['user-agent'] ?? '', site }, ip = me ? formatNet(me) : '';
+      // Why a provider's sign-in failed. In a cookie rather than the address, so nobody can make a link that puts their own words on the sign-in page.
+      const failed = (text: string) => `nt_failed=${Buffer.from(text).toString('base64url')}; Path=${base}/api/signin; HttpOnly; SameSite=Lax; Max-Age=${text ? 60 : 0}${secure ? '; Secure' : ''}`;
       const enter = (got: ReturnType<Accounts['enter']>) => { if ('token' in got) res.setHeader('set-cookie', accounts.cookie(got.token, secure)); return 'token' in got ? {} : got; };
       switch (route) {
         case 'GET /api/signin':
           // Access asked them to sign in already, so they aren't asked again. How long ago that was decides what still needs a fresh sign-in.
           if (access) { enter(accounts.vouched({ email: access.email, name: '', how: 'Cloudflare Access' }, ask, true, access.at)); send(200, { signedIn: true }); return; }
-          send(200, { ...accounts.offer(), view: openTo('GET /api/state'), providers: oidc.list(), turnstile: turnstile.siteKey() }); return;
+          const why = /(?:^|; )nt_failed=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1];
+          if (why) res.setHeader('set-cookie', failed(''));
+          send(200, { ...accounts.offer(), failed: why ? Buffer.from(why, 'base64url').toString() : '', view: openTo('GET /api/state'), providers: oidc.list(), turnstile: turnstile.siteKey() }); return;
         case 'POST /api/login': {
           const b = await readBody(req);
           if (!accounts.configured()) throw new UserError(tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 503);
@@ -385,7 +389,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
             const got = accounts.vouched(await oidc.finish(query, /(?:^|; )nt_state=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''), ask);
             res.setHeader('set-cookie', [cookie(''), ...('token' in got ? [accounts.cookie(got.token, secure)] : [])]);
             back('token' in got ? '/' : `/#second=${got.ticket}.${Number(got.code)}${Number(got.passkey)}`);
-          } catch (e) { if (!(e instanceof UserError)) console.error(e); back(`/#error=${encodeURIComponent(e instanceof UserError ? tlog(e.message) : tl('Something went wrong. The container’s log says what.'))}`); }
+          } catch (e) { if (!(e instanceof UserError)) console.error(e); res.setHeader('set-cookie', failed(e instanceof UserError ? tlog(e.message) : tl('Something went wrong. The container’s log says what.'))); back('/#error='); }
           return;
         }
       }

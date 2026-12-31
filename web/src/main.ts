@@ -7,7 +7,7 @@ import { holesPage } from './holes.ts';
 import { ownPage, settingsPage, showKey, themePicker } from './settings.ts';
 import { signIn } from './signin.ts';
 import { trafficPage } from './traffic.ts';
-import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, keepFocus, live, load, MIN, noEngines, num, KINDS, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
+import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, keepFocus, live, load, MIN, noEngines, num, KINDS, latest, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
 
 /** One tap puts every server in test mode, and one puts each back as it was. The same data-k, so the keyboard goes along to the other one. */
 const pauseButton = (on: boolean, cls: string) => button(on ? tl('Pause blocking') : tl('Resume blocking'), () => act('/api/pause', { on }, on ? tl('Blocking is paused. Servers follow on their next check, usually within half a minute.') : tl('Blocking is on again. Servers follow on their next check, usually within half a minute.')), cls, 'pause');
@@ -170,9 +170,9 @@ function serversPage(): Kid[] {
     }), tl('No servers yet. Add the first one to start in test mode.')),
     st.servers.length > 0 && h('p', { class: 'muted small after' }, tl('Cloudflare can let visitors show they are a person instead of blocking them. A Linux server and Proxmox can only block: a firewall stops a visitor before there is a page to show. Proxmox can’t block whole countries: it takes one address at a time.')),
     h('h2', {}, tl('Engines')), table([tl('Engine'), tl('Status'), tl('Latest ban'), tl('Bans')], st.engines.map((e) => {
-      const own = st.bans.filter((b) => b.sources.includes(e.id)), last = Math.max(...own.map((b) => b.since));
+      const own = st.bans.filter((b) => b.sources.includes(e.id));
       return h('tr', {}, h('td', {}, e.name), h('td', {}, e.error ? h('span', { class: 'bad' }, tlog(e.error)) : h('span', { class: 'ok' }, tl('Connected')), !!e.error && !!e.answered && h('div', { class: 'muted small' }, tl('Last answered {time} ago', { time: span(st.now - e.answered) })), !!e.reading && h('div', { class: 'muted small' }, tl('Last read a log line {time} ago', { time: span(st.now - e.reading.at) }))),
-        h('td', { 'data-l': tl('Latest ban') }, own.length ? tl('{time} ago', { time: span(st.now - last) }) : '–'), h('td', { 'data-l': tl('Bans') }, num(own.length)));
+        h('td', { 'data-l': tl('Latest ban') }, own.length ? tl('{time} ago', { time: span(st.now - latest(own)) }) : '–'), h('td', { 'data-l': tl('Bans') }, num(own.length)));
     }), noEngines())])];
 }
 

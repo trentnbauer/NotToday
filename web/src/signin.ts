@@ -3,7 +3,7 @@ import { tl } from '../../lib/i18n.ts';
 import { canPasskey, usePasskey } from './passkey.ts';
 import { api, button, field, h, type Kid } from './ui.ts';
 
-type Offer = { signedIn?: boolean; person?: string; configured: boolean; email: boolean; passkeys: boolean; view: boolean; providers: { n: number; name: string }[]; turnstile: string };
+type Offer = { signedIn?: boolean; person?: string; configured: boolean; email: boolean; passkeys: boolean; view: boolean; providers: { n: number; name: string }[]; turnstile: string; failed: string };
 type Next = { ticket?: string; passkey?: boolean; code?: boolean };
 declare global { interface Window { turnstile?: { render(el: HTMLElement, o: Record<string, unknown>): string; getResponse(id: string): string | undefined; reset(id: string): void } } }
 
@@ -59,8 +59,7 @@ export async function signIn(done: () => Promise<void>, message = ''): Promise<v
     page(h('p', {}, tl('Your address is blocked, because of what was tried from it. Show that you are a person to go on.')), check.box, err);
     return check.start(() => { err.textContent = tl('Cloudflare’s check can’t be loaded. Allow challenges.cloudflare.com in your browser, or try again later.'); });
   }
-  if (kind === 'error') err.textContent = decodeURIComponent(value);
-  else if (!o.configured) err.textContent = message;
+  if (o.failed || !o.configured) err.textContent = o.failed || message;
   const email = h('input', { type: 'text', inputmode: 'email', name: 'username', autocomplete: 'username webauthn', autofocus: true, placeholder: tl('Empty for the password from .env') });
   const pw = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true, autofocus: !o.email });
   const check = o.turnstile ? turnstile(o.turnstile) : null;

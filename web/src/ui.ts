@@ -141,6 +141,10 @@ export function dialog(title: string, body: Kid[], action?: { text: string; cls:
   document.body.append(d);
   d.showModal();
 }
+/** The tab the address asks for, or the first one when there is no such tab. */
+export const tabOf = (tabs: object, hash: string): string => { const id = hash.split('/')[1] ?? ''; return Object.hasOwn(tabs, id) ? id : Object.keys(tabs)[0]; };
+/** When the latest ban was made. One by one, because an engine can have more than fit in one call of Math.max. */
+export const latest = (rows: { since: number }[]): number => rows.reduce((t, r) => Math.max(t, r.since), 0);
 export const outside = (d: HTMLElement, e: MouseEvent) => { const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
 export const field = (label: string, input: HTMLElement) => h('label', { class: 'field' }, h('span', {}, label), input);
 export const select = (props: Record<string, unknown>, options: [string, string][], value: string) => { const s = h('select', props, options.map(([v, t]) => h('option', { value: v }, t))); s.value = value; return s; };
