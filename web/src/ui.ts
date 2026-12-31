@@ -14,6 +14,7 @@ export type State = {
   version: string; now: number; blockingOff: boolean; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
   never: { target: string; note: string }[]; keys: { id: number; name: string; scope: string }[]; history: { at: number; target: string; text: string; who: string }[];
   tunnel: { enabled: boolean; managed: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; lines: string[]; problem: string; busy: boolean; host: string; access: boolean; allow: string[] };
+  honeypot: { set: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; last: number | null; history: { busy: boolean; added: number; done: number; error: string; finished: number } };
   account: Account; people: { id: number; email: string; name: string; seen: number | null; password: boolean; second: boolean; invited: boolean }[]; settings: Setting[];
 };
 declare global { interface Window { theme: { get(): string; set(c: string): void } } }
@@ -99,7 +100,7 @@ export function toast(text: string): void {
 /** The one dialog. `ok` runs on the main button: it closes the dialog, or shows the error in it. */
 export function dialog(title: string, body: Kid[], action?: { text: string; cls: string; ok: () => Promise<unknown> }): void {
   const err = h('p', { class: 'err', role: 'alert' });
-  const id = 'dialog-title', close = (): void => d.close();
+  const id = `dialog-title-${document.querySelectorAll('dialog').length}`, close = (): void => d.close();
   const d: HTMLDialogElement = h('dialog', { 'aria-labelledby': id, onclose: () => d.remove(), onmousedown: (e: MouseEvent) => { if (e.target === d && outside(d, e)) close(); } },
     h('form', {
       onsubmit: async (e: Event) => {

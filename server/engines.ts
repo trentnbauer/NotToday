@@ -111,6 +111,7 @@ async function read(db: DatabaseSync, e: Engine): Promise<void> {
     for (const b of bans.values()) {
       add.run(b.source, b.value, b.until, b.since, b.reason, b.scenario, b.attempts, b.country);
       db.prepare('INSERT OR IGNORE INTO catches VALUES (?, ?, ?, ?, ?)').run(b.since, e.id, b.value, b.country, b.reason);
+      if (b.country) db.prepare('INSERT OR REPLACE INTO places VALUES (?, ?)').run(b.value, b.country); // tells the Honeypot page where its visitors are
       if (!known.has(b.value)) log(db, b.value, tx('Caught by {engine}: {reason}', { engine: e.name, reason: b.reason }));
     }
   });

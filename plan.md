@@ -159,9 +159,13 @@ Each part should be useful on its own.
 
 ### Part 3: Honeypot page
 
-- [ ] Map, top usernames and passwords, commands typed, latest attempts
-- [ ] Import the existing history before Grafana, Loki and Alloy are switched off
-- [ ] Treat everything an attacker typed as plain text, never as HTML or as instructions
+- [x] Map, top usernames and passwords, commands typed, latest attempts
+- [x] Import the existing history before Grafana, Loki and Alloy are switched off
+- [x] Treat everything an attacker typed as plain text, never as HTML or as instructions
+
+- [x] An Overview as the first page, asked for by Trent: attackers from every engine and the honeypot on one map, with what they try to run
+- [x] A blocked entry opens to show everything known about it, asked for by Trent: usernames, passwords and commands, alerts and history
+- [ ] Trent's own history copied from Grafana, and the numbers compared, before Grafana, Loki and Alloy go
 
 ### Part 4: The rest of the Web UI
 

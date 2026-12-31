@@ -15,8 +15,8 @@ const PERIODS: Record<string, { name: () => string; starts: () => number[]; labe
   quarter: { name: () => tl('Last 90 days'), starts: () => Array.from({ length: 90 }, (_, i) => day(89 - i)), label: { day: 'numeric', month: 'short' } },
   year: { name: () => tl('Last 12 months'), starts: () => { const d = new Date(); return Array.from({ length: 12 }, (_, i) => new Date(d.getFullYear(), d.getMonth() - 11 + i, 1).getTime()); }, label: { month: 'short', year: '2-digit' } },
 };
-const when = (t: number, o: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }) => new Date(t).toLocaleString(locale(), o);
-const tries = (n: number) => (n === 1 ? tl('1 attempt') : tl('{n} attempts', { n: num(n) }));
+export const when = (t: number, o: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }) => new Date(t).toLocaleString(locale(), o);
+export const tries = (n: number) => (n === 1 ? tl('1 attempt') : tl('{n} attempts', { n: num(n) }));
 
 /** A round number at or above n that halves to a whole one. */
 export const nice = (n: number): number => { const p = 10 ** Math.floor(Math.log10(Math.max(n, 1))); return Math.max(2, [1, 2, 4, 6, 10].map((x) => x * p).find((x) => x >= n)!); };
@@ -62,7 +62,7 @@ export function topList(title: string, items: { text: string; n: number; pick: (
   })));
 }
 
-async function details(a: Attack, block: (address: string) => void, unblock: (address: string) => unknown): Promise<void> {
+export async function attackDetails(a: Attack, block: (address: string) => void, unblock: (address: string) => unknown): Promise<void> {
   const banned = st.bans.some((b) => b.value === a.value);
   const box = h('div', { class: 'events' }, h('p', { class: 'muted' }, tl('Asking the engine…')));
   const row = (k: string, v: string): Kid[] => (v ? [h('dt', {}, k), h('dd', {}, v)] : []);
@@ -107,7 +107,7 @@ export function attacksPage(block: (address: string) => void, unblock: (address:
           h('td', {}, h('div', { class: 'mono' }, a.value), h('div', { class: 'muted small' }, [country(a.country), a.network].filter(Boolean).join(' · '))),
           h('td', { title: a.scenario || null }, h('div', {}, tlog(a.reason)), h('div', { class: 'muted small' }, [a.attempts ? tries(a.attempts) : '', a.banned ? '' : tl('not banned')].filter(Boolean).join(' · '))),
           h('td', { 'data-l': tl('Caught by') }, sourceName(a.source)),
-          h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `a${a.id}`, 'aria-label': tl('Details of {address}', { address: a.value }), onclick: () => details(a, block, unblock) }, tl('Details')))))),
+          h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `a${a.id}`, 'aria-label': tl('Details of {address}', { address: a.value }), onclick: () => attackDetails(a, block, unblock) }, tl('Details')))))),
         search.value || from.value ? tl('Nothing matches.') : st.engines.length ? tl('No alerts in this period.') : tl('No engines yet. Add them to .env, as the Installation page of the wiki shows.')),
         d.rows.length < d.total && (limit < 1000 ? h('div', { class: 'row' }, button(tl('Show more'), () => { limit = Math.min(1000, limit * 2); void draw(); })) : h('p', { class: 'muted small' }, tl('Showing {n} of {all}. Search to find the rest.', { n: num(d.rows.length), all: num(d.total) }))),
       ].filter((x) => x !== false));
