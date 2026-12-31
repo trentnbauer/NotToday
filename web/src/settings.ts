@@ -181,6 +181,23 @@ function tunnel(): Kid[] {
     h('h2', {}, tl('Or a tunnel you made yourself')), settingsCard(tl('Tunnel from the Cloudflare dashboard'), tl('With a tunnel token here, NotTonight only runs the tunnel. Send its address to http://127.0.0.1:3000 at Cloudflare. If Cloudflare Access is in front, fill in its team domain and audience tag, so NotTonight checks it too.'), group('tunnel-own'))];
 }
 
+// ---- Protection of NotTonight itself ----
+
+type Protection = { mode: 'off' | 'crowdsec' | 'fail2ban'; disabled: boolean; problem: string; last: { at: number; kind: string; address: string } | null; bans: { address: string; until: number }[]; caught: number };
+const KINDS: Record<string, () => string> = { auth: () => tl('a wrong sign-in'), probe: () => tl('looking for weak spots'), flood: () => tl('too many requests') };
+function protection(): Kid[] {
+  const state = (p: Protection) => (p.disabled ? tl('Switched off by PROTECTION_DISABLE in .env') : p.mode === 'off' ? tl('No bans yet, only the limit below') : p.problem ? tl('Not working') : p.mode === 'crowdsec' ? tl('CrowdSec is watching') : tl('fail2ban is watching'));
+  return [h('p', { class: 'muted' }, tl('Keeps out whoever guesses at the sign-in of NotTonight itself. Home addresses, the never-block list and people who are signed in are always let through.')), h('br'),
+    later<Protection>('/api/protection', (p, again) => [
+      h('div', { class: 'card ticks' }, h('strong', { class: p.mode === 'off' || p.disabled ? '' : p.problem ? 'bad' : 'ok' }, state(p)), p.mode === 'off'
+        ? [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)), h('p', { class: 'muted small' }, tl('Start NotTonight with compose.crowdsec.yaml or compose.fail2ban.yaml to ban addresses that keep trying. The Protection page of the wiki shows how.'))]
+        : [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)),
+          h('p', { class: 'muted small' }, p.last ? tl('Last bad visit: {kind} from {address}, {time} ago', { kind: KINDS[p.last.kind](), address: p.last.address, time: span(Date.now() - p.last.at) }) : tl('No bad visits since the last start.')),
+          h('p', { class: 'muted small' }, tl('Kept out now: {n}', { n: num(p.caught) }))]), h('br'),
+      p.bans.length > 0 && table([tl('Address'), tl('Ends in'), ''], p.bans.map((b) => h('tr', {}, h('td', { class: 'mono' }, b.address), h('td', { 'data-l': tl('Ends in') }, span(b.until - Date.now())), h('td', { class: 'act' }, h('div', {}, button(tl('Unblock'), () => api('/api/protection/lift', { address: b.address }).then(again, say), 'sm'))))), '')]), h('br'),
+    settingsCard(tl('Limits'), null, group('protect'))];
+}
+
 // ---- Email ----
 
 function email(): Kid[] {
@@ -228,7 +245,7 @@ function envFile(): Kid[] {
 
 // ---- The page and its tabs ----
 
-const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel }, email: { name: () => tl('Email'), page: email }, backups: { name: () => tl('Backups'), page: backups }, env: { name: () => tl('Env file'), page: envFile } };
+const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel }, protection: { name: () => tl('Protection'), page: protection }, email: { name: () => tl('Email'), page: email }, backups: { name: () => tl('Backups'), page: backups }, env: { name: () => tl('Env file'), page: envFile } };
 export function settingsPage(): Kid[] {
   const hash = location.hash.split('/')[1] ?? '', id = hash in TABS ? hash : 'general';
   requestAnimationFrame(() => document.querySelector('.tabs [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })); // on a phone the tabs scroll

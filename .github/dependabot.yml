@@ -25,6 +25,13 @@ updates:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
 
+  # The images in the compose files: CrowdSec and fail2ban. The images this repository builds itself have no version there.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    labels: ["release: fix"]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

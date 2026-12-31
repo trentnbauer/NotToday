@@ -23,6 +23,9 @@ export function reason(a: Alert, origin: string): string {
       default: return tx('Touched the honeypot');
     }
   }
+  if (scenario === 'nottonight/sign-in') return tx('Guessed at the NotTonight sign-in');
+  if (scenario === 'nottonight/probe') return tx('Looked for weak spots in NotTonight');
+  if (scenario === 'nottonight/flood') return tx('Flooded NotTonight with requests');
   const s = scenario.toLowerCase().split('/').at(-1)!;
   if (/ssh/.test(s)) return tx('Guessed SSH passwords');
   if (/plex/.test(s)) return tx('Failed Plex logins');

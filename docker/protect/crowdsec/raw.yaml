@@ -1,0 +1,7 @@
+# Passes NotTonight's lines on, so nothing from the CrowdSec hub is needed to read them.
+name: nottonight/raw
+filter: evt.Line.Labels.type == 'nottonight'
+onsuccess: next_stage
+statics:
+  - parsed: program
+    value: nottonight
