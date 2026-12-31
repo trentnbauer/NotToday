@@ -8,21 +8,21 @@ import { test, type TestContext } from 'node:test';
 import { createHandler } from './app.ts';
 import { openDb } from './db.ts';
 import { enginesFromEnv, poll } from './engines.ts';
-import { isProbe } from './protect.ts';
+import { createProtect, isProbe } from './protect.ts';
 import { openSettings, openVault } from './settings.ts';
 
 const OWNER = 'o'.repeat(12), BAD = '203.0.113.66', GOOD = '203.0.113.77', HOME = '192.168.1.5';
 
-async function app(t: TestContext, more: Record<string, string> = {}, doFetch?: typeof fetch) {
+async function app(t: TestContext, more: Record<string, string> = {}, doFetch?: typeof fetch, wall?: string) {
   const dir = mkdtempSync(join(tmpdir(), 'nt-')), env = { APP_PASSWORD: OWNER, TRUST_PROXY: 'true', PROTECTION: 'crowdsec', PROTECTION_DIR: dir, ...more };
-  const db = openDb(':memory:'), settings = openSettings(db, env, openVault(db, 'k'.repeat(32))), s = createServer(createHandler({ db, engines: [], settings, doFetch, started: 0 }));
+  const db = openDb(':memory:'), settings = openSettings(db, env, openVault(db, 'k'.repeat(32))), protect = createProtect(db, settings, [], dir, undefined, wall), s = createServer(createHandler({ db, engines: [], settings, protect, doFetch, started: 0 }));
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
   t.after(() => { s.close(); rmSync(dir, { recursive: true }); });
   const base = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
   const visit = (from: string, path = '/', body?: unknown, cookie = '') => fetch(base + path, { headers: { 'x-forwarded-for': from, 'content-type': 'application/json', cookie }, ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}) });
   const signIn = async (from: string) => (await visit(from, '/api/login', { password: OWNER })).headers.getSetCookie()[0]?.split(';')[0] ?? '';
   const ban = (value: string, source = 'nottonight') => db.prepare('INSERT INTO bans VALUES (?, ?, ?, ?, ?, ?, 0, ?)').run(source, value, Date.now() + 1e6, Date.now(), 'x', '', '');
-  return { dir, db, settings, visit, signIn, ban, log: () => readFileSync(join(dir, 'auth.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => l.replace(/^\d{10} /, '')) };
+  return { ...protect, dir, db, settings, visit, signIn, ban, log: () => readFileSync(join(dir, 'auth.log'), 'utf8').trim().split('\n').filter(Boolean).map((l) => l.replace(/^\d{10} /, '')) };
 }
 
 test('wrong sign-ins and probes are logged, but never from home or the never-block list', async (t) => {
@@ -123,4 +123,36 @@ test('an engine whose login is made later is used once it is there', async (t) =
   writeFileSync(file, pw);
   await poll(db, e);
   assert.deepEqual([given, e.error], [pw, '']);
+});
+
+test('the web firewall stops known attacks, hears no secrets, and never keeps anyone out when it fails', async (t) => {
+  const seen: Record<string, string | string[] | undefined>[] = []; let answer = 0;
+  const wall = createServer((req, res) => { seen.push(req.headers); const status = answer || (String(req.headers['x-crowdsec-appsec-uri']).includes('evil') ? 403 : 200); res.writeHead(status).end('{}'); });
+  await new Promise<void>((r) => wall.listen(0, '127.0.0.1', r));
+  const { dir, visit, signIn, check, view, problem } = await app(t, {}, undefined, `http://127.0.0.1:${(wall.address() as AddressInfo).port}/`);
+  t.after(() => wall.close());
+  assert.equal((await visit(BAD, '/?evil')).status, 200); // not checked yet
+  await check();
+  assert.equal(view().wall, 'CrowdSec hasn’t started yet.');
+  const key = 'b'.repeat(20);
+  writeFileSync(join(dir, 'bouncer'), key);
+  await check();
+  assert.equal(view().wall, '');
+  assert.equal((await visit(BAD, '/?evil', undefined, 'nt=private')).status, 403);
+  assert.deepEqual([view().stopped, view().last?.kind, view().last?.address], [1, 'attack', BAD]);
+  const h = seen.at(-1)!;
+  assert.deepEqual([h['x-crowdsec-appsec-ip'], h['x-crowdsec-appsec-verb'], h['x-crowdsec-appsec-api-key'], h.cookie], [BAD, 'GET', key, undefined]);
+  assert.equal((await visit(BAD)).status, 200);
+  await visit(BAD, '/auth/callback?code=evil');
+  assert.deepEqual(seen.map((x) => String(x['x-crowdsec-appsec-uri'])).filter((x) => /callback/.test(x)), ['/auth/callback']);
+  const asked = seen.length, cookie = await signIn(HOME);
+  assert.equal((await visit(HOME, '/?evil')).status, 200);
+  assert.equal((await visit(BAD, '/?evil', undefined, cookie)).status, 200);
+  assert.equal((await visit(BAD, '/api/v1/bans?evil')).status, 401);
+  assert.equal(seen.length, asked);
+  answer = 401;
+  assert.equal((await visit(BAD, '/?evil')).status, 200);
+  await check();
+  assert.match(view().wall!, /401/);
+  assert.equal(problem(), ''); // no alert for something that may pass
 });

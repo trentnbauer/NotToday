@@ -12,3 +12,5 @@ Choices that would be easy to undo by accident, and why they were made. What Not
 - **Unknown keys on `/api/v1` don't count as guessing.** A server whose key was removed keeps asking every few seconds, and would otherwise get itself banned everywhere. The keys are too long to guess.
 - **When Turnstile can't be asked, a ban stays a ban.** At sign-in, people are let through when Cloudflare can't be reached, because a password still guards the door. A check instead of a ban works the other way round: otherwise cutting off Cloudflare would lift every ban.
 - **No fail2ban.** The template offers it as the lighter choice, but everyone who runs NotTonight already uses CrowdSec. Its owner had it taken out.
+- **NotTonight asks the web firewall itself, and there is no proxy for the websites.** The owner ruled out a proxy between the Cloudflare tunnel and the websites. CrowdSec's AppSec only needs someone to ask it about each request, so NotTonight does that for itself, and a website can do the same.
+- **The web firewall never sees request bodies.** The only ones that people who aren't signed in can send hold passwords, and the firewall keeps what it stops.
