@@ -13,8 +13,9 @@ export type Result = {
   problem?: string;
 };
 export type Blocker = {
-  /** Makes the firewall match the list. Called every 10 seconds, so it does nothing when nothing changed. In test mode (live = false) nobody may be blocked. */
-  sync(entries: string[], live: boolean): Promise<Result>;
+  /** Makes the firewall match the list. Called every 10 seconds, so it does nothing when nothing changed. In test mode (live = false) nobody may be blocked.
+   * `challenge`: visitors get a check that they are a person instead of a block. Only a service that shows web pages can do that; the others are never asked to. */
+  sync(entries: string[], live: boolean, challenge?: boolean): Promise<Result>;
   /** Lifts every block, also those of an earlier run. `gone`: the server was removed in NotTonight, so nothing should stay behind. */
   lift(gone: boolean): Promise<void>;
   /** Told to stop: a long sync ends early. */
@@ -58,15 +59,16 @@ export function createRunner(blocker: Blocker, { url, key, doFetch = fetch, now 
       if (now() - heard > KEEP) return lift(false, 'No list from NotTonight for 4 hours. All blocks are lifted.');
       return once(`What answered at ${url} is not a NotTonight list (HTTP ${r.status}), so nothing was changed.`);
     }
+    const challenge = r.headers.get('x-action') === 'challenge'; // anything else is a block
     heard = now();
     if (now() >= retry) {
       lifted = false; // from here on there may be something to lift
       try {
-        const got = await blocker.sync(list.entries, list.live);
+        const got = await blocker.sync(list.entries, list.live, challenge);
         applied = got.applied; trouble = got.problem ?? '';
         stopped = got.stopped === undefined ? undefined : (stopped ?? 0) + got.stopped;
-        const is = list.live ? 'live' : 'test';
-        if (is !== mode && !trouble) { mode = is; say(is === 'live' ? `Blocking ${applied} addresses and networks.` : `Test mode: ${list.entries.length} on the list, nobody is blocked.`); }
+        const is = !list.live ? 'test' : challenge ? 'challenge' : 'live';
+        if (is !== mode && !trouble) { mode = is; say(is === 'live' ? `Blocking ${applied} addresses and networks.` : is === 'challenge' ? `Asking visitors from ${applied} addresses and networks to show they are a person.` : `Test mode: ${list.entries.length} on the list, nobody is blocked.`); }
       } catch (e) { trouble = (e as Error).message; retry = now() + RETRY; }
       once(trouble);
     }

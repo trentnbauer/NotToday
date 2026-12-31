@@ -27,9 +27,10 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
     ['honeypot', 'Tried SSH logins', 'homelab/honeypot', 14], ['honeypot', 'Tried Telnet logins', 'homelab/honeypot', 5], ['honeypot', 'Asked for /.env', 'homelab/honeypot', 3], ['wings', 'Looked for weak spots on a website', 'crowdsecurity/http-probing', 11],
     ['honeypot', 'Tried Remote Desktop', 'homelab/honeypot', 22], ['plex', 'Failed Plex logins', 'homelab/plex-bf', 6], ['honeypot', 'Opened Redis', 'homelab/honeypot', 1], ['wings', 'Tried SSH logins', 'crowdsecurity/ssh-bf', 9], ['wings', 'Tried a known security hole (NemesIIS, CVE-2026-142748)', 'crowdsecurity/vpatch-CVE-2026-142748', 2], ['nottonight', 'Guessed at the NotTonight sign-in', 'nottonight/sign-in', 6]];
   const ban = db.prepare('INSERT OR IGNORE INTO bans VALUES (?, ?, ?, ?, ?, ?, ?, ?)'), caught = db.prepare('INSERT OR IGNORE INTO catches VALUES (?, ?, ?, ?, ?)'), past = db.prepare('INSERT INTO history (at, target, text, who) VALUES (?, ?, ?, ?)');
-  for (const [name, live, sources] of [['Honeypot host', true, ['honeypot']], ['Media server', true, ['honeypot', 'wings', 'plex']], ['Game server', true, ['honeypot', 'wings']], ['Desktops', false, ['honeypot']]] as const) {
-    await call('/api/servers/add', { name });
+  for (const [name, live, sources] of [['Honeypot host', true, ['honeypot']], ['Media server', true, ['honeypot', 'wings', 'plex']], ['Websites', true, ['honeypot', 'wings']], ['Desktops', false, ['honeypot']]] as const) {
+    await call('/api/servers/add', { name, kind: name === 'Websites' ? 'cloudflare' : 'linux' });
     const { id: s } = db.prepare('SELECT max(id) AS id FROM servers').get() as { id: number };
+    if (name === 'Websites') await call('/api/servers/challenge', { id: s, on: true });
     if (live) await call('/api/servers/mode', { id: s, live });
     for (const source of sources) await call('/api/link', { source, server: s, on: true });
     db.prepare('UPDATE servers SET seen = ?, applied = 20, stopped = ?, day = ? WHERE id = ?').run(now + 5 * 60_000, [12, 418, 96, 31][s - 1], new Date().toLocaleDateString('sv'), s);

@@ -182,6 +182,7 @@ Each part should be useful on its own.
 - [x] Website visitors from Cloudflare, read from its GraphQL analytics, which are sampled. Not yet tried on a real account.
 - [x] Cloudflare module, because websites behind the tunnel are not covered by a server's firewall. Not yet tried on a real account.
 - [x] Proxmox module. One covers every virtual machine. Its safety test runs against a pretend Proxmox only: Trent chose to leave a real one for later.
+- [x] A check that a visitor is a person instead of a ban, asked for by Trent as an option: Cloudflare's own check for websites behind it, Turnstile for NotTonight itself. The Cloudflare one is not yet tried on a real account.
 - [x] Forecasts, such as which networks attack most
 - [x] A short guide to writing a module
 

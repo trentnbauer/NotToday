@@ -1,10 +1,10 @@
 // The Cloudflare blocker, for websites behind Cloudflare: their visitors never show a server's firewall their own address.
-// It keeps one list of addresses on the account, and one rule on each domain that blocks who is on it. It only touches those.
+// It keeps one list of addresses on the account, and one rule on each domain that blocks who is on it, or asks them to show they are a person. It only touches those.
 import { pathToFileURL } from 'node:url';
 import { tx } from '../lib/i18n.ts';
 import { allowIndex, formatNet, type Net, parseNet } from '../lib/net.ts';
 import { type Api, type CloudflareError, cloudflare, pages, zoneFor } from '../server/cloudflare.ts';
-import { visitors } from '../server/visitors.ts';
+import { held, visitors } from '../server/visitors.ts';
 import { type Blocker, need, run } from './module.ts';
 
 const LIST = 'nottonight', MARK = 'Made by NotTonight', RULE = 'Blocked by NotTonight', EXPRESSION = `(ip.src in $${LIST})`;
@@ -23,7 +23,7 @@ const norm = (ip = '') => { const n = parseNet(ip); return n ? formatNet(n) : ip
 export function createCloudflare({ token, account, domains, doFetch = fetch, now = Date.now, wait = 1000 }: { token: string; account: string; domains: string[]; doFetch?: typeof fetch; now?: () => number; wait?: number }): Blocker {
   const api: Api = cloudflare(token, doFetch), lists = `/accounts/${account}/rules/lists`;
   let ready = 0, list = '', zones: Zone[] = [], items = new Map<string, string>(), changed = 0, stop = false;
-  let counting = true, from = now(), before: Net[] = [], live = false;
+  let counting = true, from = now(), before: Net[] = [], live = false, ask = false;
 
   const custom = async (z: Zone): Promise<Ruleset | null> => {
     try { return await api<Ruleset>('GET', `/zones/${z.id}/rulesets/phases/${PHASE}/entrypoint`); } catch (e) { if ((e as CloudflareError).http === 404) return null; throw e; }
@@ -61,10 +61,10 @@ export function createCloudflare({ token, account, domains, doFetch = fetch, now
   /** The rule on every domain, first in line, switched on only when live. */
   async function rules(on: boolean): Promise<void> {
     for (const z of zones) {
-      const set = await custom(z), [rule, ...extra] = ours(set), want = { action: 'block', expression: EXPRESSION, description: RULE, enabled: on };
+      const set = await custom(z), [rule, ...extra] = ours(set), want = { action: ask ? 'managed_challenge' : 'block', expression: EXPRESSION, description: RULE, enabled: on };
       if (!set) await api('POST', `/zones/${z.id}/rulesets`, { name: 'default', kind: 'zone', phase: PHASE, rules: [want] });
       else if (!rule) await api('POST', `/zones/${z.id}/rulesets/${set.id}/rules`, { ...want, position: { before: '' } });
-      else if ((rule.enabled ?? true) !== on || rule.expression !== EXPRESSION || rule.action !== 'block') await api('PATCH', `/zones/${z.id}/rulesets/${set.id}/rules/${rule.id}`, want);
+      else if ((rule.enabled ?? true) !== on || rule.expression !== EXPRESSION || rule.action !== want.action) await api('PATCH', `/zones/${z.id}/rulesets/${set.id}/rules/${rule.id}`, want);
       if (set) for (const r of extra) await api('DELETE', `/zones/${z.id}/rulesets/${set.id}/rules/${r.id}`);
     }
   }
@@ -87,12 +87,16 @@ export function createCloudflare({ token, account, domains, doFetch = fetch, now
   /** Visits from addresses that were on the list, since the last time. */
   async function count(entries: string[]): Promise<number | undefined> {
     if (!counting) return undefined;
-    const to = now() - LAG;
+    const to = now() - LAG, checking = live && ask; // some of the visitors get through, so what Cloudflare did with each visit matters
     if (to - from < COUNT) return 0;
     let n = 0;
     try {
       const on = allowIndex(before);
-      for (const z of zones) for (const v of (await visitors(token, z.id, Math.max(from, to - HOUR), to, [], doFetch)).rows) { const net = parseNet(v.ip); if (net && on(net).length) n += v.n; }
+      for (const z of zones) {
+        const { rows, missing } = await visitors(token, z.id, Math.max(from, to - HOUR), to, checking ? ['action'] : [], doFetch);
+        if (missing.length) return undefined; // this plan doesn't say who passed
+        for (const v of rows) { const net = parseNet(v.ip); if (net && on(net).length && (!checking || held(v.action))) n += v.n; }
+      }
     } catch (e) {
       if ((e as CloudflareError).http !== 403) return 0; // tried again next time, from the same moment
       counting = false;
@@ -105,8 +109,8 @@ export function createCloudflare({ token, account, domains, doFetch = fetch, now
 
   return {
     stopping: () => { stop = true; },
-    async sync(entries, on) {
-      if (!ready || now() - ready > HOUR || on !== live) { live = on; await setUp().catch((e) => { ready = 0; throw e; }); }
+    async sync(entries, on, challenge = false) {
+      if (!ready || now() - ready > HOUR || on !== live || challenge !== ask) { live = on; ask = challenge; await setUp().catch((e) => { ready = 0; throw e; }); }
       const want = new Set(entries), extra = [...items].filter(([ip]) => !want.has(ip)), missing = entries.filter((x) => !items.has(x));
       if ((extra.length || missing.length) && now() - changed >= GAP) {
         changed = now();

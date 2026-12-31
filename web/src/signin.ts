@@ -3,9 +3,21 @@ import { tl } from '../../lib/i18n.ts';
 import { canPasskey, usePasskey } from './passkey.ts';
 import { api, button, field, h, type Kid } from './ui.ts';
 
-type Offer = { signedIn?: boolean; configured: boolean; email: boolean; passkeys: boolean; providers: { n: number; name: string }[]; turnstile: string };
+type Offer = { signedIn?: boolean; person?: string; configured: boolean; email: boolean; passkeys: boolean; providers: { n: number; name: string }[]; turnstile: string };
 type Next = { ticket?: string; passkey?: boolean; code?: boolean };
 declare global { interface Window { turnstile?: { render(el: HTMLElement, o: Record<string, unknown>): string; getResponse(id: string): string | undefined; reset(id: string): void } } }
+
+/** Cloudflare's check in a box of its own. `done` runs each time someone passes it. */
+function turnstile(sitekey: string, done?: () => void) {
+  const box = h('div', { class: 'human' });
+  let widget: string | undefined;
+  const show = () => { if (box.isConnected && !widget) widget = window.turnstile?.render(box, { sitekey, theme: document.documentElement.dataset.theme ?? 'auto', size: 'flexible', callback: done }); };
+  return {
+    box, answer: () => widget && window.turnstile?.getResponse(widget), reset: () => { if (widget) window.turnstile?.reset(widget); },
+    /** Once the box is on the page. */
+    start: (failed?: () => void) => { if (window.turnstile) show(); else document.head.append(h('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', onload: show, onerror: failed })); },
+  };
+}
 
 /** Shows the page, and runs `done` once someone is signed in. */
 export async function signIn(done: () => Promise<void>, message = ''): Promise<void> {
@@ -42,16 +54,20 @@ export async function signIn(done: () => Promise<void>, message = ''): Promise<v
   let o: Offer;
   try { o = await api<Offer>('/api/signin'); } catch (e) { return page(h('p', { class: 'err', role: 'alert' }, (e as Error).message)); }
   if (o.signedIn) return done(); // Cloudflare Access vouched for them
+  if (o.person) { // their address is banned, but they may show they are a person
+    const check = turnstile(o.person, async () => { err.textContent = ''; try { await api('/api/person', { turnstile: check.answer() }); await signIn(done); } catch (e) { err.textContent = (e as Error).message; check.reset(); } });
+    page(h('p', {}, tl('Your address is blocked, because of what was tried from it. Show that you are a person to go on.')), check.box, err);
+    return check.start(() => { err.textContent = tl('Cloudflare’s check can’t be loaded. Allow challenges.cloudflare.com in your browser, or try again later.'); });
+  }
   if (kind === 'error') err.textContent = decodeURIComponent(value);
   else if (!o.configured) err.textContent = message;
   const email = h('input', { type: 'text', inputmode: 'email', name: 'username', autocomplete: 'username webauthn', autofocus: true, placeholder: tl('Empty for the password from .env') });
   const pw = h('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true, autofocus: !o.email });
-  const box = h('div', { class: 'human' });
-  let widget: string | undefined;
-  page(form([o.email && field(tl('Email'), email), field(tl('Password'), pw), !!o.turnstile && box], tl('Sign in'), async () => {
-    try { return await api<Next>('/api/login', { email: o.email ? email.value : '', password: pw.value, turnstile: widget && window.turnstile?.getResponse(widget) }); } catch (e) { if (widget) window.turnstile?.reset(widget); pw.select(); throw e; }
+  const check = o.turnstile ? turnstile(o.turnstile) : null;
+  page(form([o.email && field(tl('Email'), email), field(tl('Password'), pw), check?.box], tl('Sign in'), async () => {
+    try { return await api<Next>('/api/login', { email: o.email ? email.value : '', password: pw.value, turnstile: check?.answer() }); } catch (e) { check?.reset(); pw.select(); throw e; }
   }), (o.passkeys && canPasskey() || o.providers.length > 0) && h('div', { class: 'or muted small' }, tl('or')),
     o.passkeys && canPasskey() && withPasskey(tl('Sign in with a passkey')),
     ...o.providers.map((p) => button(tl('Continue with {name}', { name: p.name }), () => { location.href = `./auth/start?p=${p.n}`; })));
-  if (o.turnstile) document.head.append(h('script', { src: 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', onload: () => { if (box.isConnected && !widget) widget = window.turnstile?.render(box, { sitekey: o.turnstile, theme: document.documentElement.dataset.theme ?? 'auto', size: 'flexible' }); } }));
+  check?.start();
 }
