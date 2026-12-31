@@ -29,6 +29,7 @@ import { createTraffic, type Traffic } from './traffic.ts';
 import { known } from './address.ts';
 import { honeypotPage, overviewPage } from './honeypot.ts';
 import { createHoneypot, type Honeypot } from './honeypot-live.ts';
+import { createOpen } from './open.ts';
 import { createTunnel, type Tunnel } from './tunnel.ts';
 import { createTurnstile } from './turnstile.ts';
 import { allLists, preview, PRESETS, refreshLists, saveList, sourceOf } from './lists.ts';
@@ -87,6 +88,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
   const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
   const base = basePath(env.BASE_URL), mail = createMail(settings), weekly = createWeekly(db, settings, mail), envFile = createEnvFile(settings), releases = createReleases(doFetch);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
+  const open = createOpen(db, engines), openTo = (route: string) => settings.on('PUBLIC_VIEW') && accounts.configured() && open.has(route);
   const servers = () => db.prepare('SELECT * FROM servers ORDER BY name').all() as Server[];
   const mode = (s: Server) => (blockingOff || pausedSince(db) ? 'test' : s.mode); // BLOCKING_DISABLE, the way back in, and the pause button
   /** Blocks again when blocking is resumed. */
@@ -361,7 +363,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
         case 'GET /api/signin':
           // Access asked them to sign in already, so they aren't asked again. How long ago that was decides what still needs a fresh sign-in.
           if (access) { enter(accounts.vouched({ email: access.email, name: '', how: 'Cloudflare Access' }, ask, true, access.at)); send(200, { signedIn: true }); return; }
-          send(200, { ...accounts.offer(), providers: oidc.list(), turnstile: turnstile.siteKey() }); return;
+          send(200, { ...accounts.offer(), view: openTo('GET /api/state'), providers: oidc.list(), turnstile: turnstile.siteKey() }); return;
         case 'POST /api/login': {
           const b = await readBody(req);
           if (!accounts.configured()) throw new UserError(tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 503);
@@ -389,6 +391,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       }
       if (!path.startsWith('/api/')) { if (isProbe(path)) protect.event(me, 'probe'); res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Not found')); return; }
       const s = accounts.session(req);
+      // Whoever Access let in has an account, or may have one: the sign-in page signs them in by itself.
+      if (!s && !access && openTo(route)) { send(200, open.answer(route, req.method === 'POST' ? await readBody(req) : {})); return; }
       if (!s) throw new UserError(accounts.configured() ? tx('Sign in first.') : tx('Sign-in is not set up. Put APP_PASSWORD, with 12 characters or more, in .env and restart.'), 401);
       if (route === 'GET /api/backups/file' && !s.mustEnrol) {
         accounts.fresh(s);

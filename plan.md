@@ -173,6 +173,7 @@ Each part should be useful on its own.
 
 ### Part 4: The rest of the Web UI
 
+- [x] Looking without signing in, asked for by Trent instead of view-only accounts: a switch, off by default
 - [x] Alerts, charts and allowlists
 - [x] Security holes, asked for by Trent: which known hole (CVE) an attacker tried, NemesIIS included, with names and detection rules read every day from CISA and CrowdSec's Hub
 - [x] A private list of the software you run, asked for by Trent, with a warning when attackers use a hole in it. It compares names, not versions.

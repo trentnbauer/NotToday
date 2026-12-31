@@ -125,6 +125,7 @@ function people(): Kid[] {
 const CHOICES: Record<string, string> = { optional: tl('Optional, each person decides'), required: tl('Required for everyone'), daily: tl('Every day'), weekly: tl('Every week'), off: tl('Never'), google: 'Google', microsoft: 'Microsoft Entra', github: 'GitHub', oidc: tl('Another OpenID Connect server'), '': tl('None') };
 const HINTS: Record<string, () => string> = {
   PROTECT_CHALLENGE: () => tl('With Cloudflare Turnstile, for 12 hours or until the next ban. They still have to sign in after that. If Turnstile can’t be used, they stay kept out.'),
+  PUBLIC_VIEW: () => tl('Anyone who can reach NotTonight then sees who attacks, who is blocked, the honeypot and the charts, but can’t change anything. They don’t see settings, accounts, servers, log lines, your visitors, the software you run or addresses you never block. With Cloudflare Access in front, people still have to sign in there first.'),
   ALERT_EMAILS: () => tl('For example when an engine or server stops answering, or an attack starts.'),
   WEEKLY_SUMMARY: () => tl('Who attacked, what was blocked and anything unusual, on Mondays at 8:00.'),
   ACCESS_EMAILS: () => tl('Email addresses, or a whole domain such as @example.com. They get an account the first time they sign in with a provider.'),

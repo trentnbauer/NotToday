@@ -51,21 +51,21 @@ export const forgetAttacks = (db: DatabaseSync) => db.prepare('DELETE FROM attac
 
 type Count = { key: string; n: number };
 /** What the Alerts page shows. `starts` are when the chart's columns begin, in the reader's own time zone: everything is counted from the first one on. */
-export function attacks(db: DatabaseSync, b: Record<string, unknown>): { total: number; addresses: number; rows: Attack[]; counts: number[]; top: Record<'reason' | 'country' | 'value' | 'source', Count[]> } {
+export function attacks(db: DatabaseSync, b: Record<string, unknown>, from: '' | 'open_' = ''): { total: number; addresses: number; rows: Attack[]; counts: number[]; top: Record<'reason' | 'country' | 'value' | 'source', Count[]> } {
   const starts = b.starts as number[];
   if (!Array.isArray(starts) || !starts.length || starts.length > 400 || starts.some((x, i) => !Number.isSafeInteger(x) || (i > 0 && x <= starts[i - 1]))) throw new UserError(tx('Choose a period.'));
   const source = text(b.source), q = text(b.q).trim().toLowerCase(), limit = Math.min(1000, Math.max(1, Math.trunc(Number(b.limit)) || 50));
   const names = new Intl.DisplayNames([locale()], { type: 'region' });
   const named = (code: string) => { try { return names.of(code) ?? code; } catch { return code; } };
-  const countries = q ? (db.prepare('SELECT DISTINCT country FROM attacks').all() as { country: string }[]).map((x) => x.country).filter((c) => c && named(c).toLowerCase().includes(q)) : [];
+  const countries = q ? (db.prepare(`SELECT DISTINCT country FROM ${from}attacks`).all() as { country: string }[]).map((x) => x.country).filter((c) => c && named(c).toLowerCase().includes(q)) : [];
   const where = "at >= ? AND (? = '' OR source = ?) AND (? = '' OR instr(lower(value || char(10) || network || char(10) || reason || char(10) || scenario), ?) OR country IN (SELECT value FROM json_each(?)))";
   const args = [starts[0], source, source, q, q, JSON.stringify(countries)];
-  const { total, addresses } = db.prepare(`SELECT count(*) AS total, count(DISTINCT value) AS addresses FROM attacks WHERE ${where}`).get(...args) as { total: number; addresses: number };
+  const { total, addresses } = db.prepare(`SELECT count(*) AS total, count(DISTINCT value) AS addresses FROM ${from}attacks WHERE ${where}`).get(...args) as { total: number; addresses: number };
   const counts = starts.map(() => 0);
   // Counted per quarter of an hour first: every time zone's hours and days begin on one.
-  for (const { t, n } of db.prepare(`SELECT at / 900000 * 900000 AS t, count(*) AS n FROM attacks WHERE ${where} GROUP BY t ORDER BY t`).all(...args) as { t: number; n: number }[]) counts[Math.max(0, starts.findLastIndex((s) => s <= t))] += n;
-  const top = (col: string) => db.prepare(`SELECT ${col} AS key, count(*) AS n FROM attacks WHERE ${where} AND ${col} != '' GROUP BY key ORDER BY n DESC, key LIMIT 6`).all(...args) as Count[];
-  return { total, addresses, counts, rows: db.prepare(`SELECT * FROM attacks WHERE ${where} ORDER BY at DESC, id DESC LIMIT ?`).all(...args, limit) as Attack[], top: { reason: top('reason'), country: top('country'), value: top('value'), source: top('source') } };
+  for (const { t, n } of db.prepare(`SELECT at / 900000 * 900000 AS t, count(*) AS n FROM ${from}attacks WHERE ${where} GROUP BY t ORDER BY t`).all(...args) as { t: number; n: number }[]) counts[Math.max(0, starts.findLastIndex((s) => s <= t))] += n;
+  const top = (col: string) => db.prepare(`SELECT ${col} AS key, count(*) AS n FROM ${from}attacks WHERE ${where} AND ${col} != '' GROUP BY key ORDER BY n DESC, key LIMIT 6`).all(...args) as Count[];
+  return { total, addresses, counts, rows: db.prepare(`SELECT * FROM ${from}attacks WHERE ${where} ORDER BY at DESC, id DESC LIMIT ?`).all(...args, limit) as Attack[], top: { reason: top('reason'), country: top('country'), value: top('value'), source: top('source') } };
 }
 
 export type Detail = { problem: string; message: string; began: number | null; ended: number | null; events: { at: number | null; meta: [string, string][] }[]; more: number };

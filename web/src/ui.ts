@@ -16,9 +16,16 @@ export type State = {
   tunnel: { enabled: boolean; managed: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; lines: string[]; problem: string; busy: boolean; host: string; access: boolean; allow: string[] };
   reports: { on: boolean; problem: string; today: number; last: number | null };
   honeypot: { set: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; last: number | null; history: { busy: boolean; added: number; done: number; error: string; finished: number } };
+  guest?: boolean; stopped?: number; // someone who isn't signed in, and what they get instead of the servers
   account: Account; people: { id: number; email: string; name: string; seen: number | null; password: boolean; second: boolean; invited: boolean }[]; settings: Setting[];
 };
 declare global { interface Window { theme: { get(): string; set(c: string): void } } }
+
+/** What people who aren't signed in don't get, so the pages find it empty. */
+const HIDDEN: Partial<State> = {
+  allowlists: [], lists: [], presets: [], servers: [], links: [], never: [], keys: [], history: [], people: [], settings: [], version: '', blockingOff: false, paused: 0, me: null, meHome: false,
+  account: { who: '', how: '', mustEnrol: false, open: false, id: 0, email: '', name: '', password: false, totp: false, codes: 0, passkeys: [], sessions: [] },
+};
 
 export const HAND = '@hand', MIN = 60_000;
 export let st: State;
@@ -89,8 +96,8 @@ export async function api<T = Record<string, never>>(path: string, body?: unknow
 /** Where this app is, without a slash at the end. */
 export const here = () => (location.origin + location.pathname).replace(/\/$/, '');
 export async function load(): Promise<void> {
-  const next = await api<State>('/api/state');
-  if (st && next.version !== st.version) { location.reload(); return; } // the server was updated: get the pages that go with it
+  const got = await api<State>('/api/state'), next = got.guest ? { ...HIDDEN, ...got } : got;
+  if (st && st.guest === next.guest && next.version !== st.version) { location.reload(); return; } // the server was updated: get the pages that go with it
   st = next;
 }
 /** Runs a change, then shows the new state. Errors become a message, unless a dialog shows them itself. */
@@ -130,7 +137,7 @@ export function dialog(title: string, body: Kid[], action?: { text: string; cls:
         try { await action.ok(); close(); } catch (x) { err.textContent = (x as Error).message; b.disabled = false; }
       },
     }, h('h2', { id }, title), body, err,
-    h('div', { class: 'acts' }, action && button(action.cancel ?? tl('Cancel'), close), h('button', { type: 'submit', class: action?.cls ?? 'primary' }, action?.cls === 'danger' && h('span', { role: 'img', 'aria-label': tl('Warning') }, '⚠ '), action?.text ?? tl('Done')))));
+    h('div', { class: 'acts' }, action && button(action.cancel ?? tl('Cancel'), close), h('button', { type: 'submit', class: action?.cls ?? 'primary' }, action?.cls === 'danger' && h('span', { role: 'img', 'aria-label': tl('Warning') }, '⚠ '), action?.text ?? tl('Close')))));
   document.body.append(d);
   d.showModal();
 }

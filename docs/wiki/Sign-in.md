@@ -1,6 +1,6 @@
 # Signing in
 
-Everyone with an account can see and change everything, so only add people you trust with that.
+Everyone with an account can see and change everything, so only add people you trust with that. To only let people look, see [Looking without signing in](#looking-without-signing-in).
 
 ## Start
 
@@ -24,6 +24,24 @@ Each person can add an authenticator app and passkeys under *Your account*. The 
 *Second step when signing in → Required for everyone* asks everyone to add one before they can go on. `APP_PASSWORD` stops working then, because one shared password can't have a second step. You can only turn it on once you use a second step yourself.
 
 If someone loses their phone, *Reset second step* under *People* takes it away, once you are sure it is them.
+
+## Looking without signing in
+
+*Settings → Signing in → Let people look around without signing in* opens four pages to anyone who can reach NotTonight: Overview, Blocked, Alerts and Honeypot. Nobody can change anything there without signing in. It is off until you turn it on.
+
+Visitors don't see:
+
+- settings, keys, accounts, email addresses and the history of who did what;
+- your servers, their status, the sharing between them, the countries they block, problems with an engine, and whether blocking is paused. Your engines' names do show, unless a name looks like an address;
+- the never-block list, your visitors' traffic, and the software you run;
+- log lines, and notes someone typed with a ban;
+- anything from your own addresses: home addresses, everything on the never-block list or an engine's allowlist, and wherever someone is signed in from.
+
+**The honeypot.** A password you typed there during a test could be a real one. So usernames, passwords, commands and requests show as `•••` until the same text has come from three different networks. Attackers share their lists, so the common ones do show. Put your public address on the never-block list before you turn this on. Then your own tests are left out altogether.
+
+**Cloudflare Access.** With [Access in front](Cloudflare-tunnel), people still have to sign in there first, so this changes nothing for visits through the tunnel. To open the pages to everyone, turn Access off under *Settings → Cloudflare tunnel*. The sign-in page is then open to everyone too, so use a second step and Turnstile.
+
+Someone whose address is banned [on NotTonight itself](Protection) can't look either.
 
 ## Cloudflare Turnstile
 

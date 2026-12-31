@@ -32,6 +32,7 @@ You can set these in the app too, under *Settings → Signing in*. A variable se
 | `SESSION_DAYS` | `14` | Days a sign-in lasts. |
 | `AUTH_2FA` | `optional` | `required` asks everyone for a second step. |
 | `ACCESS_EMAILS` | empty | Who gets an account the first time they sign in with a provider: email addresses, or `@example.com` for a whole domain, with commas between them. |
+| `PUBLIC_VIEW` | `false` | `true` lets people look around [without signing in](Sign-in#looking-without-signing-in). They can't change anything. |
 | `AUTH_1_TYPE` | none | A sign-in provider: `google`, `microsoft`, `github` or `oidc`. Number them `1` to `4`. |
 | `AUTH_1_NAME` | the provider's name | The name on its button. |
 | `AUTH_1_ISSUER` | none | The provider's issuer address. Only for `oidc` and `microsoft`. |

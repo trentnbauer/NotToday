@@ -3,7 +3,7 @@ import { tl } from '../../lib/i18n.ts';
 import { canPasskey, usePasskey } from './passkey.ts';
 import { api, button, field, h, type Kid } from './ui.ts';
 
-type Offer = { signedIn?: boolean; person?: string; configured: boolean; email: boolean; passkeys: boolean; providers: { n: number; name: string }[]; turnstile: string };
+type Offer = { signedIn?: boolean; person?: string; configured: boolean; email: boolean; passkeys: boolean; view: boolean; providers: { n: number; name: string }[]; turnstile: string };
 type Next = { ticket?: string; passkey?: boolean; code?: boolean };
 declare global { interface Window { turnstile?: { render(el: HTMLElement, o: Record<string, unknown>): string; getResponse(id: string): string | undefined; reset(id: string): void } } }
 
@@ -68,6 +68,7 @@ export async function signIn(done: () => Promise<void>, message = ''): Promise<v
     try { return await api<Next>('/api/login', { email: o.email ? email.value : '', password: pw.value, turnstile: check?.answer() }); } catch (e) { check?.reset(); pw.select(); throw e; }
   }), (o.passkeys && canPasskey() || o.providers.length > 0) && h('div', { class: 'or muted small' }, tl('or')),
     o.passkeys && canPasskey() && withPasskey(tl('Sign in with a passkey')),
-    ...o.providers.map((p) => button(tl('Continue with {name}', { name: p.name }), () => { location.href = `./auth/start?p=${p.n}`; })));
+    ...o.providers.map((p) => button(tl('Continue with {name}', { name: p.name }), () => { location.href = `./auth/start?p=${p.n}`; })),
+    o.view && button(tl('Look around without signing in'), done));
   check?.start();
 }

@@ -46,9 +46,9 @@ export const lasts = (times: number, longest: number): number => (times < 2 ? 0 
 /** Someone who stayed away this long after their last block starts over: by then the address may belong to someone else. */
 export const forgetRepeats = (db: DatabaseSync, now = Date.now()) => db.prepare('DELETE FROM repeats WHERE until < ?').run(now - 90 * DAY);
 
-/** Active bans, one row per attacker, newest first. With a server, only from the sources shared with it. */
-export function activeBans(db: DatabaseSync, server?: number): Row[] {
-  const SELECT = 'SELECT *, coalesce((SELECT max(times) FROM repeats WHERE value = bans.value), 1) AS times FROM bans';
+/** Active bans, one row per attacker, newest first. With a server, only from the sources shared with it. `from` is open_ for people who aren't signed in (open.ts). */
+export function activeBans(db: DatabaseSync, server?: number, from: '' | 'open_' = ''): Row[] {
+  const SELECT = `SELECT *, coalesce((SELECT max(times) FROM repeats WHERE value = bans.value), 1) AS times FROM ${from}bans AS bans`;
   const bans = (server === undefined
     ? db.prepare(`${SELECT} WHERE until > ? ORDER BY since DESC, value`).all(Date.now())
     : db.prepare(`${SELECT} WHERE until > ? AND source IN (SELECT source FROM links WHERE server = ?) ORDER BY since DESC, value`).all(Date.now(), server)) as (Ban & { times: number })[];
