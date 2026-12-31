@@ -305,7 +305,9 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       me = far ?? visitor(req, trustProxy);
       if (protect.limited(me)) { res.setHeader('retry-after', '60'); send(429, { error: tl('Too many requests. Wait a minute.') }); return; }
       // Other servers and apps come with a key of their own, which can't be guessed.
-      if (!path.startsWith('/api/v1/') && protect.keepOut(me, () => !!accounts.session(req))) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Your address is blocked, because of what was tried from it. It ends by itself after a few hours.')); return; }
+      const signedIn = () => !!accounts.session(req);
+      // The query of /auth/callback holds a sign-in code, so the web firewall doesn't get it.
+      if (!path.startsWith('/api/v1/') && (protect.keepOut(me, signedIn) || await protect.attack(me, req, path === '/auth/callback' ? path : url, signedIn))) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Your address is blocked, because of what was tried from it. It ends by itself after a few hours.')); return; }
       // Behind Cloudflare Access, NotTonight checks for itself that Access let this visit in. No valid proof: nothing to see.
       const access = far && tunnel.access() ? await tunnel.who(req) : null;
       if (far && tunnel.access() && !access && !tunnel.isPublic(path)) { res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8' }).end(tl('Cloudflare Access didn’t vouch for this visit.')); return; }

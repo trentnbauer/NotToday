@@ -184,8 +184,8 @@ function tunnel(): Kid[] {
 
 // ---- Protection of NotTonight itself ----
 
-type Protection = { on: boolean; disabled: boolean; problem: string; last: { at: number; kind: string; address: string } | null; caught: number };
-const KINDS: Record<string, () => string> = { auth: () => tl('a wrong sign-in'), probe: () => tl('looking for weak spots'), flood: () => tl('too many requests') };
+type Protection = { on: boolean; disabled: boolean; problem: string; wall: string | null; stopped: number; last: { at: number; kind: string; address: string } | null; caught: number };
+const KINDS: Record<string, () => string> = { auth: () => tl('a wrong sign-in'), probe: () => tl('looking for weak spots'), flood: () => tl('too many requests'), attack: () => tl('a known attack') };
 function protection(): Kid[] {
   const state = (p: Protection) => (p.disabled ? tl('Switched off by PROTECTION_DISABLE in .env') : !p.on ? tl('No bans yet, only the limit below') : p.problem ? tl('Not working') : tl('CrowdSec is watching'));
   return [h('p', { class: 'muted' }, tl('Keeps out whoever guesses at the sign-in of NotTonight itself. Home addresses, the never-block list and people who are signed in are always let through.')), h('br'),
@@ -194,7 +194,8 @@ function protection(): Kid[] {
         ? [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)), h('p', { class: 'muted small' }, tl('Start NotTonight with compose.crowdsec.yaml to ban addresses that keep trying. The Protection page of the wiki shows how.'))]
         : [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)),
           h('p', { class: 'muted small' }, p.last ? tl('Last bad visit: {kind} from {address}, {time} ago', { kind: KINDS[p.last.kind](), address: p.last.address, time: span(Date.now() - p.last.at) }) : tl('No bad visits since the last start.')),
-          h('p', { class: 'muted small' }, tl('Kept out now: {n}', { n: num(p.caught) }))])]), h('br'),
+          h('p', { class: 'muted small' }, tl('Kept out now: {n}', { n: num(p.caught) })),
+          !p.disabled && (p.wall ? h('p', { class: 'bad small' }, tl('The web firewall isn’t working: {details}', { details: tlog(p.wall) })) : h('p', { class: 'muted small' }, p.wall === null ? tl('The web firewall is starting.') : tl('The web firewall checks each request. Attacks stopped since the last start: {n}', { n: num(p.stopped) })))])]), h('br'),
     settingsCard(tl('Limits'), null, group('protect'))];
 }
 

@@ -37,7 +37,7 @@ const server = createServer(createHandler({ db, engines, settings, tunnel, backu
 
 const started = Date.now();
 const minute = async (): Promise<void> => {
-  await Promise.all([refreshLists(db), tunnel.sync(false), backups.tick(), traffic.tick(), ...engines.map((e) => readMetrics(e))]);
+  await Promise.all([refreshLists(db), tunnel.sync(false), backups.tick(), traffic.tick(), protect.check(), ...engines.map((e) => readMetrics(e))]);
   const problem = backups.view().problem, open = Date.now() - started > 120_000 ? protect.problem() : '', fresh = checkAlerts(db, engines, started, Date.now(), [...(problem ? [['backup', tx('The last backup failed: {details}', { details: problem })] as [string, string]] : []), ...(open ? [['protect', open] as [string, string]] : [])]);
   for (const a of fresh) console.log(a.text);
   if (fresh.length) await alertMail(db, settings, mail, fresh.map((a) => a.text));
