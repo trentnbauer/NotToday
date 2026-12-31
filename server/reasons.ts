@@ -29,6 +29,7 @@ export function reason(a: Alert, origin: string): string {
   if (scenario === 'nottonight/sign-in') return tx('Guessed at the NotTonight sign-in');
   if (scenario === 'nottonight/probe') return tx('Looked for weak spots in NotTonight');
   if (scenario === 'nottonight/flood') return tx('Flooded NotTonight with requests');
+  if (scenario === 'nottonight/firewall') return tx('Tried a known attack on NotTonight');
   const s = scenario.toLowerCase().split('/').at(-1)!;
   if (/ssh/.test(s)) return tx('Guessed SSH passwords');
   if (/plex/.test(s)) return tx('Failed Plex logins');

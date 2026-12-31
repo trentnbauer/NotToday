@@ -26,3 +26,12 @@ filter: evt.Meta.log_type == 'nottonight_flood'
 groupby: evt.Meta.source_ip
 blackhole: 1m
 labels: {service: nottonight, remediation: true}
+---
+# CrowdSec's own scenario waits for a second, different attack. One is enough here: its rules only match known attacks.
+type: trigger
+name: nottonight/firewall
+description: Stopped by the web firewall
+filter: evt.Meta.log_type == 'appsec-block'
+groupby: evt.Meta.source_ip
+blackhole: 1m
+labels: {service: nottonight, remediation: true}
