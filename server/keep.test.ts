@@ -100,6 +100,29 @@ test('a backup holds no secrets, and restoring it brings the rest back', async (
   assert.equal(readdirSync(dir).filter((f) => f.includes('before-restore')).length, 1);
 });
 
+test('restoring never brings back a way to sign in that was taken away since', async (t) => {
+  const { call, db, vault, backups } = await app(t);
+  for (const email of ['ann@example.com', 'bob@example.com', 'eve@example.com']) assert.equal((await call('/api/people/add', { email })).status, 200);
+  const key = (id: string, user: number) => db.prepare("INSERT INTO passkeys VALUES (?, ?, '', 0, '', 0)").run(id, user);
+  key('stolen', 1); key('eves', 3);
+  const name = await backups.make('manual');
+  // Ann swaps her passkey for a new one, Bob adds an authenticator app and changes his email, and Eve has to go.
+  db.exec("DELETE FROM passkeys WHERE id = 'stolen'"); key('new', 1);
+  db.exec("UPDATE users SET totp = 1, step = 9, codes = '[1]', hash = 'bobs', email = 'bob@example.org' WHERE id = 2"); vault.set('totp:2', HIDDEN);
+  assert.equal((await call('/api/people/remove', { id: 3 })).status, 200);
+  assert.equal((await call('/api/people/add', { email: 'new@example.com' })).status, 200); key('gone', 4);
+  assert.equal((await call('/api/backups/restore', { name })).status, 200);
+  assert.deepEqual((db.prepare('SELECT id FROM passkeys').all() as { id: string }[]).map((x) => x.id), ['new']);
+  assert.deepEqual({ ...db.prepare('SELECT totp, step, codes, hash FROM users WHERE id = 2').get() }, { totp: 1, step: 9, codes: '[1]', hash: 'bobs' });
+  assert.equal(vault.get('totp:2'), HIDDEN);
+
+  // On a new server there is nobody yet, so passkeys come from the backup.
+  db.exec('DELETE FROM users; DELETE FROM passkeys');
+  assert.equal((await call('/api/login', { password: OWNER })).status, 200);
+  assert.equal((await call('/api/backups/restore', { name })).status, 200);
+  assert.deepEqual((db.prepare('SELECT id FROM passkeys ORDER BY id').all() as { id: string }[]).map((x) => x.id), ['eves', 'stolen']);
+});
+
 test('a backup that is damaged or named oddly changes nothing', async (t) => {
   const { call, db, dir, backups } = await app(t);
   await backups.make('manual');

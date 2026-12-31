@@ -72,14 +72,16 @@ export function createBackups(db: DatabaseSync, settings: Settings, dir: string)
           const there = tables('old');
           db.exec('PRAGMA foreign_keys = OFF');
           transaction(db, () => {
-            const mine = db.prepare("SELECT id, email, hash, codes FROM users").all() as { id: number; email: string; hash: string; codes: string }[];
+            const mine = db.prepare('SELECT id, email, created, hash, codes, totp, step FROM users').all() as { id: number; email: string; created: number; hash: string; codes: string; totp: number; step: number }[];
+            // Who can sign in stays as it is now: a passkey that was removed because it was stolen, or whose owner was removed, must not come back. Only a new server takes them from the backup.
+            const kept = mine.length ? [...KEPT, 'passkeys'] : KEPT;
             for (const t of tables('main')) {
-              if (KEPT.includes(t) || !there.has(t)) continue;
+              if (kept.includes(t) || !there.has(t)) continue;
               const has = columns('old', t), both = columns('main', t).filter((c) => has.includes(c)).map((c) => `"${c}"`).join(', '), rows = t === 'settings' ? " WHERE name NOT LIKE 'state:%'" : ''; // what was made at Cloudflare is as it is now
               db.exec(`DELETE FROM main."${t}"${rows}; INSERT INTO main."${t}" (${both}) SELECT ${both} FROM old."${t}"${rows};`);
             }
-            // People who are still the same keep their password and recovery codes. An authenticator app without its secret would lock its owner out.
-            for (const u of mine) db.prepare('UPDATE users SET hash = ?, codes = ? WHERE id = ? AND email = ?').run(u.hash, u.codes, u.id, u.email);
+            // People who are still the same keep their password and second steps. An authenticator app without its secret would lock its owner out.
+            for (const u of mine) if (!db.prepare('UPDATE users SET hash = ?, codes = ?, totp = ?, step = ? WHERE id = ? AND (email = ? OR created = ?)').run(u.hash, u.codes, u.totp, u.step, u.id, u.email, u.created).changes) db.prepare('DELETE FROM passkeys WHERE user = ?').run(u.id);
             db.exec("UPDATE users SET totp = 0 WHERE totp = 1 AND 'totp:' || id NOT IN (SELECT name FROM secrets); DELETE FROM secrets WHERE name LIKE 'totp:%' AND substr(name, 6) NOT IN (SELECT id FROM users); DELETE FROM sessions;");
           });
         } finally { db.exec('PRAGMA foreign_keys = ON; DETACH old'); }
