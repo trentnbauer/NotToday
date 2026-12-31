@@ -20,6 +20,12 @@ The server needs Linux with nftables, which every current distribution has. The 
 
 Websites behind a Cloudflare tunnel are not covered: their visitors arrive from Cloudflare, so the server's firewall never sees the real address.
 
+## See what a blocked address did
+
+Choose a row on the *Blocked* page, or an address under *Latest blocks* on the *Overview*. It shows who caught it and how often it was blocked, the usernames, passwords and commands it tried on the [honeypot](Honeypot), your engines' alerts about it with their log lines, and its history. For a blocked network it shows this for all its addresses together.
+
+Usernames and commands come from the honeypot. For an address only another engine caught, *Log lines* shows what that engine wrote down, as long as it keeps it.
+
 ## Unblock someone
 
 *Unblock* lifts a ban on every engine and server. If an engine is offline, it is told once it answers. A new attack after that bans the address again. Unblocking one address also lifts a banned network that contains it.

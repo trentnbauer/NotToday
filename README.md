@@ -16,6 +16,8 @@ Then open http://localhost:3010.
 
 ## Screenshots
 
+![Overview: where attackers come from, and what they try to run](docs/screenshots/overview.png)
+
 ![Blocked: one row per attacker, with what they did and who caught them](docs/screenshots/blocked.png)
 
 ![Sharing: lines from what finds attackers to what blocks them](docs/screenshots/sharing.png)

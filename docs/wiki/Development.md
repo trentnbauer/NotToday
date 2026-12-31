@@ -21,6 +21,10 @@ docker build -f docker/blocker/Dockerfile -t nottonight-blocker:ci .
 APP_IMAGE=nottonight:ci BLOCKER_IMAGE=nottonight-blocker:ci docker/crowdsec/test.sh
 ```
 
+## The test with a real honeypot
+
+`docker/honeypot/test.sh` starts Cowrie, OpenCanary, an SSH server, Loki and Grafana. A visitor logs in and types a command, and the app has to show it, connect again after the honeypot was away, and copy the old history without counting anything twice. It runs in CI on every pull request: `APP_IMAGE=nottonight:ci docker/honeypot/test.sh`.
+
 ## The test of NotTonight's own protection
 
 `docker/protect/test.sh` starts the compose files the way users do, from a folder with nothing else in it. One visitor guesses passwords and gets banned, another mistypes once and doesn't. It also runs in CI:

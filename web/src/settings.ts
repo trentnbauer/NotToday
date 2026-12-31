@@ -1,5 +1,6 @@
 // The Settings page: general, your account, people, and signing in.
 import { lang, LANGS, locale, setLang, tl, tlog } from '../../lib/i18n.ts';
+import { honeypotSettings } from './honeypot.ts';
 import { canPasskey, newPasskey } from './passkey.ts';
 import { qr } from './qr.ts';
 import { act, api, button, change, dialog, field, h, head, here, type Kid, live, load, num, redraw, select, type Setting, span, st, type State, table, toast } from './ui.ts';
@@ -244,7 +245,7 @@ function envFile(): Kid[] {
 
 // ---- The page and its tabs ----
 
-const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel }, protection: { name: () => tl('Protection'), page: protection }, email: { name: () => tl('Email'), page: email }, backups: { name: () => tl('Backups'), page: backups }, env: { name: () => tl('Env file'), page: envFile } };
+const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel }, protection: { name: () => tl('Protection'), page: protection }, honeypot: { name: () => tl('Honeypot'), page: honeypotSettings }, email: { name: () => tl('Email'), page: email }, backups: { name: () => tl('Backups'), page: backups }, env: { name: () => tl('Env file'), page: envFile } };
 export function settingsPage(): Kid[] {
   const hash = location.hash.split('/')[1] ?? '', id = hash in TABS ? hash : 'general';
   requestAnimationFrame(() => document.querySelector('.tabs [aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })); // on a phone the tabs scroll

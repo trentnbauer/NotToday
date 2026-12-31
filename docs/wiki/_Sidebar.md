@@ -3,6 +3,7 @@
 - [Installation](Installation)
 - [Blocking](Blocking)
 - [Alerts](Alerts)
+- [Honeypot](Honeypot)
 - [Signing in](Sign-in)
 - [Cloudflare tunnel](Cloudflare-tunnel)
 - [Protection](Protection)
