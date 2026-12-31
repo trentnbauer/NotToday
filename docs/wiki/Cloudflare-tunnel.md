@@ -34,6 +34,6 @@ Put its token under *Or a tunnel you made yourself*, and send its address to `ht
 - NotTonight checks Access's signature on every visit. If it can't, nobody gets in through the tunnel. From home it keeps working.
 - Turn off *Cloudflare Access in front* only if you want the sign-in page open to anyone. Set up a second step first.
 - `TUNNEL_DISABLE=true` in `.env` keeps the tunnel off.
-- Blocked addresses can still reach the tunnel: visitors arrive from Cloudflare, so a server's firewall never sees them.
+- Blocked addresses can still reach the tunnel: visitors arrive from Cloudflare, so a server's firewall never sees them. The [Cloudflare blocker](Blocking#websites-behind-cloudflare) stops them.
 
 Every change is tested with a real tunnel from Cloudflare, including that visits without Access's signature are refused. Setting up through the API is tested against a pretend account only.

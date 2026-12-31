@@ -21,6 +21,8 @@ docker build -f docker/blocker/Dockerfile -t nottonight-blocker:ci .
 APP_IMAGE=nottonight:ci BLOCKER_IMAGE=nottonight-blocker:ci docker/crowdsec/test.sh
 ```
 
+`docker/modules/test.sh` starts the Cloudflare and Proxmox blockers from the app's image. It checks that they run and report to NotTonight, not that they block.
+
 ## The test with a real honeypot
 
 `docker/honeypot/test.sh` starts Cowrie, OpenCanary, an SSH server, Loki and Grafana. A visitor logs in and types a command, and the app has to show it, connect again after the honeypot was away, and copy the old history without counting anything twice. It runs in CI on every pull request: `APP_IMAGE=nottonight:ci docker/honeypot/test.sh`.

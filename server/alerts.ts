@@ -24,7 +24,10 @@ export function problems(db: DatabaseSync, engines: Engine[], started: number, n
     if (e.error && now - (e.answered ?? started) > 5 * MIN) out.push([`engine:${e.id}`, tx('{engine} has stopped answering', { engine: e.name })]);
     else if (e.metrics && e.reading && now - e.reading.at > 24 * HOUR) out.push([`logs:${e.id}`, tx('{engine} has not read a log line for a day', { engine: e.name })]);
   }
-  for (const s of db.prepare('SELECT * FROM servers WHERE seen IS NOT NULL').all() as Server[]) if (now - Math.max(s.seen!, started) > 5 * MIN) out.push([`server:${s.id}`, tx('The blocker on {server} has gone quiet', { server: s.name })]);
+  for (const s of db.prepare('SELECT * FROM servers WHERE seen IS NOT NULL').all() as Server[]) {
+    if (now - Math.max(s.seen!, started) > 5 * MIN) out.push([`server:${s.id}`, tx('The blocker on {server} has gone quiet', { server: s.name })]);
+    else if (s.trouble && now - s.trouble > 5 * MIN) out.push([`blocker:${s.id}`, tx('{server} can’t block properly: {details}', { server: s.name, details: s.problem })]);
+  }
   for (const l of allLists(db)) if (l.error) out.push([`list:${l.id}`, tx('{list} can’t be read, so its last good copy is used', { list: l.name })]);
   return out;
 }
