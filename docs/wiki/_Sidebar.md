@@ -2,6 +2,7 @@
 
 - [Installation](Installation)
 - [Blocking](Blocking)
+- [Traffic](Traffic)
 - [Signing in](Sign-in)
 - [Cloudflare tunnel](Cloudflare-tunnel)
 - [Protection](Protection)

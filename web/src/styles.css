@@ -59,6 +59,11 @@ main { padding: 32px 32px 64px; max-width: 1200px; width: 100%; }
 .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1px; background: var(--outline); overflow: hidden; margin-bottom: 24px; }
 .strip > div { background: var(--surface); padding: 14px 16px; overflow-wrap: anywhere; }
 
+.strip .pick { height: auto; padding: 14px 16px; border: 0; border-radius: 0; background: var(--surface); text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.strip .pick span { display: block; }
+.strip .pick:hover, .strip .pick[aria-pressed='true'] { background: var(--raised); }
+.strip .pick:focus-visible { outline-offset: -3px; }
+
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; white-space: nowrap; font-weight: 400; color: var(--muted); font-size: 13px; }
 th, td { padding: 11px 16px; border-bottom: 1px solid var(--outline); vertical-align: middle; overflow-wrap: anywhere; }

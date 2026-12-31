@@ -113,6 +113,14 @@ api /api/link "{\"source\":\"list:$list\",\"server\":1,\"on\":true}" >/dev/null
 until_ok 30 "a shared list blocks the attacker" blocked attacker
 until_ok 1 "but not an address on the never-block list" visits bystander
 
+counts() { api /api/traffic '{"days":1}' | jq -e --arg a "$1" ".rows[] | select(.value == \$a) | $2"; }
+api /api/servers/traffic '{"id":1,"on":true}' >/dev/null
+sleep 12
+visits bystander >/dev/null; visits attacker >/dev/null || true
+until_ok 100 "with counting on, the bystander is counted as let through" counts "$BYSTANDER" '.passed > 0 and .stopped == 0'
+until_ok 5 "and the attacker as stopped" counts "$ATTACKER" '.passed == 0 and .stopped > 0'
+until_ok 1 "and still can't get in" blocked attacker
+
 docker stop "$p-app" >/dev/null; sleep 12
 until_ok 1 "the list stays while NotTonight is away" blocked attacker
 docker stop "$p-blocker" >/dev/null

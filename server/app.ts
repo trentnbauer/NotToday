@@ -17,6 +17,8 @@ import { createMail } from './mail.ts';
 import { createReleases } from './releases.ts';
 import { createProtect, isProbe, type Protect } from './protect.ts';
 import { basePath, envBool, type Settings } from './settings.ts';
+import { forecast } from './forecast.ts';
+import { createTraffic, type Traffic } from './traffic.ts';
 import { createTunnel, type Tunnel } from './tunnel.ts';
 import { createTurnstile } from './turnstile.ts';
 import { allLists, preview, PRESETS, refreshLists, saveList, sourceOf } from './lists.ts';
@@ -66,7 +68,7 @@ const count = (v: unknown, max: number): number => {
 };
 const today = () => new Date().toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
 
-export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect }) {
+export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), traffic = createTraffic(db, settings, { doFetch }) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; traffic?: Traffic }) {
   const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
   const base = basePath(env.BASE_URL), mail = createMail(settings), envFile = createEnvFile(settings), releases = createReleases(doFetch);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
@@ -94,7 +96,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     bans: activeBans(db),
     servers: servers().map((s) => {
       const { entries, held, over } = listFor(db, s);
-      return { id: s.id, name: s.name, mode: mode(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem };
+      return { id: s.id, name: s.name, mode: mode(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem, traffic: !!s.traffic };
     }),
     lists: allLists(db).map(({ entries, ...l }) => ({ ...l, source: sourceOf(l.id), count: (JSON.parse(entries) as string[]).length })),
     presets: PRESETS,
@@ -144,7 +146,15 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       db.prepare('UPDATE servers SET served = ? WHERE id = ?').run(JSON.stringify(listFor(db, s).wanted), s.id);
       log(db, s.name, tx('Waiting entries accepted'));
     },
-    'POST /api/servers/remove': (b) => { const s = server(b.id); db.prepare('DELETE FROM servers WHERE id = ?').run(s.id); log(db, s.name, tx('Server removed')); },
+    'POST /api/servers/remove': (b) => { const s = server(b.id); db.prepare('DELETE FROM servers WHERE id = ?').run(s.id); traffic.forget(s.id); log(db, s.name, tx('Server removed')); },
+    'POST /api/servers/traffic': (b) => {
+      const s = server(b.id);
+      if (s.kind !== 'linux') throw new UserError(tx('Only a Linux server counts its own visitors.'));
+      db.prepare('UPDATE servers SET traffic = ? WHERE id = ?').run(Number(b.on === true), s.id);
+      log(db, s.name, b.on === true ? tx('Started counting visitors') : tx('Stopped counting visitors'));
+    },
+    'POST /api/traffic': (b) => traffic.view(b),
+    'GET /api/forecast': () => forecast(db),
     'POST /api/link': (b) => {
       const s = server(b.server), source = String(b.source);
       const from = source === BY_HAND ? tx('Blocked by hand') : engines.find((e) => e.id === source)?.name ?? allLists(db).find((l) => l.use === 'block' && sourceOf(l.id) === source)?.name;
@@ -195,7 +205,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       accounts.fresh(s);
       if (b.AUTH_2FA === 'required' && settings.get('AUTH_2FA') !== 'required') accounts.mayRequire(s);
       for (const name of settings.save(b)) log(db, name, tx('Setting changed'));
-      void tunnel.sync();
+      void tunnel.sync(); void traffic.tick();
     },
     'POST /api/me/lang': (_b, _, s) => accounts.speaks(s, lang(), locale()),
     'POST /api/mail/test': async (b, _, s) => {
@@ -230,7 +240,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
         allow('module');
         const { entries } = listFor(db, module!);
         db.prepare('UPDATE servers SET served = ?, seen = ? WHERE id = ?').run(JSON.stringify(entries), Date.now(), module!.id);
-        res.writeHead(200, { 'content-type': 'text/plain', 'x-mode': mode(module!) }).end(entries.map((x) => `${x}\n`).join(''));
+        res.writeHead(200, { 'content-type': 'text/plain', 'x-mode': mode(module!), ...(module!.traffic ? { 'x-traffic': 'on' } : {}) }).end(entries.map((x) => `${x}\n`).join(''));
         return;
       }
       case 'POST /api/v1/status': {
@@ -240,6 +250,12 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
         if (b.problem !== undefined && (typeof b.problem !== 'string' || b.problem.length > 300)) throw new UserError(tx('Keep the problem under 300 characters.'));
         const problem = String(b.problem ?? '').trim();
         db.prepare("UPDATE servers SET seen = ?, applied = ?, stopped = CASE WHEN day = ? THEN stopped ELSE 0 END + ?, day = ?, counts = ?, problem = ?, trouble = CASE WHEN ? = '' THEN NULL ELSE coalesce(trouble, ?) END WHERE id = ?").run(now, applied, day, stopped, day, Number(counts), problem, problem, now, module!.id);
+        return {};
+      }
+      case 'POST /api/v1/traffic': {
+        allow('module');
+        const { visitors } = await readBody(req, 1_000_000);
+        if (module!.traffic) traffic.report(module!.id, visitors); // switched off meanwhile: not kept
         return {};
       }
       case 'GET /api/v1/bans': allow('read', 'write'); return activeBans(db);

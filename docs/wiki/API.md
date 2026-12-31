@@ -7,8 +7,9 @@ Every call needs `Authorization: Bearer <key>`. Make a key for an app under **Se
 | `GET /api/v1/bans` | see bans, or block | Every active ban, one per attacker, as JSON. |
 | `POST /api/v1/block` | block | Bans `target` for `hours` (up to 8760), with an optional `reason`. |
 | `POST /api/v1/unblock` | block | Lifts every ban that covers `target`, everywhere. Answers with the list, `lifted`. |
-| `GET /api/v1/blocklist` | blocker | What this server should block: one address or network per line, IPv4 and IPv6. The `X-Mode` header is `test` or `live`. |
+| `GET /api/v1/blocklist` | blocker | What this server should block: one address or network per line, IPv4 and IPv6. The `X-Mode` header is `test` or `live`. With `X-Traffic: on`, someone wants this server's visitors counted. |
 | `POST /api/v1/status` | blocker | What the blocker did: `{"applied": 6, "stopped": 41, "problem": ""}`. |
+| `POST /api/v1/traffic` | blocker | New connections per address since the last report, as address, let through, stopped: `{"visitors": [["203.0.113.7", 12, 0]]}`. Up to 5,000 at a time. |
 
 Bodies are JSON, sent with `Content-Type: application/json`. Errors are `{"error": "…"}` with a 4xx status.
 

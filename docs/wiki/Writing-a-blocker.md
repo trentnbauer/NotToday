@@ -15,6 +15,8 @@ Every 10 seconds, with the key that *Add a server* shows as `Authorization: Bear
 | `stopped` | New connections stopped **since your last report**. In test mode, how many you would have stopped. Leave it out if your firewall can't tell. |
 | `problem` | What is wrong, in one sentence, or empty. People see it on the Servers page, and get an alert when it lasts. |
 
+If your firewall can count per address, there is an optional third call for the [Traffic](Traffic) page: `POST /api/v1/traffic`, once a minute, only while the list comes with `X-Traffic: on`. See the [API](API).
+
 ## The rules
 
 - Block only when `X-Mode` is `live`.

@@ -1,6 +1,7 @@
 import { lang, locale, tl, tlog } from '../../lib/i18n.ts';
 import { ownPage, settingsPage, showKey, themePicker } from './settings.ts';
 import { signIn } from './signin.ts';
+import { trafficPage } from './traffic.ts';
 import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, live, load, MIN, num, KINDS, type Preview, redraw, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
 
 /** The safety stop: a list that grew too fast waits here until someone looks at it. */
@@ -45,12 +46,12 @@ function blocked(): Kid[] {
   return [head(tl('Blocked'), sub, button(tl('Unblock me'), me, 'primary')),
     live(() => [...waiting(), ...st.alerts.filter((a) => !a.key.startsWith('engine:')).map((a) => h('div', { class: `card notice${a.key === 'attack' ? ' bad' : ''}`, role: 'status' }, h('div', {}, h('strong', {}, tlog(a.text)), h('p', { class: 'muted small' }, a.key === 'attack' ? tl('A normal hour has about {n}. They are being blocked as usual.', { n: num(Math.round(st.pace.normal)) }) : tl('For {time}', { time: span(st.now - a.since) }))))), ...st.engines.filter((e) => e.error).map((e) => h('div', { class: 'card notice' }, h('div', {}, h('strong', {}, tl('{engine} isn’t answering', { engine: e.name })), h('p', { class: 'muted small' }, tlog(e.error))))),
       !!st.servers.length && h('div', { class: 'card strip' }, st.servers.map((s) => h('div', {}, s.name, h('div', { class: 'small' }, status(s), !silent(s) && s.counts && h('span', { class: 'muted' }, ' · ', s.mode === 'live' ? tl('{n} stopped today', { n: num(s.stopped) }) : tl('{n} would be stopped today', { n: num(s.stopped) }))))))]),
-    h('div', { class: 'bar' }, search, pick, button(tl('Block an address'), blockDialog)), list];
+    h('div', { class: 'bar' }, search, pick, button(tl('Block an address'), () => blockDialog())), list];
 }
 
-function blockDialog(): void {
-  const target = h('input', { required: true, autofocus: true, autocomplete: 'off', placeholder: '203.0.113.7' }), why = h('input', { maxlength: 200, autocomplete: 'off' });
-  const hours = select({}, [['4', tl('4 hours')], ['24', tl('1 day')], ['168', tl('7 days')], ['720', tl('30 days')], ['8760', tl('1 year')]], '24');
+function blockDialog(address = '', time = '24'): void {
+  const target = h('input', { required: true, autofocus: true, autocomplete: 'off', placeholder: '203.0.113.7', value: address }), why = h('input', { maxlength: 200, autocomplete: 'off' });
+  const hours = select({}, [['4', tl('4 hours')], ['24', tl('1 day')], ['168', tl('7 days')], ['720', tl('30 days')], ['8760', tl('1 year')]], time);
   dialog(tl('Block an address'), [field(tl('Address or network'), target), field(tl('For how long'), hours), field(tl('Reason (optional)'), why)], {
     text: tl('Block'), cls: 'primary', ok: async () => {
       const { value } = await change<{ value: string }>('/api/block', { target: target.value, hours: Number(hours.value), reason: why.value });
@@ -170,7 +171,7 @@ function never(): Kid[] {
 // ---- Frame ----
 
 const PAGES: Record<string, { name: () => string; page: () => Kid[] }> = {
-  blocked: { name: () => tl('Blocked'), page: blocked }, history: { name: () => tl('History'), page: historyPage }, sharing: { name: () => tl('Sharing'), page: sharing },
+  blocked: { name: () => tl('Blocked'), page: blocked }, history: { name: () => tl('History'), page: historyPage }, traffic: { name: () => tl('Traffic'), page: () => trafficPage(blockDialog) }, sharing: { name: () => tl('Sharing'), page: sharing },
   servers: { name: () => tl('Servers'), page: serversPage }, never: { name: () => tl('Never block'), page: never }, settings: { name: () => tl('Settings'), page: settingsPage },
 };
 let signedIn = false;

@@ -170,11 +170,11 @@ Each part should be useful on its own.
 
 ### Part 5: Traffic and more modules
 
-- [ ] Allowed and blocked totals per visitor from the Linux module (off by default, kept for 7 days)
-- [ ] Website visitors from Cloudflare. Access logs cover sign-ins only. The GraphQL analytics cover more, but are sampled. Check what the free plan really returns, visitor addresses included, before designing the page.
+- [x] Allowed and blocked totals per visitor from the Linux module (off by default, kept for 7 days)
+- [x] Website visitors from Cloudflare, read from its GraphQL analytics, which are sampled. Not yet tried on a real account.
 - [x] Cloudflare module, because websites behind the tunnel are not covered by a server's firewall. Not yet tried on a real account.
 - [x] Proxmox module. One covers every virtual machine. Its safety test runs against a pretend Proxmox only: Trent chose to leave a real one for later.
-- [ ] Forecasts, such as which networks attack most
+- [x] Forecasts, such as which networks attack most
 - [x] A short guide to writing a module
 
 ## Working with Trent

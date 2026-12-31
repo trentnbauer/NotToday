@@ -3,7 +3,7 @@ import { lang, locale, tl } from '../../lib/i18n.ts';
 
 export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string };
 export type Engine = { id: string; name: string; error: string; answered: number | null; reading?: { lines: number; at: number } };
-export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; seen: number | null; applied: number | null; stopped: number; size: number; held: number; over: number; kind: 'linux' | 'cloudflare' | 'proxmox'; counts: boolean; problem: string };
+export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; seen: number | null; applied: number | null; stopped: number; size: number; held: number; over: number; kind: 'linux' | 'cloudflare' | 'proxmox'; counts: boolean; problem: string; traffic: boolean };
 export type List = { id: number; name: string; use: 'block' | 'never'; url: string; typed: string; bad: number; read: number | null; error: string; source: string; count: number };
 export type Preview = { count: number; sample: string[]; bad: { line: number; text: string }[]; badCount: number };
 export type Setting = { name: string; group: string; label: string; kind: 'text' | 'secret' | 'switch' | 'number' | 'choice' | 'list'; choices?: string[]; min?: number; max?: number; locked: boolean; set: boolean; value: string; unreadable: boolean };

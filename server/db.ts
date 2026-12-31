@@ -15,6 +15,7 @@ export function openDb(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS keys (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, hash TEXT UNIQUE, scope TEXT);
     CREATE TABLE IF NOT EXISTS lists (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, use TEXT, url TEXT, typed TEXT, entries TEXT DEFAULT '[]', bad INTEGER DEFAULT 0, read INTEGER, next INTEGER DEFAULT 0, error TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS catches (at INTEGER, source TEXT, value TEXT, country TEXT, reason TEXT, PRIMARY KEY (at, source, value));
+    CREATE TABLE IF NOT EXISTS traffic (day TEXT, source TEXT, value TEXT, country TEXT DEFAULT '', passed INTEGER, stopped INTEGER, PRIMARY KEY (day, source, value));
     CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, text TEXT, since INTEGER);
     CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, target TEXT, text TEXT, who TEXT DEFAULT '');
     CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT);
@@ -25,8 +26,8 @@ export function openDb(path: string): DatabaseSync {
   `);
   // Columns that came later.
   for (const [t, c] of [['history', 'who'], ['users', 'lang'], ['users', 'locale']]) if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(t, c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT DEFAULT ''`);
-  // What a blocker is, whether it can count, and what is wrong with it.
-  for (const [name, type] of [['kind', "TEXT DEFAULT 'linux'"], ['counts', 'INTEGER DEFAULT 1'], ['problem', "TEXT DEFAULT ''"], ['trouble', 'INTEGER']]) if (!db.prepare("SELECT 1 FROM pragma_table_info('servers') WHERE name = ?").get(name)) db.exec(`ALTER TABLE servers ADD COLUMN ${name} ${type}`);
+  // What a blocker is, whether it can count, what is wrong with it, and whether it counts visitors.
+  for (const [name, type] of [['kind', "TEXT DEFAULT 'linux'"], ['counts', 'INTEGER DEFAULT 1'], ['problem', "TEXT DEFAULT ''"], ['trouble', 'INTEGER'], ['traffic', 'INTEGER DEFAULT 0']]) if (!db.prepare("SELECT 1 FROM pragma_table_info('servers') WHERE name = ?").get(name)) db.exec(`ALTER TABLE servers ADD COLUMN ${name} ${type}`);
   return db;
 }
 
