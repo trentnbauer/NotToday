@@ -1,0 +1,56 @@
+# Writing a blocker
+
+A blocker makes one firewall match NotTonight's list. There are three: Linux, Cloudflare and Proxmox VE. This is how to add another, for example for a router.
+
+## The two calls
+
+Every 10 seconds, with the key that *Add a server* shows as `Authorization: Bearer <key>`:
+
+1. `GET /api/v1/blocklist` gives one address or network per line, IPv4 and IPv6. The `X-Mode` header is `test` or `live`.
+2. `POST /api/v1/status` says what you did:
+
+| Field | What it is |
+|---|---|
+| `applied` | How many entries are in place now. |
+| `stopped` | New connections stopped **since your last report**. In test mode, how many you would have stopped. Leave it out if your firewall can't tell. |
+| `problem` | What is wrong, in one sentence, or empty. People see it on the Servers page, and get an alert when it lasts. |
+
+## The rules
+
+- Block only when `X-Mode` is `live`.
+- Check the answer before you use it: the header is there, and every line is an address. A sign-in page is not a list.
+- The list already leaves out private and never-block addresses. Refuse a list that has one anyway.
+- When NotTonight can't be reached, keep the last list for 4 hours, then lift everything.
+- On HTTP 401 the server was removed: lift everything.
+- When you are stopped, lift everything, also what an earlier run left behind.
+- Mark what you make, and never touch anything else.
+- Never switch a firewall on. That can lock people out.
+
+## In this repository
+
+`modules/module.ts` does the calls and the rules. You write two functions:
+
+```ts
+import { need, run } from './module.ts';
+
+run('My router', {
+  // Make the firewall match. Called every 10 seconds, so do nothing when nothing changed.
+  async sync(entries, live) {
+    await router.setList(live ? entries : []);
+    return { applied: live ? entries.length : 0 };
+  },
+  // Lift every block, also those of an earlier run.
+  async lift() { await router.setList([]); },
+});
+```
+
+An error you throw is shown as the problem and tried again a minute later. `need('ROUTER_URL')` reads a setting that has to be there.
+
+Then:
+
+1. Add its name to `KINDS` in `server/bans.ts` and `web/src/ui.ts`, and its settings to `EXTRA` in `web/src/main.ts`.
+2. Copy `compose.proxmox.yaml` for it. It runs from NotTonight's own image, so there is nothing else to publish.
+3. Test it in `modules/modules.test.ts` against a pretend firewall that keeps what it is told, including the case where a mistake would lock someone out.
+4. Describe it on the [Blocking](Blocking) page, and say what it was tested on.
+
+A blocker outside this repository only needs the two calls. `docker/blocker/blocker.sh`, the Linux one, is a complete example in shell.

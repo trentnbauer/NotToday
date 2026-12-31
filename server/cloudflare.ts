@@ -3,20 +3,30 @@
 import { tx } from '../lib/i18n.ts';
 import { UserError } from './bans.ts';
 
-export type Api = <T = unknown>(method: string, path: string, body?: unknown) => Promise<T>;
+/** A refusal, with Cloudflare's own HTTP status. 0: no answer. */
+export class CloudflareError extends UserError {
+  http: number;
+  constructor(message: string, http: number) { super(message, 502); this.http = http; }
+}
+type Page<T> = { result: T; result_info?: { cursors?: { after?: string } } };
+export type Api = (<T = unknown>(method: string, path: string, body?: unknown) => Promise<T>) & {
+  /** The whole answer, for lists that come with a cursor to their next page. */
+  page: <T = unknown>(method: string, path: string, body?: unknown) => Promise<Page<T>>;
+};
 export function cloudflare(token: string, doFetch: typeof fetch = fetch): Api {
-  return async <T>(method: string, path: string, body?: unknown): Promise<T> => {
-    let r: Response, j: { success?: boolean; result?: T; errors?: { message: string }[] };
+  const page = async <T>(method: string, path: string, body?: unknown): Promise<Page<T>> => {
+    let r: Response, j: { success?: boolean; errors?: { message: string }[] } & Page<T>;
     try {
       r = await doFetch(`https://api.cloudflare.com/client/v4${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
       j = await r.json() as typeof j;
-    } catch { throw new UserError(tx('Cloudflare can’t be reached. Check this server’s internet connection.'), 502); }
+    } catch { throw new CloudflareError(tx('Cloudflare can’t be reached. Check this server’s internet connection.'), 0); }
     if (!r.ok || !j?.success) {
       const details = j?.errors?.map((e) => e.message).join('; ') || `HTTP ${r.status}`;
-      throw new UserError(r.status === 401 || r.status === 403 ? tx('Cloudflare refused the API token ({details}). Check the account ID and the token’s permissions.', { details }) : tx('Cloudflare said: {details}', { details }), 502);
+      throw new CloudflareError(r.status === 401 || r.status === 403 ? tx('Cloudflare refused the API token ({details}). Check the account ID and the token’s permissions.', { details }) : tx('Cloudflare said: {details}', { details }), r.status);
     }
-    return j.result as T;
+    return j;
   };
+  return Object.assign(async <T>(method: string, path: string, body?: unknown): Promise<T> => (await page<T>(method, path, body)).result, { page });
 }
 
 const MARK = 'Made by NotTonight', NAME = 'NotTonight';

@@ -1,0 +1,31 @@
+# The Cloudflare blocker, for websites behind Cloudflare. Run it once, anywhere that reaches NotTonight and the internet. It needs a .env
+# file next to it with the lines NotTonight shows when you add a server of this kind, then: docker compose -f compose.cloudflare.yaml up -d
+services:
+  blocker-cloudflare:
+    # NotTonight's own image, running only this blocker.
+    image: ${APP_IMAGE:-ghcr.io/trentnbauer/nottonight:latest}
+    command: ["node", "--disable-warning=ExperimentalWarning", "modules/cloudflare.ts"]
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 2m   # time to lift every block
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:${NO_NEW_PRIVILEGES:-true}"]
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      NOTTONIGHT_URL: ${NOTTONIGHT_URL:-}
+      NOTTONIGHT_KEY: ${NOTTONIGHT_KEY:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_DOMAINS: ${CLOUDFLARE_DOMAINS:-}
+    # Healthy: the loop is running. What goes wrong at Cloudflare shows on NotTonight's Servers page.
+    healthcheck:
+      test: ["CMD", "node", "-e", "process.exit(Date.now()-require('fs').statSync('/tmp/alive').mtimeMs<180000?0:1)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
