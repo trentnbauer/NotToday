@@ -6,6 +6,7 @@ import { BY_HAND, forgetRepeats } from './bans.ts';
 import { checkAlerts } from './alerts.ts';
 import { readAllowlists } from './allowlists.ts';
 import { forgetAttacks, pollAttacks } from './attacks.ts';
+import { createCountries } from './countries.ts';
 import { createCves } from './cves.ts';
 import { openDb } from './db.ts';
 import { enginesFromEnv, poll, readMetrics } from './engines.ts';
@@ -34,18 +35,18 @@ for (const e of engines) if (!e.password) console.log(`${e.name}: ${e.error}`);
 if (env.APP_PASSWORD && env.APP_PASSWORD.length < 12) console.log('APP_PASSWORD is not used: it needs 12 characters or more.');
 
 const tunnel = createTunnel(db, settings), honeypot = createHoneypot(db, settings), traffic = createTraffic(db, settings), mail = createMail(settings), backups = createBackups(db, settings, env.BACKUP_DIR || join(dataDir, 'backups'));
-const cves = createCves(db), reports = createReports(db, settings), protect = createProtect(db, settings, engines), phone = createPhone(db, settings), weekly = createWeekly(db, settings, mail);
-const server = createServer(createHandler({ db, engines, settings, tunnel, backups, protect, honeypot, traffic, cves, phone, reports }))
+const countries = createCountries(db), cves = createCves(db), reports = createReports(db, settings), protect = createProtect(db, settings, engines), phone = createPhone(db, settings), weekly = createWeekly(db, settings, mail);
+const server = createServer(createHandler({ db, engines, settings, tunnel, backups, protect, honeypot, traffic, cves, countries, phone, reports }))
   .listen(port, host, () => { console.log(`Listening on ${host}:${port} (version ${version})`); void tunnel.sync(); honeypot.sync(); });
 
 const started = Date.now();
 const minute = async (): Promise<void> => {
   await Promise.all([refreshLists(db), tunnel.sync(false), backups.tick(), traffic.tick(), protect.check(), ...engines.map((e) => readMetrics(e))]);
-  const problem = backups.view().problem, open = Date.now() - started > 120_000 ? protect.problem() : '', fresh = checkAlerts(db, engines, started, Date.now(), [...(problem ? [['backup', tx('The last backup failed: {details}', { details: problem })] as [string, string]] : []), ...(open ? [['protect', open] as [string, string]] : []), ...phone.problems(), ...cves.warnings()]);
+  const problem = backups.view().problem, open = Date.now() - started > 120_000 ? protect.problem() : '', fresh = checkAlerts(db, engines, started, Date.now(), [...(problem ? [['backup', tx('The last backup failed: {details}', { details: problem })] as [string, string]] : []), ...(open ? [['protect', open] as [string, string]] : []), ...phone.problems(), ...cves.warnings(), ...countries.problems()]);
   for (const a of fresh) console.log(a.text);
   await Promise.all([fresh.length ? alertMail(db, settings, mail, fresh.map((a) => a.text)) : null, phone.tell(fresh), weekly.tick()]);
   honeypot.tick();
-  void cves.tick();
+  void cves.tick(); void countries.tick();
   forgetAttacks(db);
   forgetRepeats(db);
   void reports.tick();

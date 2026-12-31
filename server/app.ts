@@ -10,6 +10,7 @@ import { newKey, sha256, visitor } from './auth.ts';
 import { activeBans, actor, block, BY_HAND, CAN_ASK, KINDS, listFor, log, pause, pausedSince, type Server, unblock, UserError } from './bans.ts';
 import { allowlists, useAllowlist } from './allowlists.ts';
 import { attack, attacks } from './attacks.ts';
+import { type Countries, createCountries } from './countries.ts';
 import { createCves, type Cves, holeName, softwareName } from './cves.ts';
 import { openAlerts, pace } from './alerts.ts';
 import { type Engine, poll } from './engines.ts';
@@ -82,7 +83,7 @@ const emailOf = (v: unknown): string => {
 };
 const today = () => new Date().toLocaleDateString('sv'); // the server's own day (TZ), as 2026-12-31
 
-export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), honeypot = createHoneypot(db, settings), traffic = createTraffic(db, settings, { doFetch }), cves = createCves(db, doFetch), phone = createPhone(db, settings, doFetch), reports = createReports(db, settings, doFetch) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; honeypot?: Honeypot; traffic?: Traffic; cves?: Cves; phone?: Phone; reports?: Reports }) {
+export function createHandler({ db, engines, settings, doFetch = fetch, started, tunnel = createTunnel(db, settings, { doFetch }), backups = createBackups(db, settings, settings.env.BACKUP_DIR || 'backups'), protect = createProtect(db, settings, engines), honeypot = createHoneypot(db, settings), traffic = createTraffic(db, settings, { doFetch }), cves = createCves(db, doFetch), countries = createCountries(db, doFetch), phone = createPhone(db, settings, doFetch), reports = createReports(db, settings, doFetch) }: { db: DatabaseSync; engines: Engine[]; settings: Settings; doFetch?: typeof fetch; started?: number; tunnel?: Tunnel; backups?: Backups; protect?: Protect; honeypot?: Honeypot; traffic?: Traffic; cves?: Cves; countries?: Countries; phone?: Phone; reports?: Reports }) {
   const { env } = settings, trustProxy = envBool(env.TRUST_PROXY), blockingOff = envBool(env.BLOCKING_DISABLE);
   const base = basePath(env.BASE_URL), mail = createMail(settings), weekly = createWeekly(db, settings, mail), envFile = createEnvFile(settings), releases = createReleases(doFetch);
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
@@ -112,7 +113,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     bans: activeBans(db),
     servers: servers().map((s) => {
       const { entries, held, over } = listFor(db, s);
-      return { id: s.id, name: s.name, mode: mode(s), paused: isPaused(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem, traffic: !!s.traffic, challenge: !!s.challenge };
+      return { id: s.id, name: s.name, mode: mode(s), paused: isPaused(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem, traffic: !!s.traffic, challenge: !!s.challenge, ...countries.view(s) };
     }),
     lists: allLists(db).map(({ entries, ...l }) => ({ ...l, source: sourceOf(l.id), count: (JSON.parse(entries) as string[]).length })),
     presets: PRESETS, allowlists: allowlists(db),
@@ -182,6 +183,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       db.prepare('UPDATE servers SET challenge = ? WHERE id = ?').run(Number(b.on === true), s.id);
       log(db, s.name, b.on === true ? tx('Now checks for a person instead of blocking') : tx('Blocks again, without a check for a person'));
     },
+    'POST /api/servers/countries/look': (b, me) => countries.look(b.countries, me),
+    'POST /api/servers/countries': (b, me) => countries.save(server(b.id), b.countries, me),
     'POST /api/traffic': (b) => traffic.view(b),
     'GET /api/traffic': () => traffic.view({}), // the demo's copy of the page
     'GET /api/forecast': () => forecast(db),
@@ -282,18 +285,19 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     switch (route) {
       case 'GET /api/v1/blocklist': {
         allow('module');
-        const { entries } = listFor(db, module!);
+        const { entries } = listFor(db, module!), lands = countries.list(module!);
         db.prepare('UPDATE servers SET served = ?, seen = ? WHERE id = ?').run(JSON.stringify(entries), Date.now(), module!.id);
-        res.writeHead(200, { 'content-type': 'text/plain', 'x-mode': mode(module!), ...(module!.traffic ? { 'x-traffic': 'on' } : {}), ...(module!.challenge ? { 'x-action': 'challenge' } : {}) }).end(entries.map((x) => `${x}\n`).join(''));
+        res.writeHead(200, { 'content-type': 'text/plain', 'x-mode': mode(module!), ...(module!.traffic ? { 'x-traffic': 'on' } : {}), ...(module!.challenge ? { 'x-action': 'challenge' } : {}), ...(lands ? { 'x-countries': lands.version } : {}) }).end(entries.map((x) => `${x}\n`).join(''));
         return;
       }
+      case 'GET /api/v1/countries': allow('module'); res.writeHead(200, { 'content-type': 'text/plain' }).end(countries.list(module!)?.body ?? ''); return;
       case 'POST /api/v1/status': {
         allow('module');
         // No "stopped": this blocker can't count what it stops. A "problem" is shown on the pages, and becomes an alert when it lasts.
-        const b = await readBody(req), applied = count(b.applied, 1e9), counts = b.stopped !== undefined, stopped = counts ? count(b.stopped, 1e12) : 0, day = today(), now = Date.now();
+        const b = await readBody(req), applied = count(b.applied, 1e9), counts = b.stopped !== undefined, stopped = counts ? count(b.stopped, 1e12) : 0, lands = b.countries === undefined ? null : count(b.countries, 1e9), day = today(), now = Date.now();
         if (b.problem !== undefined && (typeof b.problem !== 'string' || b.problem.length > 300)) throw new UserError(tx('Keep the problem under 300 characters.'));
         const problem = String(b.problem ?? '').replace(/[\0-\x1f\x7f-\x9f]/g, ' ').trim(); // it is also written to the log
-        db.prepare("UPDATE servers SET seen = ?, applied = ?, stopped = min(CASE WHEN day = ? THEN stopped ELSE 0 END + ?, 9007199254740991), day = ?, counts = ?, problem = ?, trouble = CASE WHEN ? = '' THEN NULL ELSE coalesce(trouble, ?) END WHERE id = ?").run(now, applied, day, isPaused(module!) ? 0 : stopped, day, Number(counts), problem, problem, now, module!.id);
+        db.prepare("UPDATE servers SET seen = ?, applied = ?, stopped = min(CASE WHEN day = ? THEN stopped ELSE 0 END + ?, 9007199254740991), day = ?, counts = ?, lands = ?, problem = ?, trouble = CASE WHEN ? = '' THEN NULL ELSE coalesce(trouble, ?) END WHERE id = ?").run(now, applied, day, isPaused(module!) ? 0 : stopped, day, Number(counts), lands, problem, problem, now, module!.id);
         if (stopped && mode(module!) === 'live') db.prepare('INSERT INTO stopped VALUES (?, ?, ?) ON CONFLICT (day, server) DO UPDATE SET n = min(n + excluded.n, 9007199254740991)').run(day, module!.id, stopped); // for the weekly summary
         return {};
       }

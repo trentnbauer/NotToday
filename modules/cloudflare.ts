@@ -5,7 +5,7 @@ import { tx } from '../lib/i18n.ts';
 import { allowIndex, formatNet, type Net, parseNet } from '../lib/net.ts';
 import { type Api, type CloudflareError, cloudflare, pages, zoneFor } from '../server/cloudflare.ts';
 import { held, visitors } from '../server/visitors.ts';
-import { type Blocker, need, run } from './module.ts';
+import { type Blocker, type Countries, need, run } from './module.ts';
 
 const LIST = 'nottonight', MARK = 'Made by NotTonight', RULE = 'Blocked by NotTonight', EXPRESSION = `(ip.src in $${LIST})`;
 const PHASE = 'http_request_firewall_custom', HOUR = 3_600_000, MIN = 60_000;
@@ -18,12 +18,16 @@ type Rule = { id: string; description?: string; expression: string; action: stri
 type Ruleset = { id: string; rules?: Rule[] };
 type Item = { id: string; ip?: string };
 type Zone = { id: string; name: string };
+/** Cloudflare takes no longer rule than this. */
+const LONGEST = 4096;
+/** Who the rule is for: the list, and everyone from these countries, except who is never blocked. */
+const expressionFor = (c?: Countries) => (c?.codes.length ? `${EXPRESSION} or (ip.src.country in {${c.codes.map((x) => `"${x}"`).join(' ')}}${c.keep.length ? ` and not ip.src in {${c.keep.join(' ')}}` : ''})` : EXPRESSION);
 const norm = (ip = '') => { const n = parseNet(ip); return n ? formatNet(n) : ip; };
 
 export function createCloudflare({ token, account, domains, doFetch = fetch, now = Date.now, wait = 1000 }: { token: string; account: string; domains: string[]; doFetch?: typeof fetch; now?: () => number; wait?: number }): Blocker {
   const api: Api = cloudflare(token, doFetch), lists = `/accounts/${account}/rules/lists`;
   let ready = 0, list = '', zones: Zone[] = [], items = new Map<string, string>(), changed = 0, stop = false;
-  let counting = true, from = now(), before: Net[] = [], live = false, ask = false;
+  let counting = true, from = now(), before: Net[] = [], places: Countries | undefined, live = false, ask = false, expression = EXPRESSION;
 
   const custom = async (z: Zone): Promise<Ruleset | null> => {
     try { return await api<Ruleset>('GET', `/zones/${z.id}/rulesets/phases/${PHASE}/entrypoint`); } catch (e) { if ((e as CloudflareError).http === 404) return null; throw e; }
@@ -61,10 +65,10 @@ export function createCloudflare({ token, account, domains, doFetch = fetch, now
   /** The rule on every domain, first in line, switched on only when live. */
   async function rules(on: boolean): Promise<void> {
     for (const z of zones) {
-      const set = await custom(z), [rule, ...extra] = ours(set), want = { action: ask ? 'managed_challenge' : 'block', expression: EXPRESSION, description: RULE, enabled: on };
+      const set = await custom(z), [rule, ...extra] = ours(set), want = { action: ask ? 'managed_challenge' : 'block', expression, description: RULE, enabled: on };
       if (!set) await api('POST', `/zones/${z.id}/rulesets`, { name: 'default', kind: 'zone', phase: PHASE, rules: [want] });
       else if (!rule) await api('POST', `/zones/${z.id}/rulesets/${set.id}/rules`, { ...want, position: { before: '' } });
-      else if ((rule.enabled ?? true) !== on || rule.expression !== EXPRESSION || rule.action !== want.action) await api('PATCH', `/zones/${z.id}/rulesets/${set.id}/rules/${rule.id}`, want);
+      else if ((rule.enabled ?? true) !== on || rule.expression !== expression || rule.action !== want.action) await api('PATCH', `/zones/${z.id}/rulesets/${set.id}/rules/${rule.id}`, want);
       if (set) for (const r of extra) await api('DELETE', `/zones/${z.id}/rulesets/${set.id}/rules/${r.id}`);
     }
   }
@@ -85,17 +89,17 @@ export function createCloudflare({ token, account, domains, doFetch = fetch, now
     ready = now();
   }
   /** Visits from addresses that were on the list, since the last time. */
-  async function count(entries: string[]): Promise<number | undefined> {
+  async function count(entries: string[], countries?: Countries): Promise<number | undefined> {
     if (!counting) return undefined;
     const to = now() - LAG, checking = live && ask; // some of the visitors get through, so what Cloudflare did with each visit matters
     if (to - from < COUNT) return 0;
     let n = 0;
     try {
-      const on = allowIndex(before);
+      const on = allowIndex(before), codes = new Set(places?.codes), kept = allowIndex((places?.keep ?? []).map((x) => parseNet(x)!));
       for (const z of zones) {
-        const { rows, missing } = await visitors(token, z.id, Math.max(from, to - HOUR), to, checking ? ['action'] : [], doFetch);
-        if (missing.length) return undefined; // this plan doesn't say who passed
-        for (const v of rows) { const net = parseNet(v.ip); if (net && on(net).length && (!checking || held(v.action))) n += v.n; }
+        const { rows, missing } = await visitors(token, z.id, Math.max(from, to - HOUR), to, [...(checking ? ['action' as const] : []), ...(codes.size ? ['country' as const] : [])], doFetch);
+        if (missing.length) return undefined; // this plan doesn't say who passed, or where they were
+        for (const v of rows) { const net = parseNet(v.ip); if (net && (on(net).length || (codes.has(v.country) && !kept(net).length)) && (!checking || held(v.action))) n += v.n; }
       }
     } catch (e) {
       if ((e as CloudflareError).http !== 403) return 0; // tried again next time, from the same moment
@@ -103,15 +107,17 @@ export function createCloudflare({ token, account, domains, doFetch = fetch, now
       console.log('Visits can’t be counted: the API token has no Analytics (Read) permission for these domains. Blocking works without it.');
       return undefined;
     }
-    from = to; before = entries.map((x) => parseNet(x)!);
+    from = to; before = entries.map((x) => parseNet(x)!); places = countries;
     return n;
   }
 
   return {
     stopping: () => { stop = true; },
-    async sync(entries, on, challenge = false) {
-      if (!ready || now() - ready > HOUR || on !== live || challenge !== ask) { live = on; ask = challenge; await setUp().catch((e) => { ready = 0; throw e; }); }
-      const want = new Set(entries), extra = [...items].filter(([ip]) => !want.has(ip)), missing = entries.filter((x) => !items.has(x));
+    async sync(entries, on, challenge = false, countries) {
+      // More never-block addresses than fit in a rule: blocking a country without them could lock their owner out, so then no country is blocked.
+      const long = expressionFor(countries).length > LONGEST, lands = long ? undefined : countries, want = expressionFor(lands);
+      if (!ready || now() - ready > HOUR || on !== live || challenge !== ask || want !== expression) { live = on; ask = challenge; expression = want; await setUp().catch((e) => { ready = 0; throw e; }); }
+      const all = new Set(entries), extra = [...items].filter(([ip]) => !all.has(ip)), missing = entries.filter((x) => !items.has(x));
       if ((extra.length || missing.length) && now() - changed >= GAP) {
         changed = now();
         let ok = true;
@@ -120,7 +126,7 @@ export function createCloudflare({ token, account, domains, doFetch = fetch, now
           for (let i = 0; ok && i < missing.length; i += 1000) ok = await change('POST', missing.slice(i, i + 1000).map((ip) => ({ ip })));
         } finally { await readItems(); }
       }
-      return { applied: entries.filter((x) => items.has(x)).length, stopped: await count(entries) };
+      return { applied: entries.filter((x) => items.has(x)).length, stopped: await count(entries, lands), countries: lands?.codes.length ?? 0, problem: long ? tx('No country is blocked: Cloudflare’s rule has no room for every address on the never-block list. Make that list shorter.') : '' };
     },
     async lift(gone) {
       await off(zones.length ? zones : await Promise.all(domains.map((d) => zoneFor(api, d))));

@@ -11,11 +11,15 @@ export type Result = {
   stopped?: number;
   /** Something the person has to know or fix, in English, written with tx(). */
   problem?: string;
+  /** How many of the countries are in place now. */
+  countries?: number;
 };
+/** Whole countries to block, by their two-letter codes, and the addresses that are let through anyway. For a service that knows itself where an address is. */
+export type Countries = { codes: string[]; keep: string[] };
 export type Blocker = {
   /** Makes the firewall match the list. Called every 10 seconds, so it does nothing when nothing changed. In test mode (live = false) nobody may be blocked.
    * `challenge`: visitors get a check that they are a person instead of a block. Only a service that shows web pages can do that; the others are never asked to. */
-  sync(entries: string[], live: boolean, challenge?: boolean): Promise<Result>;
+  sync(entries: string[], live: boolean, challenge?: boolean, countries?: Countries): Promise<Result>;
   /** Lifts every block, also those of an earlier run. `gone`: the server was removed in NotTonight, so nothing should stay behind. */
   lift(gone: boolean): Promise<void>;
   /** Told to stop: a long sync ends early. */
@@ -34,8 +38,14 @@ export function readList(mode: string | null, text: string): { live: boolean; en
   return entries.every((x) => { const n = parseNet(x); return n && !isPrivate(n) && !tooBroad(n); }) ? { live: mode === 'live', entries } : null;
 }
 
+/** The answer to /api/v1/countries for a blocker that isn't the Linux one, or null when it is something else. */
+export function readCountries(text: string): Countries | null {
+  const lines = text.split('\n').filter(Boolean), isCode = (x: string) => /^[A-Z]{2}$/.test(x);
+  return lines.every((x) => isCode(x) || parseNet(x)) ? { codes: lines.filter(isCode), keep: lines.filter((x) => !isCode(x)) } : null;
+}
+
 export function createRunner(blocker: Blocker, { url, key, doFetch = fetch, now = Date.now, say = (text: string) => console.log(text) }: { url: string; key: string; doFetch?: typeof fetch; now?: () => number; say?: (text: string) => void }) {
-  let heard = now(), lifted = false, applied = 0, stopped: number | undefined, shown = '', retry = 0, trouble = '', mode = '';
+  let heard = now(), lifted = false, applied = 0, stopped: number | undefined, shown = '', retry = 0, trouble = '', mode = '', version = '', countries: Countries | undefined, inPlace: number | undefined;
   /** Says something once, not every ten seconds. */
   const once = (text: string): void => { if (text !== shown && text) say(text); shown = text; };
   const ask = (path: string, body?: unknown) => doFetch(`${url.replace(/\/+$/, '')}${path}`, {
@@ -61,11 +71,16 @@ export function createRunner(blocker: Blocker, { url, key, doFetch = fetch, now 
     }
     const challenge = r.headers.get('x-action') === 'challenge'; // anything else is a block
     heard = now();
+    const newest = r.headers.get('x-countries') ?? '';
+    if (!newest) { version = ''; countries = undefined; } else if (newest !== version) {
+      // When this fails the last ones stay, and it is asked again with the next round.
+      try { const c = await ask('/api/v1/countries'), got = c.status === 200 ? readCountries(await c.text()) : null; if (got) { countries = got; version = newest; } } catch { /* the status call says it can't be reached */ }
+    }
     if (now() >= retry) {
       lifted = false; // from here on there may be something to lift
       try {
-        const got = await blocker.sync(list.entries, list.live, challenge);
-        applied = got.applied; trouble = got.problem ?? '';
+        const got = await blocker.sync(list.entries, list.live, challenge, countries);
+        applied = got.applied; inPlace = got.countries; trouble = got.problem ?? '';
         stopped = got.stopped === undefined ? undefined : (stopped ?? 0) + got.stopped;
         const is = !list.live ? 'test' : challenge ? 'challenge' : 'live';
         if (is !== mode && !trouble) { mode = is; say(is === 'live' ? `Blocking ${applied} addresses and networks.` : is === 'challenge' ? `Asking visitors from ${applied} addresses and networks to show they are a person.` : `Test mode: ${list.entries.length} on the list, nobody is blocked.`); }
@@ -74,7 +89,7 @@ export function createRunner(blocker: Blocker, { url, key, doFetch = fetch, now 
     }
     const sent = stopped;
     try {
-      const s = await ask('/api/v1/status', { applied, ...(sent === undefined ? {} : { stopped: sent }), problem: trouble.slice(0, 300) });
+      const s = await ask('/api/v1/status', { applied, ...(sent === undefined ? {} : { stopped: sent }), ...(inPlace === undefined ? {} : { countries: inPlace }), problem: trouble.slice(0, 300) });
       if (s.ok && sent !== undefined && stopped !== undefined) stopped -= sent;
     } catch { /* the next round says it can't be reached */ }
   }

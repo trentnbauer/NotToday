@@ -119,6 +119,39 @@ test('Cloudflare: one list and one rule per domain, off in test mode, and nobody
   assert.equal(cf.lists.length, 0);
 });
 
+test('countries are fetched only when their list has another name, and the last ones stay when that fails', async () => {
+  let version: string | null = null, body = 'CN\nRU\n203.0.113.7\n', status = 200, asked = 0;
+  const got: unknown[] = [], sent: Row[] = [], blocker: Blocker = { sync: async (...x) => { got.push(x[3]); return { applied: 0, countries: x[3]?.codes.length ?? 0 }; }, lift: async () => {} };
+  const r = createRunner(blocker, { url: 'http://nt', key: 'k', say: () => {}, doFetch: (async (url: string, init: RequestInit = {}) => {
+    if (init.method === 'POST') { sent.push(JSON.parse(String(init.body))); return Response.json({}); }
+    if (url.endsWith('/countries')) { asked++; return new Response(body, { status }); }
+    return new Response('', { headers: { 'x-mode': 'live', ...(version ? { 'x-countries': version } : {}) } });
+  }) as typeof fetch });
+  await r.tick(); version = 'a'; await r.tick(); await r.tick();
+  const first = { codes: ['CN', 'RU'], keep: ['203.0.113.7'] };
+  assert.deepEqual([got, asked, sent.at(-1)!.countries], [[undefined, first, first], 1, 2]);
+  version = 'b'; status = 500; await r.tick(); status = 200; body = '<html>'; await r.tick();
+  assert.deepEqual(got.at(-1), first);
+  body = 'CN\n'; await r.tick(); assert.deepEqual(got.at(-1), { codes: ['CN'], keep: [] });
+  version = null; await r.tick(); assert.equal(got.at(-1), undefined);
+});
+
+test('Cloudflare: countries are in the same rule, never-block addresses win, and too many of those block no country', async () => {
+  const cf = pretendCloudflare(); let now = 1e12;
+  const b = createCloudflare({ token: 't', account: 'a', domains: ['one.example'], doFetch: cf.doFetch, now: () => now, wait: 0 }), rule = () => [cf.sets.z1.rules[0].expression, cf.sets.z1.rules[0].enabled];
+  const lands = { codes: ['CN', 'RU'], keep: ['203.0.113.7', '2001:db8::/32'] }, whole = '(ip.src in $nottonight) or (ip.src.country in {"CN" "RU"} and not ip.src in {203.0.113.7 2001:db8::/32})';
+  assert.equal((await b.sync([], false, false, lands)).countries, 2);
+  assert.deepEqual(rule(), [whole, false]); // test mode
+  await b.sync([], true, false, lands); assert.deepEqual(rule(), [whole, true]);
+  const visit = (clientIP: string, clientCountryName: string, count: number) => ({ count, dimensions: { clientIP, clientCountryName } });
+  cf.visits = [visit('198.51.100.9', 'CN', 7), visit('203.0.113.7', 'CN', 30), visit('192.0.2.1', 'NL', 90)];
+  now += 10 * 60_000; await b.sync([], true, false, lands);
+  now += 10 * 60_000; assert.equal((await b.sync([], true, false, lands)).stopped, 7);
+  const long = await b.sync([], true, false, { codes: ['CN'], keep: Array.from({ length: 400 }, (_, i) => `198.51.${100 + (i >> 8)}.${i % 256}`) });
+  assert.deepEqual([rule(), long.countries, /No country is blocked/.test(long.problem!)], [['(ip.src in $nottonight)', true], 0, true]);
+  assert.deepEqual([(await b.sync([], true)).problem, rule()[0]], ['', '(ip.src in $nottonight)']);
+});
+
 test('Cloudflare: a domain taken out of the settings loses its rule, and a list of someone else’s stops it', async () => {
   const cf = pretendCloudflare(), make = (domains: string[]) => createCloudflare({ token: 't', account: 'a', domains, doFetch: cf.doFetch, wait: 0 });
   await make(['one.example', 'two.example']).sync([], true);
