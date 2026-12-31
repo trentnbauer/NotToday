@@ -10,7 +10,7 @@ import { newKey, sha256, visitor } from './auth.ts';
 import { activeBans, actor, block, BY_HAND, CAN_ASK, KINDS, listFor, log, type Server, unblock, UserError } from './bans.ts';
 import { allowlists, useAllowlist } from './allowlists.ts';
 import { attack, attacks } from './attacks.ts';
-import { createCves, type Cves } from './cves.ts';
+import { createCves, type Cves, holeName, softwareName } from './cves.ts';
 import { openAlerts, pace } from './alerts.ts';
 import { type Engine, poll } from './engines.ts';
 import { createOidc } from './oidc.ts';
@@ -94,7 +94,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
   };
   const tellEngines = () => Promise.all(engines.map((e) => poll(db, e)));
   /** Adds a row whose name must be new. */
-  const insert = (sql: string, ...values: string[]) => {
+  const insert = (sql: string, ...values: (string | number)[]) => {
     try { return Number(db.prepare(sql).run(...values).lastInsertRowid); } catch (e) {
       if (/UNIQUE/.test((e as Error).message)) throw new UserError(tx('That name is already used.'), 409);
       throw e;
@@ -198,6 +198,9 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/attacks': (b) => attacks(db, b),
     'POST /api/attacks/one': (b) => attack(db, engines, b.id),
     'GET /api/holes': () => cves.view(),
+    'POST /api/holes/check': (b) => { const on = b.on === true, id = cves.check(b.id, on); cves.settle(); log(db, holeName(id), on ? tx('Marked as checked') : tx('No longer marked as checked')); },
+    'POST /api/software/add': (b) => { const n = softwareName(b.name); insert('INSERT INTO software VALUES (?, ?)', n, Date.now()); log(db, n, tx('Added to the software list')); },
+    'POST /api/software/remove': (b) => { db.prepare('DELETE FROM software WHERE name = ?').run(String(b.name)); cves.settle(); log(db, String(b.name), tx('Taken off the software list')); },
     'POST /api/allowlists/use': (b) => useAllowlist(db, b),
     'POST /api/never/add': (b) => {
       const net = parseNet(String(b.target ?? ''));
