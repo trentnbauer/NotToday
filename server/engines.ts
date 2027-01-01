@@ -175,8 +175,9 @@ async function replicate(db: DatabaseSync, source: Engine, bans: Map<string, Ban
       });
       if (!response.ok) throw new Error(tx('The engine answered with an error ({status}).', { status: response.status }));
       const result = await response.json() as { id?: number };
-      if (!Number.isInteger(result.id)) throw new Error(tx('The engine sent something that is not a list of bans.'));
-      db.prepare('INSERT OR REPLACE INTO replicated (source, destination, value, decision, until) VALUES ($source, $destination, $value, $decision, $until)').run({ $source: source.id, $destination: id, $value: ban.value, $decision: result.id, $until: ban.until });
+      const decisionId = result.id;
+      if (typeof decisionId !== 'number' || !Number.isInteger(decisionId)) throw new Error(tx('The engine sent something that is not a list of bans.'));
+      db.prepare('INSERT OR REPLACE INTO replicated (source, destination, value, decision, until) VALUES ($source, $destination, $value, $decision, $until)').run({ $source: source.id, $destination: id, $value: ban.value, $decision: decisionId, $until: ban.until });
     }
   }
 }
