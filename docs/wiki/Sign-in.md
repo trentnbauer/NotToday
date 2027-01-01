@@ -27,7 +27,7 @@ If someone loses their phone, *Reset second step* under *People* takes it away, 
 
 ## Looking without signing in
 
-*Settings → Signing in → Let people look around without signing in* opens four pages to anyone who can reach NotToday: Overview, Decisions, Alerts and Honeypot. Nobody can change anything there without signing in. It is off until you turn it on.
+*Settings → Signing in → Let people look around without signing in* opens five pages to anyone who can reach NotToday: Overview, Decisions, Alerts, Statistics and Honeypot. Nobody can change anything there without signing in. It is off until you turn it on.
 
 Visitors don't see:
 

@@ -8,6 +8,7 @@ Choices that would be easy to undo by accident, and why they were made. What Not
 - **Settings are named after their environment variable.** One name in the app, in `.env`, in the export and in the wiki. The environment always wins, so a server can be rebuilt from its `.env`.
 - **A restore copies rows instead of swapping the file.** Nothing has to restart, a backup from an older version fits, and saved secrets stay.
 - **The CrowdSec next to NotToday is one more engine.** Its bans arrive through the same code as every other engine's, can be shared, and are unblocked the same way.
+- **That CrowdSec is part of `compose.yaml`, not an extra file.** The owner wants a new install to come with an engine that works without any setup. `PROTECTION_DISABLE=true` is the way back in.
 - **People who are signed in are never kept out by a ban.** Whoever sets off their own honeypot has to be able to unblock themselves.
 - **Unknown keys on `/api/v1` don't count as guessing.** A server whose key was removed keeps asking every few seconds, and would otherwise get itself banned everywhere. The keys are too long to guess.
 - **What visitors see is a list of its own.** With `PUBLIC_VIEW` on, `server/open.ts` makes every answer for people who aren't signed in, from views that leave private things out. A new page or field is private until someone adds it there.

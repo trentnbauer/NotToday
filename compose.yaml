@@ -1,4 +1,4 @@
-# Copy .env.recommended.example to .env and edit it, then: docker compose up -d
+# NotToday and a CrowdSec engine that guards it. Copy .env.recommended.example to .env and edit it, then: docker compose up -d
 services:
   app:
     # A published release by default. Set APP_IMAGE in .env to pin a version, or to app:local to run `docker compose up --build`.
@@ -21,6 +21,8 @@ services:
       # Empty: a random key is made on first start and kept in the data volume (less safe).
       APP_SECRET_KEY: ${APP_SECRET_KEY:-}
       TRUST_PROXY: ${TRUST_PROXY:-false}
+      # The engine below. It makes its own login for NotToday; PROTECTION_DISABLE=true is the way back in.
+      PROTECTION: crowdsec
       BLOCKING_DISABLE: ${BLOCKING_DISABLE:-false}
       # Ways back in, see the wiki's Signing in page. The other settings reach the app through env_file.
       EMERGENCY_LOGIN: ${EMERGENCY_LOGIN:-false}
@@ -34,7 +36,35 @@ services:
     volumes:
       - data:/data
       - backups:/backups
+      - protection:/protection
+
+  # Ready to use: it bans who attacks NotToday, and its bans are shared like those of your other engines.
+  crowdsec:
+    image: crowdsecurity/crowdsec:v1.8.3
+    restart: unless-stopped
+    # NotToday puts the log and this start script in the shared volume, so it has to be there first.
+    depends_on:
+      app:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "/protection/config/start.sh"]
+    security_opt: ["no-new-privileges:${NO_NEW_PRIVILEGES:-true}"]
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      CUSTOM_HOSTNAME: NotToday
+    volumes:
+      - protection:/protection
+      - crowdsec-config:/etc/crowdsec
+      - crowdsec-data:/var/lib/crowdsec/data
+    healthcheck:
+      test: ["CMD", "cscli", "lapi", "status"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
 
 volumes:
   data:
   backups:
+  protection:
+  crowdsec-config:
+  crowdsec-data:

@@ -9,19 +9,11 @@ NotToday can block people on all your servers, so its own sign-in is worth guard
 
 ## Banning who keeps trying
 
-Add a small CrowdSec next to NotToday. Download its compose file next to `compose.yaml`:
+`compose.yaml` comes with a small CrowdSec engine that does this. There is nothing to set up: it makes its own login for NotToday. A minute after the first start, *Settings → Blocking → Protection* says **CrowdSec is watching**.
 
-```bash
-curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/compose.crowdsec.yaml
-```
+It only watches NotToday. To catch attacks on your other servers, [add their engines](Installation#add-your-engines).
 
-Then add this line to `.env`, so every `docker compose` command uses both files:
-
-```
-COMPOSE_FILE=compose.yaml:compose.crowdsec.yaml
-```
-
-And start it with `docker compose up -d`. There is nothing else to set up: the engine makes its own login for NotToday. After a minute, *Settings → Blocking → Protection* says **CrowdSec is watching**.
+**Installed before the engine was included?** Download `compose.yaml` again and run `docker compose up -d`. If you used `compose.crowdsec.yaml`, delete that file and the `COMPOSE_FILE` line in `.env` first. The engine keeps its data.
 
 An engine called **NotToday** appears on the Servers page. Choose it there, then click the servers that should block those addresses too.
 

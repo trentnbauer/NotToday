@@ -198,9 +198,11 @@ pre { margin: 12px 0; background: var(--raised); border-radius: 12px; padding: 1
 /* Settings: what it is about on the left, its parts as tabs on the right. */
 .withside { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 0 56px; border-top: 1px solid var(--outline); }
 .side { flex-direction: column; flex-wrap: nowrap; padding-top: 28px; }
+.side strong { margin-bottom: 4px; }
 .side a { padding: 0 14px; margin-left: -14px; }
 .parts { margin: 0 0 20px -10px; padding: 28px 0 0; }
 .pane { max-width: 760px; }
+.pane > :first-child:not(.tabs) { margin-top: 18px; }
 .pane > .muted:first-child { margin-bottom: 20px; max-width: 640px; }
 .pane > :not(.tabs, h2, .muted) + .card, .pane > .muted ~ div + .card { margin-top: 28px; }
 .pane br { display: none; }
@@ -349,6 +351,7 @@ p + .bar { margin-top: 24px; }
   .numbers strong { font-size: 28px; }
   .withside { grid-template-columns: minmax(0, 1fr); }
   .side { flex-flow: row wrap; gap: 0; padding: 8px 0 0; margin: 0 -8px; }
+  .side strong { flex-basis: 100%; margin: 0; padding: 0 7px; }
   .side a { margin: 0; padding: 0 7px; font-size: 15px; }
   .parts { margin: 0 0 12px -7px; padding: 8px 0; }
   input, select, textarea { font-size: 16px !important; } /* smaller text makes iPhones zoom in */
