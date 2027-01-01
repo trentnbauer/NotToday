@@ -62,6 +62,7 @@ const cached = new WeakMap<DatabaseSync, Map<string, { until: number; value: unk
 function once<T>(db: DatabaseSync, name: string, hours: number, make: () => T): T {
   const always = name.startsWith('open_'); // anyone can ask, so counted once a minute at most
   const all = cached.get(db) ?? new Map<string, { until: number; value: unknown }>(), old = all.get(name + hours);
+  if (all.size > 100) for (const [k, v] of all) if (v.until < Date.now()) all.delete(k);
   cached.set(db, all);
   if (old && old.until > Date.now()) return old.value as T;
   const began = Date.now(), value = make();
@@ -70,7 +71,7 @@ function once<T>(db: DatabaseSync, name: string, hours: number, make: () => T): 
 }
 /** Counts long periods afresh, after old history came in. */
 export const recount = (db: DatabaseSync, of: From = ''): void => { const all = cached.get(db); for (const k of all?.keys() ?? []) if (k.startsWith(of)) all!.delete(k); };
-const top = (db: DatabaseSync, column: 'username' | 'password' | 'command', from: number, most: number, of: From) => db.prepare(`SELECT ${column} AS value, count(*) AS n FROM ${of}honeypot WHERE at > ? AND ${column} NOT IN ('', '${COVERED}') GROUP BY ${column} ORDER BY n DESC, value LIMIT ?`).all(from, most) as Top[];
+const top = (db: DatabaseSync, column: 'username' | 'password', from: number, most: number, of: From) => db.prepare(`SELECT ${column} AS value, count(*) AS n FROM ${of}honeypot WHERE at > ? AND ${column} NOT IN ('', '${COVERED}') GROUP BY ${column} ORDER BY n DESC, value LIMIT ?`).all(from, most) as Top[];
 const latest = (db: DatabaseSync, where: string, from: number, of: From) => db.prepare(`SELECT at, ip, port, username, password, command, detail FROM ${of}honeypot WHERE at > ? AND ${where} ORDER BY at DESC LIMIT 50`).all(from);
 
 /** The numbers and lists of the Honeypot page, over the last hours. 0 is everything. */
@@ -84,19 +85,31 @@ export const honeypotPage = (db: DatabaseSync, hours: number, of: From = '') => 
   };
 });
 
-/** The Overview: everyone an engine caught or who touched the honeypot, each address counted once. */
-export const overviewPage = (db: DatabaseSync, hours: number, of: From = '') => once(db, `${of}overview`, hours, () => {
+/** Which attackers the Overview is about. Empty is everyone. */
+export type Picks = { country: string; scenario: string; source: string };
+export const picks = (b: Record<string, unknown>): Picks => { const text = (v: unknown) => (typeof v === 'string' ? v.slice(0, 200) : ''); return { country: text(b.country), scenario: text(b.scenario), source: text(b.source) }; };
+
+/** The Overview: everyone an engine caught or who touched the honeypot, each address counted once. With picks, everything in it is about
+ * the attackers that fit. Only the lists someone picks from, countries and scenarios, still show what else there is to pick. */
+export const overviewPage = (db: DatabaseSync, hours: number, of: From = '', { country, scenario, source }: Picks = { country: '', scenario: '', source: '' }) => once(db, `${of}overview${country || scenario || source ? JSON.stringify([country, scenario, source]) : ''}`, hours, () => {
   const from = since(hours);
-  const countries = db.prepare(`WITH seen AS (SELECT value AS ip, max(country) AS country FROM ${of}catches WHERE at > ?1 GROUP BY value UNION ALL SELECT DISTINCT ip, '' FROM ${of}honeypot WHERE at > ?1),
-    people AS (SELECT ip, max(country) AS country FROM seen GROUP BY ip)
-    SELECT coalesce(nullif(s.country, ''), p.country, '') AS country, count(*) AS n FROM people s LEFT JOIN places p ON p.ip = s.ip GROUP BY 1 ORDER BY n DESC`).all(from) as { country: string; n: number }[];
+  db.exec('CREATE TEMP TABLE IF NOT EXISTS people (ip TEXT, country TEXT, source TEXT, scenario TEXT, reason TEXT); CREATE TEMP TABLE IF NOT EXISTS picked (ip TEXT PRIMARY KEY) WITHOUT ROWID; DELETE FROM people; DELETE FROM picked');
+  db.prepare(`INSERT INTO people SELECT DISTINCT c.value, coalesce(nullif(c.country, ''), p.country, ''), c.source, coalesce(nullif(c.scenario, ''), c.reason), c.reason FROM ${of}catches c LEFT JOIN places p ON p.ip = c.value WHERE c.at > ?1
+    UNION ALL SELECT h.ip, coalesce(p.country, ''), '', '', '' FROM (SELECT DISTINCT ip FROM ${of}honeypot WHERE at > ?1) h LEFT JOIN places p ON p.ip = h.ip`).run(from);
+  const caught = "ip IN (SELECT ip FROM people WHERE (? = '' OR scenario = ?) AND (? = '' OR source = ?))", there = "(? = '' OR ip IN (SELECT ip FROM people WHERE country = ?))";
+  const countries = db.prepare(`SELECT country, count(*) AS n FROM (SELECT ip, max(country) AS country FROM people WHERE ${caught} GROUP BY ip) GROUP BY 1 ORDER BY n DESC, 1`).all(scenario, scenario, source, source) as { country: string; n: number }[];
+  db.prepare(`INSERT INTO picked SELECT DISTINCT ip FROM people WHERE ${caught} AND ${there}`).run(scenario, scenario, source, source, country, country);
+  const count = (sql: string, ...a: (string | number)[]) => (db.prepare(`SELECT count(*) AS n FROM ${sql}`).get(...a) as { n: number }).n, mine = (ip: string) => (country || scenario || source ? `AND ${ip} IN (SELECT ip FROM picked)` : '');
+  // Each scenario, with the most common things it caught people doing.
+  const by = `FROM people WHERE scenario <> '' AND (? = '' OR source = ?) AND ${there} GROUP BY scenario`, args = [source, source, country, country];
+  const scenarios = db.prepare(`SELECT scenario AS value, count(DISTINCT ip) AS n ${by} ORDER BY n DESC, 1 LIMIT 12`).all(...args) as Top[];
+  const did = db.prepare(`SELECT scenario, reason ${by}, reason ORDER BY count(DISTINCT ip) DESC, reason`).all(...args) as { scenario: string; reason: string }[];
   return {
-    countries, addresses: countries.reduce((n, c) => n + c.n, 0),
-    commands: (db.prepare(`SELECT count(*) AS n FROM ${of}honeypot WHERE at > ? AND command <> ''`).get(from) as { n: number }).n,
-    typed: top(db, 'command', from, 8, of), passwords: top(db, 'password', from, 5, of),
-    reasons: db.prepare(`SELECT reason AS value, count(*) AS n FROM ${of}catches WHERE at > ? GROUP BY 1 ORDER BY n DESC, 1 LIMIT 5`).all(from) as Top[],
+    countries, addresses: count('picked'), commands: count(`${of}honeypot WHERE at > ? AND command <> '' ${mine('ip')}`, from),
+    scenarios: scenarios.map((s) => ({ ...s, did: did.filter((d) => d.scenario === s.value).slice(0, 3).map((d) => d.reason) })), kinds: count(`(SELECT 1 ${by})`, ...args),
+    logins: db.prepare(`SELECT username, password, count(*) AS n FROM ${of}honeypot WHERE at > ? AND username || password <> '' AND '${COVERED}' NOT IN (username, password) ${mine('ip')} GROUP BY 1, 2 ORDER BY n DESC, 1, 2 LIMIT 5`).all(from) as { username: string; password: string; n: number }[],
     // Which holes attackers tried, and never which of them are in software people here run: that is only on the Vulnerabilities page.
     holes: (db.prepare(`SELECT a.cve AS id, coalesce(c.name, (SELECT max(about) FROM cve_rules WHERE cve = a.cve), '') AS name, count(*) AS n, count(DISTINCT a.value) AS addresses, max(a.at) AS last
-      FROM ${of}attacks a LEFT JOIN cves c ON c.id = a.cve WHERE a.at > ? AND a.cve <> '' GROUP BY a.cve ORDER BY n DESC, last DESC LIMIT 5`).all(from) as Tried[]).map((x) => ({ ...x, name: holeTitle(x.id, x.name) })),
+      FROM ${of}attacks a LEFT JOIN cves c ON c.id = a.cve WHERE a.at > ? AND a.cve <> '' ${mine('a.value')} GROUP BY a.cve ORDER BY n DESC, last DESC LIMIT 5`).all(from) as Tried[]).map((x) => ({ ...x, name: holeTitle(x.id, x.name) })),
   };
 });

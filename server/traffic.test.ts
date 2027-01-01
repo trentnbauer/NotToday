@@ -76,7 +76,7 @@ test('counting is off by default, and says what is missing', async () => {
 });
 
 test('a forecast needs a week, then says how many to expect and who is likely to be back', () => {
-  const { db } = setup(), add = (daysAgo: number, value: string, source = 'e0') => db.prepare("INSERT OR IGNORE INTO catches VALUES (?, ?, ?, 'NL', '')").run(Math.round(NOW - daysAgo * DAY), source, value);
+  const { db } = setup(), add = (daysAgo: number, value: string, source = 'e0') => db.prepare("INSERT OR IGNORE INTO catches (at, source, value, country, reason) VALUES (?, ?, ?, 'NL', '')").run(Math.round(NOW - daysAgo * DAY), source, value);
   assert.deepEqual(forecast(db, NOW), { ready: false, days: 0 });
   add(5.5, '192.0.2.1');
   assert.deepEqual(forecast(db, NOW), { ready: false, days: 5 });

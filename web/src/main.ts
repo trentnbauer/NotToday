@@ -7,7 +7,7 @@ import { holesPage } from './holes.ts';
 import { ownPage, settingsPage, showKey, signOut } from './settings.ts';
 import { signIn } from './signin.ts';
 import { trafficPage } from './traffic.ts';
-import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, keepFocus, live, load, menu, noEngines, part, num, KINDS, latest, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
+import { act, api, button, change, chosen, clearLives, country, dialog, field, h, HAND, head, here, hook, keepFocus, type Kid, KINDS, latest, type List, live, load, menu, noEngines, num, part, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
 
 /** One tap puts every server in test mode, and one puts each back as it was. The same data-k, so the keyboard goes along to the other one. */
 const pauseButton = (on: boolean, cls: string) => button(on ? tl('Pause blocking') : tl('Resume blocking'), () => act('/api/pause', { on }, on ? tl('Blocking is paused. Servers follow on their next check, usually within half a minute.') : tl('Blocking is on again. Servers follow on their next check, usually within half a minute.')), cls, 'pause');
@@ -50,8 +50,9 @@ const entry = (b: Row): void => { void openEntry(b, blockDialog, unblock); };
 // ---- Pages ----
 
 function blocked(): Kid[] {
-  let query = '', from = '';
-  const found = () => st.bans.filter((b) => (!from || b.sources.includes(from)) && (!query || [b.value, country(b.country), ...b.sources.map(sourceName), ...b.reasons.map((r) => tlog(r)), ...b.scenarios].join('\n').toLowerCase().includes(query)));
+  let query = '';
+  const ours = (b: Row) => !chosen.engine || b.sources.includes(chosen.engine);
+  const found = () => st.bans.filter((b) => ours(b) && (!query || [b.value, country(b.country), ...b.sources.map(sourceName), ...b.reasons.map((r) => tlog(r)), ...b.scenarios].join('\n').toLowerCase().includes(query)));
   const me = async () => {
     if (st.meHome || !st.me) return toast(tl('NotToday sees you at a home address ({address}), which is never blocked. Find your public address in the list and unblock that.', { address: st.me ?? '?' }));
     try { lifted((await change<{ lifted: string[] }>('/api/unblock-me', {})).lifted, tl('Your address, {address}, isn’t blocked.', { address: st.me })); } catch (e) { toast((e as Error).message); }
@@ -69,11 +70,10 @@ function blocked(): Kid[] {
     rows.length > 200 && h('p', { class: 'muted small' }, tl('Showing 200 of {n}. Search to find the rest.', { n: num(rows.length) }))];
   });
   const search = h('input', { type: 'search', placeholder: tl('Search address, country or engine'), 'aria-label': tl('Search address, country or engine'), oninput: () => { query = search.value.trim().toLowerCase(); redraw(); } });
-  const pick = select({ 'aria-label': tl('Caught by'), onchange: () => { from = pick.value; redraw(); } }, [['', tl('All engines')], ...st.engines.map((e): [string, string] => [e.id, e.name]), [HAND, tl('Blocked by hand')]], '');
-  return [head(live(() => [st.bans.length === 1 ? tl('1 address is blocked') : st.bans.length ? tl('{n} addresses are blocked', { n: num(st.bans.length) }) : tl('Nobody is blocked right now')]),
+  return [head(live(() => { const n = st.bans.filter(ours).length; return [n === 1 ? tl('1 address is blocked') : n ? tl('{n} addresses are blocked', { n: num(n) }) : tl('Nobody is blocked right now')]; }),
     live(() => [!st.guest && !!st.servers.length && tl('On {on} of {all} servers.', { on: blocking(), all: st.servers.length })], { class: 'muted' })),
     live(notices),
-    h('div', { class: 'bar' }, search, pick, ...(st.guest ? [] : [button(tl('Unblock me'), me, 'primary'), button(tl('Block an address'), () => blockDialog())])), list];
+    h('div', { class: 'bar' }, search, ...(st.guest ? [] : [button(tl('Unblock me'), me, 'primary'), button(tl('Block an address'), () => blockDialog())])), list];
 }
 
 function blockDialog(address = '', time = '24'): void {
@@ -212,13 +212,21 @@ const engineLists = (): Kid[] => [h('h2', {}, tl('Allowlists on your engines')),
 
 // ---- Frame ----
 
-/** With `open`, people who aren't signed in see it too, when that is switched on. What they get to see is decided in server/open.ts. Without `tab` it is in the menu under the user's name. */
-const PAGES: Record<string, { name: () => string; page: () => Kid[]; open?: boolean; tab?: boolean }> = {
-  overview: { name: () => tl('Overview'), page: () => overviewPage(looks, serverPart, entry), open: true, tab: true }, blocked: { name: () => tl('Decisions'), page: blocked, open: true, tab: true }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock), open: true, tab: true }, servers: { name: () => tl('Servers'), page: serversPage, tab: true },
+/** With `open`, people who aren't signed in see it too, when that is switched on. What they get to see is decided in server/open.ts. Without `tab` it is in the menu under the user's name. With `engine` it follows the engine chosen in the top bar. */
+const PAGES: Record<string, { name: () => string; page: () => Kid[]; open?: boolean; tab?: boolean; engine?: boolean }> = {
+  overview: { name: () => tl('Overview'), page: () => overviewPage(looks, serverPart, entry), open: true, tab: true, engine: true }, blocked: { name: () => tl('Decisions'), page: blocked, open: true, tab: true, engine: true }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock, choose), open: true, tab: true, engine: true }, servers: { name: () => tl('Servers'), page: serversPage, tab: true },
   holes: { name: () => tl('Vulnerabilities'), page: holesPage, tab: true }, traffic: { name: () => tl('Traffic'), page: () => trafficPage(blockDialog), tab: true }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage, open: true, tab: true }, settings: { name: () => tl('Settings'), page: () => settingsPage(never) }, history: { name: () => tl('History'), page: historyPage },
 };
 /** Pages that moved, for links people saved. */
 const MOVED: Record<string, string> = { sharing: 'servers', never: 'settings/never' };
+const choose = (engine: string): void => { chosen.engine = engine; show(); document.querySelector<HTMLElement>('[data-k=engine]')?.focus({ preventScroll: true }); };
+/** The top bar's choice of engine, for the pages that follow it. */
+function engineMenu(): Kid {
+  if (!st.engines.some((e) => e.id === chosen.engine)) chosen.engine = '';
+  const text = chosen.engine ? sourceName(chosen.engine) : tl('All engines');
+  return st.engines.length > 1 && menu({ class: 'engine', 'aria-label': tl('Engine: {name}', { name: text }), 'data-k': 'engine' }, [h('span', { class: 'name' }, text), h('span', { class: 'chevron' })],
+    () => [{ id: '', name: tl('All engines'), error: '' }, ...st.engines].map((e) => h('button', { type: 'button', 'aria-pressed': String(e.id === chosen.engine), onclick: () => choose(e.id) }, h('span', {}, e.name, !!e.error && h('span', { class: 'bad small' }, tl('Not answering'))))));
+}
 let signedIn = false, shown = ''; // the page and tab on the screen
 function show(): void {
   if (!signedIn) return;
@@ -234,7 +242,7 @@ function show(): void {
   const links = (tab?: boolean) => pages.filter(([, p]) => p.tab === tab).map(([k, p]) => h('a', { href: `#${k}`, 'aria-current': k === id && 'page' }, p.name()));
   const who = (st.account.id && (st.account.name || st.account.who)) || tl('Your account'), chevron = h('span', { class: 'chevron' });
   keepFocus(() => document.body.replaceChildren(
-    h('header', { class: 'top-bar' }, menu({ 'aria-label': tl('Menu, now on {page}', { page: PAGES[id].name() }) }, [], () => links(true), 'burger'), h('nav', { class: 'tabs', 'aria-label': tl('Pages') }, links(true)),
+    h('header', { class: 'top-bar' }, menu({ 'aria-label': tl('Menu, now on {page}', { page: PAGES[id].name() }) }, [], () => links(true), 'burger'), h('nav', { class: 'tabs', 'aria-label': tl('Pages') }, links(true)), PAGES[id].engine && engineMenu(),
       st.guest ? button(tl('Sign in'), () => leave(), 'primary') : menu({ class: 'me', 'aria-label': who, 'data-k': 'me' }, [h('i', { 'aria-hidden': 'true' }, [...who][0].toLocaleUpperCase(locale())), h('span', { class: 'name' }, who), chevron], () => [st.paused ? pauseButton(false, '') : st.servers.some((s) => s.mode === 'live') && pauseButton(true, ''), ...links(), !st.account.open && button(tl('Sign out'), signOut)])),
     live(off), h('main', {}, PAGES[id].page())));
   shown = at;

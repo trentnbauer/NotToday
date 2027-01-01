@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 /** Opens the database, making its tables on first start. */
 export function openDb(path: string): DatabaseSync {
   const db = new DatabaseSync(path);
+  const fresh = !db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'stops'").get();
   db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
@@ -13,6 +14,7 @@ export function openDb(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS servers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, hash TEXT UNIQUE, mode TEXT DEFAULT 'test', max INTEGER DEFAULT 5000,
       served TEXT DEFAULT '[]', seen INTEGER, applied INTEGER, stopped INTEGER DEFAULT 0, day TEXT);
     CREATE TABLE IF NOT EXISTS stopped (day TEXT, server INTEGER REFERENCES servers(id) ON DELETE CASCADE, n INTEGER, PRIMARY KEY (day, server));
+    CREATE TABLE IF NOT EXISTS stops (at INTEGER, server INTEGER REFERENCES servers(id) ON DELETE CASCADE, n INTEGER, PRIMARY KEY (at, server));
     CREATE TABLE IF NOT EXISTS links (source TEXT, server INTEGER REFERENCES servers(id) ON DELETE CASCADE, PRIMARY KEY (source, server));
     CREATE TABLE IF NOT EXISTS never (target TEXT PRIMARY KEY, note TEXT);
     CREATE TABLE IF NOT EXISTS unblocks (target TEXT PRIMARY KEY, at INTEGER);
@@ -44,6 +46,11 @@ export function openDb(path: string): DatabaseSync {
   `);
   // Columns that came later.
   for (const [t, c] of [['history', 'who'], ['users', 'lang'], ['users', 'locale'], ['attacks', 'cve']]) if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(t, c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT DEFAULT ''`);
+  // Connections stopped used to be counted per day. Today and yesterday are left out: nobody knows at which hour they were.
+  if (fresh) db.exec("INSERT INTO stops SELECT unixepoch(day || ' 12:00', 'utc') * 1000, server, n FROM stopped WHERE day < date('now', 'localtime', '-1 day')");
+  // Which scenario caught someone. For what was caught before this was kept, the alerts know.
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('catches') WHERE name = 'scenario'").get()) db.exec(`ALTER TABLE catches ADD COLUMN scenario TEXT DEFAULT '';
+    UPDATE catches SET scenario = coalesce((SELECT scenario FROM attacks a WHERE a.value = catches.value AND a.source = catches.source AND a.reason = catches.reason LIMIT 1), '')`);
   // What a blocker is, whether it can count, what is wrong with it, and whether it counts visitors, and whether it checks for a person instead of blocking.
   // Then the countries it blocks, and how much of that it says is in place (NULL: it never said, so it is too old to do it).
   for (const [name, type] of [['kind', "TEXT DEFAULT 'linux'"], ['counts', 'INTEGER DEFAULT 1'], ['problem', "TEXT DEFAULT ''"], ['trouble', 'INTEGER'], ['traffic', 'INTEGER DEFAULT 0'], ['challenge', 'INTEGER DEFAULT 0'], ['countries', "TEXT DEFAULT ''"], ['lands', 'INTEGER']]) if (!db.prepare("SELECT 1 FROM pragma_table_info('servers') WHERE name = ?").get(name)) db.exec(`ALTER TABLE servers ADD COLUMN ${name} ${type}`);

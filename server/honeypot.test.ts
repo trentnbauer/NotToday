@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { openDb } from './db.ts';
-import { honeypotPage, keep, overviewPage, parseLine, trim } from './honeypot.ts';
+import { honeypotPage, keep, overviewPage, picks, parseLine, trim } from './honeypot.ts';
 import { codeOf, createImport } from './honeypot-import.ts';
 import { createHoneypot, splitter } from './honeypot-live.ts';
 import { openSettings, openVault } from './settings.ts';
@@ -53,16 +53,23 @@ test('counts for the pages: every line once, per period, with the country the en
   assert.deepEqual(day.countries.map((c) => ({ ...c })).sort((a, b) => a.country.localeCompare(b.country)), [{ country: '', n: 1 }, { country: 'NL', n: 1 }]);
   assert.deepEqual([all.usernames[0].value, all.usernames[0].n, day.typed.length, day.tried.length], ['root', 2, 1, 2]);
   // An attacker that an engine caught and that the honeypot saw is one attacker.
-  const add = db.prepare('INSERT INTO catches VALUES (?, ?, ?, ?, ?)');
-  add.run(Date.now() - 1000, 'e0', '203.0.113.7', 'NL', 'Tried SSH logins'); add.run(Date.now() - 1000, 'e1', '203.0.113.7', '', 'Tried SSH logins'); add.run(Date.now() - 1000, 'e1', '203.0.113.99', 'NL', 'Scanned for open ports');
+  const add = db.prepare('INSERT INTO catches VALUES (?, ?, ?, ?, ?, ?)');
+  add.run(Date.now() - 1000, 'e0', '203.0.113.7', 'NL', 'Tried SSH logins', 'x/ssh-bf'); add.run(Date.now() - 1000, 'e1', '203.0.113.7', '', 'Tried SSH logins', 'x/ssh-bf'); add.run(Date.now() - 1000, 'e1', '203.0.113.99', 'NL', 'Scanned for open ports', '');
   const o = overviewPage(db, 24);
-  assert.deepEqual([o.addresses, o.commands, o.typed[0].value, o.reasons[0].n], [3, 1, 'uname -a', 2]);
+  assert.deepEqual([o.addresses, o.commands, o.scenarios, o.kinds, o.logins.map((x) => ({ ...x }))], [3, 1, [{ value: 'Scanned for open ports', n: 1, did: ['Scanned for open ports'] }, { value: 'x/ssh-bf', n: 1, did: ['Tried SSH logins'] }], 2, [{ username: 'root', password: 'admin', n: 1 }]]);
   assert.equal(o.countries.find((c) => c.country === 'NL')!.n, 2);
+  // Everything follows who is picked. The countries still show the others from that scenario or engine, and the scenarios those in that country.
+  const pick = (p: object) => { const x = overviewPage(db, 24, '', picks({ ...p })); return [x.addresses, x.commands, x.logins.length, x.countries.length, x.scenarios.length]; };
+  assert.deepEqual(pick({ scenario: 'x/ssh-bf' }), [1, 1, 1, 1, 2]);
+  assert.deepEqual(pick({ country: 'NL', source: 'e1' }), [2, 1, 1, 1, 2]);
+  assert.deepEqual(pick({ country: 'NL', scenario: 'Scanned for open ports', source: 'e0' }), [0, 0, 0, 0, 1]);
+  assert.deepEqual(pick({ country: 'DE' }), [0, 0, 0, 2, 0]);
   // Holes they tried: the most tried first, by the name people know, and only in the period.
   const now = Date.now(), tried = db.prepare("INSERT INTO attacks (source, alert, at, value, raised, cve) VALUES ('e0', ?, ?, ?, '', ?)");
   db.exec("INSERT INTO cves VALUES ('CVE-2026-142748', 'Code Injection', '', '', 0)");
   for (const [i, [at, ip, cve]] of ([[now - 9000, '203.0.113.7', 'CVE-2020-0001'], [now - 5000, '203.0.113.7', 'CVE-2026-142748'], [now - 3000, '203.0.113.8', 'CVE-2026-142748'], [old, '203.0.113.9', 'CVE-2020-0001'], [now, '203.0.113.9', '']] as const).entries()) tried.run(i, at, ip, cve);
   assert.deepEqual(overviewPage(db, 24).holes, [{ id: 'CVE-2026-142748', name: 'NemesIIS: Code Injection', n: 2, addresses: 2, last: now - 3000 }, { id: 'CVE-2020-0001', name: 'CVE-2020-0001', n: 1, addresses: 1, last: now - 9000 }]);
+  assert.deepEqual(overviewPage(db, 24, '', picks({ scenario: 'x/ssh-bf' })).holes.map((x) => x.n), [1, 1]);
   trim(db, 4);
   assert.equal(honeypotPage(db, 24).visits, 2); // the oldest went
   assert.equal((db.prepare('SELECT count(*) AS n FROM honeypot').get() as { n: number }).n, 4);

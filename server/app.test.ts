@@ -126,6 +126,7 @@ test('a server starts in test mode with nothing shared, and gets only what is sh
   await s.report({ applied: 1, stopped: 4 }); await s.report({ applied: 1, stopped: 3 });
   assert.equal((await read()).servers[0].stopped, 7);
   assert.deepEqual(db.prepare('SELECT n FROM stopped').all().map((x) => x.n), [7]); // kept per day for the weekly summary
+  assert.equal((db.prepare('SELECT sum(n) AS n FROM stops').get() as { n: number }).n, 7); // and per quarter of an hour for the Overview
   assert.equal((await s.report({ applied: -1, stopped: 0 })).status, 400);
   await ui('/api/servers/remove', { id: s.id });
   assert.equal((await s.report({ applied: 1, stopped: 0 })).status, 401);

@@ -15,6 +15,7 @@ import { openDb } from '../server/db.ts';
 import type { Engine } from '../server/engines.ts';
 import { openSettings, openVault } from '../server/settings.ts';
 import { keep } from '../server/honeypot.ts';
+import { addStops } from '../server/stops.ts';
 import { asked, type Demo } from '../web/demo/demo.ts';
 
 const root = new URL('../', import.meta.url).pathname, HOUR = 3_600_000;
@@ -27,7 +28,7 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
   const kinds: [string, string, string, number][] = [ // engine, reason, scenario, attempts
     ['honeypot', 'Tried SSH logins', 'homelab/honeypot', 14], ['honeypot', 'Tried Telnet logins', 'homelab/honeypot', 5], ['honeypot', 'Asked for /.env', 'homelab/honeypot', 3], ['wings', 'Looked for weak spots on a website', 'crowdsecurity/http-probing', 11],
     ['honeypot', 'Tried Remote Desktop', 'homelab/honeypot', 22], ['plex', 'Failed Plex logins', 'homelab/plex-bf', 6], ['honeypot', 'Opened Redis', 'homelab/honeypot', 1], ['wings', 'Tried SSH logins', 'crowdsecurity/ssh-bf', 9], ['wings', 'Tried a known security hole (NemesIIS, CVE-2026-142748)', 'crowdsecurity/vpatch-CVE-2026-142748', 2], ['nottoday', 'Guessed at the NotToday sign-in', 'nottoday/sign-in', 6]];
-  const ban = db.prepare('INSERT OR IGNORE INTO bans VALUES (?, ?, ?, ?, ?, ?, ?, ?)'), caught = db.prepare('INSERT OR IGNORE INTO catches VALUES (?, ?, ?, ?, ?)'), past = db.prepare('INSERT INTO history (at, target, text, who) VALUES (?, ?, ?, ?)');
+  const ban = db.prepare('INSERT OR IGNORE INTO bans VALUES (?, ?, ?, ?, ?, ?, ?, ?)'), caught = db.prepare('INSERT OR IGNORE INTO catches VALUES (?, ?, ?, ?, ?, ?)'), past = db.prepare('INSERT INTO history (at, target, text, who) VALUES (?, ?, ?, ?)');
   for (const [name, live, sources] of [['Honeypot host', true, ['honeypot']], ['Media server', true, ['honeypot', 'wings', 'plex']], ['Websites', true, ['honeypot', 'wings']], ['Desktops', false, ['honeypot']]] as const) {
     await call('/api/servers/add', { name, kind: name === 'Websites' ? 'cloudflare' : 'linux' });
     const { id: s } = db.prepare('SELECT max(id) AS id FROM servers').get() as { id: number };
@@ -65,10 +66,13 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
   for (let i = 1; i < 60; i++) { const bad = i % 4 === 0; visit.run(day, ['server:2', 'site:photos.example.com', 'site:example.com'][i % 3], `${nets[i % 3]}.${i * 3}`, i % 3 ? from[i % from.length] : '', bad ? 0 : Math.round(2400 / i), bad ? i * 7 : 0); }
   past.run(now - 80_000, 'Media server', 'Started blocking', 'Alex');
   past.run(now - 60_000, '192.0.2.240/29', 'Blocked by hand', 'Sam');
+  // By the hour for two days, and once a day before that.
+  for (let i = 0; i < 48; i++) addStops(db, 2, 12 + (i * 7) % 19 + (i % 11 === 4 ? 24 : 0), now - i * HOUR);
+  for (let i = 2; i < 390; i++) addStops(db, 2, 380 + (i * 137) % 260 + (i % 17 === 5 ? 420 : 0), now - i * 24 * HOUR);
   const attack = db.prepare("INSERT INTO attacks (source, alert, at, value, country, network, reason, scenario, attempts, banned, raised) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '')"), hosts = ['Example Hosting', 'Example Telecom', 'Example Cloud'];
   for (let i = 0; i < 1400; i++) {
     const [engine, reason, scenario, n] = kinds[(i * 7) % kinds.length], at = now - HOUR - Math.round((i + Math.sin(i / 9) * 6) * 0.5 * HOUR), value = `${nets[i % 3]}.${(i * 37) % 254 + 1}`, country = from[(i * i) % from.length];
-    caught.run(at, engine, value, country, reason);
+    caught.run(at, engine, value, country, reason, scenario);
     attack.run(engine, i + 1, at, value, country, hosts[i % 3], reason, scenario, n + (i % 5), Number(i % 9 !== 0));
   }
   for (const [i, b] of (db.prepare("SELECT * FROM bans WHERE source <> '@hand'").all() as { source: string; value: string; since: number; country: string; reason: string; scenario: string; attempts: number }[]).entries()) attack.run(b.source, 1401 + i, b.since, b.value, b.country, hosts[i % 3], b.reason, b.scenario, b.attempts, 1);
@@ -121,9 +125,14 @@ export async function demoData(): Promise<Demo> {
     Object.assign(answers['/api/protection'] as object, { wall: '', stopped: 12, caught: 3, last: { at: now - 25 * 60_000, kind: 'attack', address: '203.0.113.88' } });
     Object.assign(at.honeypot, { set: true, status: 'connected', error: '' }); // nothing real to connect to
     const ask = async (path: string, body: unknown) => { answers[asked(path, body)] = (await call(path, body)).body; };
-    for (const hours of [24, 168, 720, 8760, 0]) for (const p of ['/api/overview', '/api/honeypot']) await ask(p, { hours });
+    // Every country with every scenario, and every country with every engine. The demo leaves the engine out when someone picks a scenario: each has its own.
+    const list = (sql: string) => ['', ...(db.prepare(sql).all() as { v: string }[]).map((x) => x.v)], lands = list("SELECT DISTINCT country AS v FROM catches WHERE country <> ''"), rules = list('SELECT DISTINCT scenario AS v FROM catches');
+    for (const hours of [24, 168, 720, 8760, 0]) {
+      await ask('/api/honeypot', { hours });
+      for (const country of lands) for (const [scenario, source] of [...rules.map((r) => [r, '']), ...engines.map((e) => ['', e.id])]) await ask('/api/overview', { hours, country, scenario, source });
+    }
     for (const { value } of at.bans) await ask('/api/address', { target: value });
-    return { made: Date.now(), answers, attacks: db.prepare('SELECT * FROM attacks ORDER BY at DESC').all() as Attack[] };
+    return { made: Date.now(), answers, stops: db.prepare('SELECT at, sum(n) AS n FROM stops GROUP BY at').all() as Demo['stops'], attacks: db.prepare('SELECT * FROM attacks ORDER BY at DESC').all() as Attack[] };
   } finally { s.close(); s.closeAllConnections(); rmSync(dir, { recursive: true, force: true }); }
 }
 
