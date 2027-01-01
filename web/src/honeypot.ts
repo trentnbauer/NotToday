@@ -58,12 +58,16 @@ let allLooks = false;
 const dismissed = (): string[] => { try { const x = JSON.parse(localStorage.getItem('nottoday-dismissed') ?? '[]'); return Array.isArray(x) ? x : []; } catch { return []; } };
 const dismiss = (keys: string[]) => { try { localStorage.setItem('nottoday-dismissed', JSON.stringify(keys.slice(-200))); } catch { /* private mode */ } redraw(true); };
 /** What needs attention, three at first. Dismissing one only hides it in this browser. */
-function worth(all: Look[]): HTMLElement {
-  const gone = dismissed(), open = all.filter((x) => !gone.includes(x.key)), hidden = all.length - open.length;
-  return h('section', { class: all.length ? 'worth' : 'worth calm' }, h('h2', {}, open.length === 1 ? tl('1 thing worth a look') : open.length ? tl('{n} things worth a look', { n: open.length }) : hidden ? tl('Nothing left to look at') : tl('Nothing is worth a look')),
-    !!open.length && h('ul', {}, open.slice(0, allLooks ? undefined : 3).map((x) => h('li', {}, x.text, h('div', { class: 'row' }, h('a', { class: 'act-link primary', href: x.href }, x.go), h('button', { type: 'button', 'data-k': `d${x.key}`, 'aria-label': tl('Dismiss: {text}', { text: x.text }), onclick: () => dismiss([...gone, x.key]) }, tl('Dismiss')))))),
-    !allLooks && open.length > 3 && button(tl('Show {n} more', { n: open.length - 3 }), () => { allLooks = true; redraw(true); }, '', 'looks'),
-    !!hidden && button(tl('Show {n} dismissed', { n: hidden }), () => dismiss(gone.filter((k) => !all.some((x) => x.key === k))), '', 'undismiss'));
+function worth(all: Look[]): Kid {
+  const gone = dismissed(), open = all.filter((x) => !gone.includes(x.key));
+  return !!open.length && h('section', { class: 'worth' }, h('h2', {}, open.length === 1 ? tl('1 thing worth a look') : tl('{n} things worth a look', { n: open.length })),
+    h('ul', {}, open.slice(0, allLooks ? undefined : 3).map((x) => h('li', {}, x.text, h('div', { class: 'row' }, h('a', { class: 'act-link primary', href: x.href }, x.go), h('button', { type: 'button', 'data-k': `d${x.key}`, 'aria-label': tl('Dismiss: {text}', { text: x.text }), onclick: () => dismiss([...gone, x.key]) }, tl('Dismiss')))))),
+    !allLooks && open.length > 3 && button(tl('Show {n} more', { n: open.length - 3 }), () => { allLooks = true; redraw(true); }, '', 'looks'));
+}
+/** Brings back what was dismissed. */
+function undo(all: Look[]): Kid {
+  const gone = dismissed(), hidden = all.filter((x) => gone.includes(x.key)).length;
+  return !!hidden && button(tl('Show {n} dismissed', { n: hidden }), () => dismiss(gone.filter((k) => !all.some((x) => x.key === k))), '', 'undismiss');
 }
 
 const overview = feed<Overview>('/api/overview');
@@ -81,7 +85,7 @@ export function overviewPage(looks: () => Look[], servers: () => Kid, open: (b: 
         countryList(o?.countries ?? [])];
     }, { class: 'part-of' }), h('div', { class: 'sum' }, live(() => {
       const o = overview.get(), blocked = st.bans.length === 1 ? tl('1 address is blocked right now.') : tl('{n} addresses are blocked right now.', { n: num(st.bans.length) });
-      return [h('p', {}, blocked, ' ', !!o && (st.honeypot.set || st.honeypot.last ? tl('In this period, {n} different attackers tried something, and typed {m} commands into the honeypot.', { n: num(o.addresses), m: num(o.commands) }) : tl('In this period, {n} different attackers tried something.', { n: num(o.addresses) })))];
+      return [h('p', {}, blocked, ' ', !!o && (st.honeypot.set || st.honeypot.last ? tl('In this period, {n} different attackers tried something, and typed {m} commands into the honeypot.', { n: num(o.addresses), m: num(o.commands) }) : tl('In this period, {n} different attackers tried something.', { n: num(o.addresses) }))), undo(looks())];
     }), dates)),
     live(() => [worth(looks())], { class: 'worth-box' })),
   live(() => {
