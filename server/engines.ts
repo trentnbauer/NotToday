@@ -69,9 +69,9 @@ async function call(e: Engine, method: string, path: string, body?: unknown, wai
 }
 
 /** A call with this engine's login, signing in first when needed. */
-export async function authed(e: Engine, method: string, path: string, wait?: number): Promise<Response> {
+export async function authed(e: Engine, method: string, path: string, wait?: number, body?: unknown): Promise<Response> {
   if (e.token) {
-    const r = await call(e, method, path, undefined, wait);
+    const r = await call(e, method, path, body, wait);
     if (r.status !== 401) return r;
     e.token = undefined;
   }
@@ -79,7 +79,7 @@ export async function authed(e: Engine, method: string, path: string, wait?: num
   if (r.status === 401 || r.status === 403) throw new Error(tx('The engine refused the login. If it is new, approve it on the engine with: cscli machines validate {user}', { user: e.user }));
   if (!r.ok) throw new Error(tx('The engine answered with an error ({status}).', { status: r.status }));
   e.token = (await r.json() as { token: string }).token;
-  return call(e, method, path, undefined, wait);
+  return call(e, method, path, body, wait);
 }
 
 /** How far the engine's clock is ahead of ours. */
@@ -92,7 +92,7 @@ export function explain(err: unknown, seconds = 8): string {
 }
 
 /** Reads the engine's bans into the database. On any failure its last known bans stay until they expire. Who comes back is kept longer than the engine does, up to `longest` days. */
-async function read(db: DatabaseSync, e: Engine, longest: number): Promise<void> {
+async function read(db: DatabaseSync, e: Engine, longest: number, allEngines: Engine[]): Promise<void> {
   const r = await authed(e, 'GET', '/v1/alerts?has_active_decision=true&include_capi=false&limit=0');
   if (!r.ok) throw new Error(tx('The engine answered with an error ({status}).', { status: r.status }));
   const alerts = (await r.json() ?? []) as Alert[];
@@ -102,6 +102,7 @@ async function read(db: DatabaseSync, e: Engine, longest: number): Promise<void>
   const unblocks = new Map((db.prepare('SELECT * FROM unblocks').all() as { target: string; at: number }[]).map((u) => [u.target, u.at]));
   const bans = new Map<string, Ban>(), caught = new Set<string>(), lifted: number[] = [];
   for (const a of alerts) {
+    if (a.scenario === 'nottoday/replicated') continue; // A replicated decision must never be sent back around the engine network.
     const since = Date.parse(a.created_at) - skew;
     for (const d of a.decisions ?? []) {
       const net = parseNet(String(d.value)), left = goDuration(String(d.duration));
@@ -142,9 +143,42 @@ async function read(db: DatabaseSync, e: Engine, longest: number): Promise<void>
       if (!known.has(b.value)) log(db, b.value, tx('Caught by {engine}: {reason}', { engine: e.name, reason: b.reason }));
     }
   });
+  const targets = (db.prepare('SELECT destination FROM engine_links WHERE source = ?').all(e.id) as { destination: string }[]).map((x) => x.destination);
+  if (targets.length) await replicate(db, e, bans, targets, now, allEngines);
   for (const id of lifted) {
     const del = await authed(e, 'DELETE', `/v1/decisions/${id}`);
     if (!del.ok) console.error(`${e.name}: could not remove ban ${id} (HTTP ${del.status}), trying again on the next read`);
+  }
+}
+
+/** Mirrors this source engine's active bans into the selected destination engines. A stored decision ID makes each mirror idempotent and lets a lifted source ban be removed remotely. */
+async function replicate(db: DatabaseSync, source: Engine, bans: Map<string, Ban>, targets: string[], now: number, allEngines: Engine[]): Promise<void> {
+  for (const id of targets) {
+    const destination = allEngines.find((e) => e.id === id);
+    if (!destination || destination.id === source.id || !destination.password) continue;
+    const existing = db.prepare('SELECT value, decision, until FROM replicated WHERE source = ? AND destination = ?').all(source.id, id) as { value: string; decision: number; until: number }[];
+    for (const row of existing) {
+      const ban = bans.get(row.value);
+      if (!ban || ban.until <= now) {
+        const del = await authed(destination, 'DELETE', `/v1/decisions/${row.decision}`);
+        if (del.ok || del.status === 404) db.prepare('DELETE FROM replicated WHERE source = ? AND destination = ? AND value = ?').run(source.id, id, row.value);
+      } else if (ban.until > row.until + 5000) {
+        const del = await authed(destination, 'DELETE', `/v1/decisions/${row.decision}`);
+        if (del.ok || del.status === 404) db.prepare('DELETE FROM replicated WHERE source = ? AND destination = ? AND value = ?').run(source.id, id, row.value);
+      }
+    }
+    for (const ban of bans.values()) {
+      if (ban.until <= now || existing.some((x) => x.value === ban.value && x.until >= ban.until - 5000)) continue;
+      const duration = `${Math.max(1, Math.ceil((ban.until - now) / 1000))}s`;
+      const response = await authed(destination, 'POST', '/v1/decisions', 8000, {
+        duration, reason: `NotToday: ${ban.reason}`, ip: ban.value, scenario: 'nottoday/replicated',
+      });
+      if (!response.ok) throw new Error(tx('The engine answered with an error ({status}).', { status: response.status }));
+      const result = await response.json() as { id?: number };
+      const decisionId = result.id;
+      if (typeof decisionId !== 'number' || !Number.isInteger(decisionId)) throw new Error(tx('The engine sent something that is not a list of bans.'));
+      db.prepare('INSERT OR REPLACE INTO replicated (source, destination, value, decision, until) VALUES ($source, $destination, $value, $decision, $until)').run({ $source: source.id, $destination: id, $value: ban.value, $decision: decisionId, $until: ban.until });
+    }
   }
 }
 
@@ -164,13 +198,13 @@ export async function readMetrics(e: Engine, now = Date.now()): Promise<void> {
 }
 
 /** One read of one engine. Never throws; a read already under way is shared. */
-export function poll(db: DatabaseSync, e: Engine, longest = 0): Promise<void> {
+export function poll(db: DatabaseSync, e: Engine, longest = 0, allEngines: Engine[] = [e]): Promise<void> {
   if (e.file) try { e.password = readFileSync(e.file, 'utf8').trim(); } catch { /* not made yet, or gone for now */ }
   if (!e.password) return Promise.resolve();
   return e.polling ??= (async () => {
     const before = e.error;
     try {
-      await read(db, e, longest);
+      await read(db, e, longest, allEngines);
       e.error = '';
       e.answered = Date.now();
     } catch (err) {

@@ -124,6 +124,11 @@ function sharing(): Kid {
     return h('button', { type: 'button', class: `node${st.links.some((l) => l.server === s.id) ? '' : ' none'}`, 'data-to': s.id, 'data-k': `to${s.id}`, 'aria-pressed': String(on), onclick: () => act('/api/link', { source: picked, server: s.id, on: !on }, on ? tl('{server} no longer gets decisions from {source}', v) : tl('{server} now gets decisions from {source}', v)) },
       s.name, h('div', { class: 'small' }, st.links.some((l) => l.server === s.id) ? status(s) : tl('receives nothing')));
   };
+  const engineTarget = (e: typeof st.engines[number]) => {
+    const on = st.engineLinks.some((l) => l.source === picked && l.destination === e.id);
+    return h('button', { type: 'button', class: `node${on ? '' : ' none'}`, 'data-k': `engine-to-${e.id}`, 'aria-pressed': String(on), onclick: () => act('/api/engine-link', { source: picked, destination: e.id, on: !on }, on ? tl('{server} no longer gets decisions from {source}', { server: e.name, source: sourceName(picked) }) : tl('{server} now gets decisions from {source}', { server: e.name, source: sourceName(picked) })) },
+      e.name, h('div', { class: 'small' }, e.error || (on ? tl('receives decisions') : tl('receives nothing'))));
+  };
   const size = (id: string) => {
     const list = st.lists.find((l) => l.source === id);
     if (list) return list.url ? tl('list, {n} entries', { n: num(list.count) }) : tl('typed in, {n} entries', { n: num(list.count) });
@@ -136,7 +141,7 @@ function sharing(): Kid {
       h('div', { class: 'from' }, h('h3', {}, tl('Where attackers are found')), h('div', { class: 'col' }, sources().map((id) =>
         h('button', { type: 'button', class: 'node', 'data-from': id, 'data-k': `s${id}`, 'aria-pressed': String(id === picked), onclick: () => { picked = id; redraw(true); } }, sourceName(id), h('div', { class: 'muted small' }, size(id), h('span', { class: 'phone' }, to(id).length ? tl('shares with {list}', { list: to(id).map((s) => s.name).join(', ') }) : tl('shares with nothing'))))))),
       h('div', { class: 'lines' }, lineBox),
-      h('div', { class: 'to' }, h('h3', {}, tl('Where they are blocked')), st.servers.length ? h('div', { class: 'col' }, st.servers.map(target)) : h('p', { class: 'muted' }, tl('No servers yet.')))),
+      h('div', { class: 'to' }, h('h3', {}, tl('Where they are blocked')), st.servers.length ? h('div', { class: 'col' }, st.servers.map(target)) : h('p', { class: 'muted' }, tl('No servers yet.')), st.engines.some((e) => e.id === picked) && st.engines.some((e) => e.id !== picked) && [h('h3', {}, tl('Other CrowdSec engines')), h('p', { class: 'muted small' }, tl('Selected engines receive their own CrowdSec decisions, which their bouncers enforce.')), h('div', { class: 'col' }, st.engines.filter((e) => e.id !== picked).map(engineTarget))])),
     st.lists.filter((l) => l.source === picked).map((l) => h('div', { class: 'card ticks' }, h('strong', {}, l.name), listInfo(l))), h('div', { class: 'row' }, button(tl('Add a list'), () => listDialog('block'), '', 'addblock')))];
   });
 }
@@ -209,7 +214,7 @@ const engineLists = (): Kid[] => [h('h2', {}, tl('Allowlists on your engines')),
 
 /** With `open`, people who aren't signed in see it too, when that is switched on. What they get to see is decided in server/open.ts. Without `tab` it is in the menu under the user's name. With `engine` it follows the engine chosen in the top bar. */
 const PAGES: Record<string, { name: () => string; page: () => Kid[]; open?: boolean; tab?: boolean; engine?: boolean }> = {
-  overview: { name: () => tl('Overview'), page: () => overviewPage(looks, serverPart, entry), open: true, tab: true, engine: true }, blocked: { name: () => tl('Decisions'), page: blocked, open: true, tab: true, engine: true }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock, details), open: true, tab: true, engine: true }, servers: { name: () => tl('Servers'), page: serversPage, tab: true },
+  overview: { name: () => tl('Overview'), page: () => overviewPage(looks, serverPart, entry), open: true, tab: true, engine: true }, blocked: { name: () => tl('Decisions'), page: blocked, open: true, tab: true, engine: true }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock, details), open: true, tab: true, engine: true }, servers: { name: () => tl('Sync'), page: serversPage, tab: true },
   holes: { name: () => tl('Vulnerabilities'), page: holesPage, tab: true }, traffic: { name: () => tl('Traffic'), page: () => trafficPage(blockDialog), tab: true }, statistics: { name: () => tl('Statistics'), page: () => numbersPage(choose), open: true, tab: true, engine: true }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage, open: true, tab: true }, settings: { name: () => tl('Settings'), page: () => settingsPage(never) }, history: { name: () => tl('History'), page: historyPage },
 };
 /** Pages that moved, for links people saved. */

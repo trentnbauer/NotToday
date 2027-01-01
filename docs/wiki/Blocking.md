@@ -2,6 +2,12 @@
 
 NotToday reads the bans from your CrowdSec engines every 10 seconds and works out what each server should block. A small container on each server, the **blocker**, asks for that list and enforces it with the server's own firewall (nftables).
 
+### Share decisions between CrowdSec engines
+
+A source engine can share its active bans with selected destination engines. On the **Sync** page, select the source engine, then choose only the destination engines that should receive its decisions. NotToday creates a corresponding local decision in each selected destination LAPI; that engine's own bouncers then enforce it. When the source ban expires or is lifted, NotToday removes its mirrored decision. Replicated decisions are marked and are not forwarded again, so engines do not form a replication loop.
+
+Each destination must also be configured as an engine in NotToday, with a machine login and password that can create and delete decisions. A bouncer API key is read-only and is not sufficient. The destination machine login must be approved on its CrowdSec engine. Engine sharing is separate from sharing bans with NotToday's custom blockers below.
+
 ## Add a server
 
 1. Add your own public address on **Never block**, under *Settings → Blocking*, first.
@@ -269,6 +275,12 @@ CrowdSec collects reports from everyone who runs it. With a key for its CTI (thr
 
 **This has not been tried with a real key yet.** It is written from CrowdSec's documentation and tested against a pretend one.
 
+## Share bans between CrowdSec engines
+
+On the **Servers** page, *Syncing* lets you choose which CrowdSec engines share decisions with one another, alongside the existing selectors for your blockers. Select an engine on the left, then select only the destination engines that should receive its bans. NotToday creates a local decision on each selected destination engine, so that engine's own bouncers enforce it. It keeps the remaining block time, removes the mirrored decision when the source ban is lifted or expires, and marks mirrored decisions so they are not sent back around the network.
+
+The destination engine's machine login must be able to create and delete decisions. A bouncer key is not sufficient. Engines are not linked automatically: no decisions are copied until you select a destination.
+
 ## Who comes back
 
 An engine usually bans someone for 4 hours. Many attackers just wait and return, so NotToday blocks them for longer each time they are caught again after a block ended, on every server that gets that engine's bans:
@@ -287,7 +299,7 @@ An engine usually bans someone for 4 hours. Many attackers just wait and return,
 - If you lift a ban on the engine itself, with `cscli`, NotToday lifts it too. That only works until the engine's own ban ends. After that, unblock them in NotToday.
 - Bans made by hand keep the time you chose. Networks and never-block addresses are never blocked for longer.
 - Someone who stays away for 90 days after their last block starts over, because by then the address may be someone else's.
-- The longer block exists only in NotToday and on your servers. Nothing is written to an engine.
+- The longer block is kept in NotToday. If you connect one CrowdSec engine to another on the **Servers** page, NotToday also writes the selected bans to the destination engine as local decisions. Its own bouncers then enforce them. Other engines receive nothing unless you select them.
 
 ## Unblock someone
 

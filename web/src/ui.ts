@@ -11,7 +11,7 @@ export type Setting = { name: string; group: string; label: string; kind: 'text'
 export type Account = { who: string; how: string; mustEnrol: boolean; open: boolean; id: number; email: string; name: string; password: boolean; totp: boolean; codes: number; passkeys: { id: string; name: string; at: number }[]; sessions: { id: string; at: number; how: string; ip: string; agent: string; here: boolean }[] };
 export type State = {
   allowlists: Allowlist[]; lists: List[]; presets: { name: string; url: string }[]; ratings: Record<string, string>; cti: boolean; aims: Record<string, number[]>; alerts: { key: string; text: string; since: number }[]; pace: { hour: number; normal: number };
-  version: string; now: number; blockingOff: boolean; paused: number; attack: number; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
+  version: string; now: number; blockingOff: boolean; paused: number; attack: number; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[]; engineLinks: { source: string; destination: string }[];
   never: { target: string; note: string }[]; keys: { id: number; name: string; scope: string }[]; history: { at: number; target: string; text: string; who: string }[];
   tunnel: { enabled: boolean; managed: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; lines: string[]; problem: string; busy: boolean; host: string; access: boolean; allow: string[] };
   reports: { on: boolean; problem: string; today: number; last: number | null };
@@ -24,7 +24,7 @@ declare global { interface Window { theme: { get(): string; set(c: string): void
 /** What people who aren't signed in don't get, so the pages find it empty. */
 const HIDDEN: Partial<State> = {
   ratings: {}, cti: false, aims: {},
-  allowlists: [], lists: [], presets: [], servers: [], links: [], never: [], keys: [], history: [], people: [], settings: [], version: '', blockingOff: false, paused: 0, attack: 0, me: null, meHome: false,
+  allowlists: [], lists: [], presets: [], servers: [], links: [], engineLinks: [], never: [], keys: [], history: [], people: [], settings: [], version: '', blockingOff: false, paused: 0, attack: 0, me: null, meHome: false,
   account: { who: '', how: '', mustEnrol: false, open: false, id: 0, email: '', name: '', password: false, totp: false, codes: 0, passkeys: [], sessions: [] },
 };
 
