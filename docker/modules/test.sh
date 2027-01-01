@@ -33,6 +33,7 @@ done
 until_ok 60 "the real Cloudflare refuses a made-up token, and NotToday shows it" says cloudflare 'Cloudflare (refused|said)'
 until_ok 60 "a Proxmox that can't be reached shows in NotToday" says proxmox 'Proxmox can.t be reached'
 until_ok 60 "a UniFi console that can't be reached shows in NotToday" says unifi 'UniFi can.t be reached'
+until_ok 60 "a RouterOS router that can't be reached shows in NotToday" says routeros 'RouterOS cannot be reached'
 for kind in cloudflare proxmox unifi; do
   id="$(docker compose -p "$p-$kind" -f "blockers/$kind.yaml" ps -q)"
   healthy() { [ "$(docker inspect -f '{{.State.Health.Status}}' "$id")" = healthy ]; }
