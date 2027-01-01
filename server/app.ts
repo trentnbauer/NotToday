@@ -104,7 +104,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     if (!s) throw new UserError(tx('That server no longer exists.'), 404);
     return s;
   };
-  const tellEngines = () => Promise.all(engines.map((e) => poll(db, e, settings.num('REPEAT_MAX_DAYS'))));
+  const tellEngines = () => Promise.all(engines.map((e) => poll(db, e, settings.num('REPEAT_MAX_DAYS'), engines)));
   /** Adds a row whose name must be new. */
   const insert = (sql: string, ...values: (string | number)[]) => {
     try { return Number(db.prepare(sql).run(...values).lastInsertRowid); } catch (e) {
