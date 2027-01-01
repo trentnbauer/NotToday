@@ -13,6 +13,7 @@ RUN --mount=type=secret,id=extra_ca \
 COPY lib ./lib
 COPY server ./server
 COPY modules ./modules
+COPY blockers ./blockers
 COPY web ./web
 # What the CrowdSec container next to the app starts with. The app hands it to them in a shared volume.
 COPY docker/protect ./docker/protect

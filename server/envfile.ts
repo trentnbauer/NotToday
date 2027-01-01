@@ -1,4 +1,5 @@
 // The running settings as an env file: what is set where, and the file itself, secrets included, once.
+import { envLine } from '../lib/envline.ts';
 import { tx } from '../lib/i18n.ts';
 import { UserError } from './bans.ts';
 import { ENV_ONLY, envBool, SETTINGS, type Settings } from './settings.ts';
@@ -6,13 +7,6 @@ import { ENV_ONLY, envBool, SETTINGS, type Settings } from './settings.ts';
 const ENGINE = /^CONFIG_INSTANCES_\d+_\w+$/, SECRET = /PASSWORD$|SECRET|TOKEN|_KEY$/;
 /** Belongs to setting the tunnel up at Cloudflare from this server, so a file for elsewhere only has it when .env does already (TEMPLATE.md, section 3). */
 const SETUP = ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID', 'TUNNEL_NAME'];
-/** One KEY=value line that Docker Compose reads back as the same value. */
-export function envLine(name: string, value: string): string {
-  if (/^[\w@%+=:,./-]*$/.test(value)) return `${name}=${value}`;
-  if (!value.includes("'")) return `${name}='${value}'`;
-  return `${name}="${value.replace(/["\\]/g, '\\$&').replaceAll('$', '$$$$')}"`;
-}
-
 export function createEnvFile(settings: Settings) {
   const { env, vault } = settings, allowed = env.ALLOW_ENV_EXPORT === undefined || !env.ALLOW_ENV_EXPORT.trim() || envBool(env.ALLOW_ENV_EXPORT);
   let on = false; // switched on in the app, and off again by the download or a restart

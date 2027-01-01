@@ -81,6 +81,7 @@ See [Protection](Protection).
 | `PROTECT_ALL` | `false` | `true` also keeps everyone out of NotToday that your other engines banned. |
 | `PROTECT_CHALLENGE` | `false` | `true` lets someone who is kept out of NotToday show they are a person instead. Needs the two `TURNSTILE_` keys. |
 | `PROTECTION_DISABLE` | `false` | The way back in: `true` switches the limit and the bans off. |
+| `COMPOSE_FILE` | none | `compose.yaml:compose.crowdsec.yaml` adds CrowdSec for every `docker compose` command. That file sets `PROTECTION` itself. |
 
 ## Traffic
 
@@ -118,7 +119,7 @@ Also under *Settings → Phone alerts*. See [Phone alerts](Phone-alerts).
 
 ## The blocker
 
-These go in `.env` next to `linux.yaml`, on each server that blocks. NotToday shows the first two when you add a server.
+These go in `.env` next to `linux.yaml`, on each server that blocks. NotToday makes that file, and the ones below, when you [add a server](Blocking#add-a-server).
 
 | Variable | Default | What it does |
 |---|---|---|
