@@ -8,7 +8,7 @@ import { type Ban, BY_HAND, lasts, log, neverNets } from './bans.ts';
 import { transaction } from './db.ts';
 import { reason } from './reasons.ts';
 
-export type Engine = { id: string; name: string; url: string; user: string; password: string; error: string; answered: number | null; metrics: string; replicateTo?: string[]; reading?: { lines: number; at: number }; file?: string; token?: string; polling?: Promise<void>; lastRead?: number; deepRead?: number; behind?: string };
+export type Engine = { id: string; name: string; url: string; user: string; password: string; error: string; answered: number | null; metrics: string; reading?: { lines: number; at: number }; file?: string; token?: string; polling?: Promise<void>; lastRead?: number; deepRead?: number; behind?: string };
 
 /** The engine that guards NotToday itself. */
 export const OWN = 'nottoday';
@@ -19,7 +19,7 @@ export function enginesFromEnv(env: NodeJS.ProcessEnv, secrets = '/run/secrets')
   const ids = new Set<string>(env.PROTECTION?.trim().toLowerCase() === 'crowdsec' ? [OWN] : []);
   const listed = found.map((n) => {
     const get = (k: string) => env[`CONFIG_INSTANCES_${n}_${k}`] ?? '';
-    const e: Engine = { id: get('ID') || n, name: get('NAME') || get('ID') || `Engine ${n}`, url: get('LAPI_URL'), user: get('LAPI_AUTH_USERNAME'), password: get('LAPI_AUTH_PASSWORD'), metrics: get('METRICS_0_URL'), replicateTo: get('REPLICATE_TO').split(',').map((x) => x.trim()).filter(Boolean), error: tx('Not contacted yet'), answered: null };
+    const e: Engine = { id: get('ID') || n, name: get('NAME') || get('ID') || `Engine ${n}`, url: get('LAPI_URL'), user: get('LAPI_AUTH_USERNAME'), password: get('LAPI_AUTH_PASSWORD'), metrics: get('METRICS_0_URL'), error: tx('Not contacted yet'), answered: null };
     if (ids.has(e.id) || e.id === BY_HAND) throw new Error(`CONFIG_INSTANCES_${n}_ID: "${e.id}" is already used. Give every engine its own ID.`);
     ids.add(e.id);
     if (!/^https?:$/.test(URL.canParse(e.url) ? new URL(e.url).protocol : '')) throw new Error(`CONFIG_INSTANCES_${n}_LAPI_URL must be an address such as http://192.0.2.10:8080`);
@@ -143,7 +143,8 @@ async function read(db: DatabaseSync, e: Engine, longest: number, allEngines: En
       if (!known.has(b.value)) log(db, b.value, tx('Caught by {engine}: {reason}', { engine: e.name, reason: b.reason }));
     }
   });
-  if (e.replicateTo?.length) await replicate(db, e, bans, e.replicateTo, now, allEngines);
+  const targets = (db.prepare('SELECT destination FROM engine_links WHERE source = ?').all(e.id) as { destination: string }[]).map((x) => x.destination);
+  if (targets.length) await replicate(db, e, bans, targets, now, allEngines);
   for (const id of lifted) {
     const del = await authed(e, 'DELETE', `/v1/decisions/${id}`);
     if (!del.ok) console.error(`${e.name}: could not remove ban ${id} (HTTP ${del.status}), trying again on the next read`);
@@ -169,7 +170,7 @@ async function replicate(db: DatabaseSync, source: Engine, bans: Map<string, Ban
     for (const ban of bans.values()) {
       if (ban.until <= now || existing.some((x) => x.value === ban.value && x.until >= ban.until - 5000)) continue;
       const duration = `${Math.max(1, Math.ceil((ban.until - now) / 1000))}s`;
-      const response = await authed(destination, 'POST', '/v1/decisions', undefined, {
+      const response = await authed(destination, 'POST', '/v1/decisions', 8000, {
         duration, reason: `NotToday: ${ban.reason}`, ip: ban.value, scenario: 'nottoday/replicated',
       });
       if (!response.ok) throw new Error(tx('The engine answered with an error ({status}).', { status: response.status }));
