@@ -10,7 +10,9 @@ const HTTPS = String.raw`https:\/\/[^\/\s]+\/?`, PRINT = '[0-9A-Fa-f:]{64,95}';
 const fingerprint = (name: string): Ask => ({ name, ok: PRINT, optional: true, label: () => tl('Certificate fingerprint (optional)'), hint: () => tl('The SHA-256 fingerprint. Only leave it out when the certificate is trusted everywhere.') });
 /** What each blocker needs besides NotToday's own two lines. The names are those in its file in blockers/. */
 export const ASKS: Record<Server['kind'], Ask[]> = {
-  linux: [],
+  linux: [
+    { name: 'BLOCKER_IMAGE', optional: true, label: () => tl('Blocker image (optional)'), hint: () => tl('Docker image to run; leave empty to use the default image.') },
+  ],
   cloudflare: [
     { name: 'CLOUDFLARE_API_TOKEN', label: () => tl('API token'), hint: () => tl('Make one of its own at Cloudflare. The guide lists the permissions.') },
     { name: 'CLOUDFLARE_ACCOUNT_ID', ok: '[0-9a-fA-F]{32}', label: () => tl('Account ID'), hint: () => tl('The 32 letters and digits after dash.cloudflare.com/ in the dashboard’s address.') },
