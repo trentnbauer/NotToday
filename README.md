@@ -4,6 +4,16 @@ NotToday shares CrowdSec bans between your servers: when one catches an attacker
 
 **[Live demo](https://trentnbauer.github.io/NotToday/)** · **[Documentation](../../wiki)**
 
+## Features
+* Sync decisions between engines
+* Support for Honeypots and reading their logs
+* Under attack and pause modes
+* Vulnerability monitoring
+* Add your own blocklists
+* Inbuilt Cloudflare tunnel
+* OIDC authentication for additional users, and optional unauthenticated Overview page
+* Email and app (ntfy, discord, telegram) notifications
+
 ## Quick start
 
 ```bash
