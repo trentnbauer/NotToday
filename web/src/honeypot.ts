@@ -201,7 +201,33 @@ export function honeypotSettings(): Kid[] {
     live(() => [h('div', { class: 'card ticks form' }, h('strong', { class: st.honeypot.status === 'connected' ? 'ok' : st.honeypot.status === 'broken' ? 'bad' : '' }, connection()), !!st.honeypot.error && h('p', { class: 'bad small' }, tlog(st.honeypot.error)),
       st.honeypot.set && h('div', { class: 'row' }, button(tl('Try again'), () => act('/api/honeypot/sync', {}), 'sm', 'hsync'),
         /host key/.test(st.honeypot.error) && button(tl('Trust it again'), () => dialog(tl('Trust the honeypot again?'), [h('p', {}, tl('Only when you installed the honeypot again yourself. NotToday forgets its old host key and accepts the one it finds.'))], { text: tl('Trust it again'), cls: 'primary', ok: () => change('/api/honeypot/trust', {}) }), 'sm', 'htrust')))]), h('br'),
-    settingsCard(tl('1. Where it is'), tl('The login needs to be able to read the logs, which is root when they are in a Docker volume.'), group('honeypot')),
+    settingsCard(tl('1. Where it is'), tl('The login needs to be able to read the logs, which is root when they are in a Docker volume.'), group('honeypot').filter((x) => x.name === 'HONEYPOT_SSH')),
+    (() => {
+      const saved = st.settings.find((x) => x.name === 'HONEYPOT_FILES')?.value ?? '';
+      const legacy = st.settings.find((x) => x.name === 'HONEYPOT_LOGS')?.value || '/var/lib/docker/volumes/honeypot_logs/_data';
+      let paths: string[] = [];
+      try { const parsed: unknown = JSON.parse(saved); if (Array.isArray(parsed)) paths = parsed.filter((x): x is string => typeof x === 'string'); } catch { /* use the previous folder setting */ }
+      if (!paths.length) paths = ['cowrie.json', 'opencanary.json'].map((name) => `${legacy.replace(/\\/+$/, '')}/${name}`);
+      const rows = h('div', {});
+      const add = (value = '') => {
+        const input = h('input', { required: true, autocomplete: 'off', value, placeholder: '/var/lib/docker/volumes/honeypot_logs/_data/cowrie.json', 'aria-label': tl('Log file path') });
+        const row = h('div', { class: 'row' }, input, button(tl('Remove'), () => { row.remove(); }, 'sm'));
+        rows.append(row);
+      };
+      paths.forEach(add);
+      const error = h('p', { class: 'err', role: 'alert' });
+      return h('form', { class: 'card form', onsubmit: async (e: Event) => {
+        e.preventDefault(); error.textContent = '';
+        const values = [...rows.querySelectorAll('input')].map((x) => x.value.trim()).filter(Boolean);
+        if (!values.length) { error.textContent = tl('Add at least one file.'); return; }
+        try { await change('/api/settings', { HONEYPOT_FILES: JSON.stringify(values) }); await act('/api/honeypot/sync', {}); toast(tl('Saved')); }
+        catch (x) { error.textContent = (x as Error).message; }
+      } },
+        h('strong', {}, tl('Files to monitor')),
+        h('p', { class: 'muted small' }, tl('Add each Cowrie or OpenCanary log file separately. Use absolute paths on the honeypot. You can monitor up to 20 files.')),
+        rows, error,
+        h('div', { class: 'row' }, button(tl('Add a file'), () => add()), h('button', { type: 'submit', class: 'primary' }, tl('Save files'))));
+    })(),
     h('div', { class: 'card form' }, h('strong', {}, tl('2. Let NotToday in')), h('p', { class: 'muted small' }, tl('Add this line to the end of ~/.ssh/authorized_keys for that login, on the honeypot. It lets NotToday read the two logs and nothing else. If you change the folder above, save it first and use the new line.')), line, h('div', { class: 'row' }, button(tl('Copy'), copy))),
     h('h2', {}, tl('Report attackers')), live(() => { const r = st.reports; return [h('div', { class: 'card ticks form' }, h('strong', { class: r.problem ? 'bad' : r.on ? 'ok' : '' }, r.problem ? tl('Not working') : r.on ? tl('Reporting') : tl('Off')), !!r.problem && h('p', { class: 'bad small' }, tlog(r.problem)),
       r.on && h('p', { class: 'muted small' }, r.last ? tl('Addresses reported in the last 24 hours: {n}. The latest was {time}.', { n: num(r.today), time: ago(r.last) }) : tl('Nobody reported in the last 24 hours.')))]; }), h('br'),
