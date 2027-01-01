@@ -14,7 +14,6 @@ Put these in `.env` next to `compose.yaml`. Every variable in `.env` reaches the
 | `CONFIG_INSTANCES_0_LAPI_AUTH_USERNAME` | none | The engine's machine login. |
 | `CONFIG_INSTANCES_0_LAPI_AUTH_PASSWORD` | none | Its password. `…_LAPI_AUTH_PASSWORD_FILE` reads it from a file instead. |
 | `CONFIG_INSTANCES_0_METRICS_0_URL` | none | The engine's metrics address, such as `http://192.0.2.10:6060/metrics`. With it, NotToday warns when the engine stops reading logs. |
-| `CONFIG_INSTANCES_0_REPLICATE_TO` | none | Comma-separated IDs of destination CrowdSec engines. Active bans read from this engine are created as local decisions on each destination engine, where its own bouncers enforce them. The destination machine login must be allowed to create and delete decisions. Replicated decisions are marked so they are not sent back around the network. |
 | `TZ` | `Etc/UTC` | Time zone, for times in logs and for when "today" starts. |
 | `APP_SECRET_KEY` | empty | Encrypts saved secrets. 32 characters or more, for example from `openssl rand -hex 32`. Empty: a random key is made on first start and kept in the data volume. |
 | `APP_SECRET_KEY_PREVIOUS` | empty | When you change the key, put the old one here for one start, so saved secrets move to the new one. |
