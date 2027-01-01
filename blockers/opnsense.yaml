@@ -1,0 +1,24 @@
+# OPNsense blocker. Create a dedicated External alias and a firewall rule referencing it before starting.
+services:
+  blocker-opnsense:
+    image: ${APP_IMAGE:-ghcr.io/trentnbauer/nottoday:latest}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 2m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:${NO_NEW_PRIVILEGES:-true}"]
+    environment:
+      BLOCKER_MODULE: opnsense
+      TZ: ${TZ:-Etc/UTC}
+      NOTTODAY_URL: ${NOTTODAY_URL:-}
+      NOTTODAY_KEY: ${NOTTODAY_KEY:-}
+      OPNSENSE_URL: ${OPNSENSE_URL:-}
+      OPNSENSE_API_KEY: ${OPNSENSE_API_KEY:-}
+      OPNSENSE_API_SECRET: ${OPNSENSE_API_SECRET:-}
+      OPNSENSE_FINGERPRINT: ${OPNSENSE_FINGERPRINT:-}
+      OPNSENSE_ALIAS: ${OPNSENSE_ALIAS:-NOTTODAY}
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
