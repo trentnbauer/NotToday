@@ -46,7 +46,7 @@ Check visible changes in the real app, in both themes, with long names and on a 
 
 ## App-specific
 
-- **Pages** are tabs in the top bar: Overview (the first), Decisions, Alerts, Servers, Vulnerabilities, Traffic, Honeypot. Below 1,000px they are in a menu button. *Under Attack?* is beside that menu. Settings, History, *Check IP*, *Pause blocking* and *Sign out* are in the menu under the person's name. There is no logo in the bar, to save space; it is on the sign-in page.
+- **Pages** are tabs in the top bar: Overview (the first), Decisions, Alerts, Servers, Vulnerabilities, Traffic, Statistics, Honeypot. Below 1,000px they are in a menu button. *Under Attack?* is beside that menu. Settings, History, *Check IP*, *Pause blocking* and *Sign out* are in the menu under the person's name. There is no logo in the bar, to save space; it is on the sign-in page.
 - **Settings** has two blocks on the left: *User settings* (Account, Look and language, Notifications) and under it *Server settings* (General, People, Blocking, Data). The parts of each subject are tabs on the right. *Never block* is under Blocking.
 - **Writing:** a heading says what was found, in a plain sentence (“29 addresses are blocked”, “They mostly try 123456”), with a small label above it that says what it is about. Use `part()` in `web/src/ui.ts`. Never write a finding the numbers don't show.
 - **Flat:** parts of a page are divided by a thin line, not put in boxes. Only what needs attention has a colour behind it (`--warn`).
@@ -54,6 +54,7 @@ Check visible changes in the real app, in both themes, with long names and on a 
 - **Fonts:** Hanken Grotesk, and JetBrains Mono for addresses and commands. They are served by the app itself, so the browser asks nobody else.
 - **Without signing in**, people see the pages marked `open` in `web/src/main.ts`, when that is switched on. `st.guest` says so: leave out buttons that change something, don't just disable them.
 - **Keyboard:** a button or link inside `live()` keeps the focus when the page refreshes: links by themselves, buttons when they have a `data-k`. A new page starts at its heading. Buttons in a table row are read out with the first cell of their row. A dialog that only shows something closes with *Close*, not *Cancel*.
+- **Decisions and Alerts** are one line per row, made by `oneLine()` in `web/src/rows.ts`. On a phone each row is a small block, and the least needed columns are left out.
 - **Lists:** the search comes first above a list, then its filters. On a phone, a row with one button has it at the side, and rows with more have them underneath. Small facts on one line are separated by commas.
 - **Charts** use one colour, `--accent`, and are drawn by `columns()` and `topList()` in `web/src/attacks.ts`. Every value can also be read without hovering.
 - **Logo** (`web/src/logo.svg`): a sun for “today” with the bar of a no-entry sign for “not”. The same file is the favicon and sits beside the name, through `logo()`. `web/src/touch-icon.png` is the same picture without round corners, for a phone's home screen: change both together.

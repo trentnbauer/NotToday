@@ -10,7 +10,7 @@ export type Preview = { count: number; sample: string[]; bad: { line: number; te
 export type Setting = { name: string; group: string; label: string; kind: 'text' | 'secret' | 'switch' | 'number' | 'choice' | 'list'; choices?: string[]; min?: number; max?: number; locked: boolean; set: boolean; value: string; unreadable: boolean };
 export type Account = { who: string; how: string; mustEnrol: boolean; open: boolean; id: number; email: string; name: string; password: boolean; totp: boolean; codes: number; passkeys: { id: string; name: string; at: number }[]; sessions: { id: string; at: number; how: string; ip: string; agent: string; here: boolean }[] };
 export type State = {
-  allowlists: Allowlist[]; lists: List[]; presets: { name: string; url: string }[]; alerts: { key: string; text: string; since: number }[]; pace: { hour: number; normal: number };
+  allowlists: Allowlist[]; lists: List[]; presets: { name: string; url: string }[]; ratings: Record<string, string>; cti: boolean; aims: Record<string, number[]>; alerts: { key: string; text: string; since: number }[]; pace: { hour: number; normal: number };
   version: string; now: number; blockingOff: boolean; paused: number; attack: number; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
   never: { target: string; note: string }[]; keys: { id: number; name: string; scope: string }[]; history: { at: number; target: string; text: string; who: string }[];
   tunnel: { enabled: boolean; managed: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; lines: string[]; problem: string; busy: boolean; host: string; access: boolean; allow: string[] };
@@ -23,6 +23,7 @@ declare global { interface Window { theme: { get(): string; set(c: string): void
 
 /** What people who aren't signed in don't get, so the pages find it empty. */
 const HIDDEN: Partial<State> = {
+  ratings: {}, cti: false, aims: {},
   allowlists: [], lists: [], presets: [], servers: [], links: [], never: [], keys: [], history: [], people: [], settings: [], version: '', blockingOff: false, paused: 0, attack: 0, me: null, meHome: false,
   account: { who: '', how: '', mustEnrol: false, open: false, id: 0, email: '', name: '', password: false, totp: false, codes: 0, passkeys: [], sessions: [] },
 };
@@ -111,6 +112,12 @@ export async function change<T>(path: string, body: unknown): Promise<T> {
   return out;
 }
 export const act = (path: string, body: unknown, done?: string) => change(path, body).then(() => { if (done) toast(done); }, (e: Error) => { toast(e.message); redraw(true); });
+
+export function saveFile(name: string, data: Blob): void {
+  const a = h('a', { href: URL.createObjectURL(data), download: name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
 
 let toastEl: HTMLElement | undefined, toastTimer = 0;
 export function toast(text: string): void {

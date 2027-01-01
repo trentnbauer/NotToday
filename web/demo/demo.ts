@@ -28,7 +28,8 @@ const LINES: Record<string, [string, string][]> = {
 };
 
 export function createDemo({ made, answers, attacks, stops }: Demo, start = Date.now()) {
-  const all = shift(answers, start - made), alerts = shift(attacks, start - made), halted = shift(stops, start - made), state = all['/api/state'] as State & { now: number };
+  const all = shift(answers, start - made), halted = shift(stops, start - made), state = all['/api/state'] as State & { now: number };
+  let alerts = shift(attacks, start - made);
   const before = new Map<number, State['servers'][number]>(); // the servers as they were before attack mode
   const known = new Map<string, number>(); // addresses CrowdSec was asked about
   const note = (target: string, text: string) => state.history.unshift({ at: Date.now(), target, text, who: state.account.who } as State['history'][number]);
@@ -51,7 +52,15 @@ export function createDemo({ made, answers, attacks, stops }: Demo, start = Date
       const found = alerts.filter((a) => a.at >= starts[0] && (!b.source || a.source === b.source) && [a.value, a.network, a.reason, a.scenario, country(a.country)].join('\n').toLowerCase().includes(q));
       const top = (k: 'reason' | 'country' | 'value' | 'source') => { const n = new Map<string, number>(); for (const a of found) n.set(a[k], (n.get(a[k]) ?? 0) + 1); return [...n].map(([key, n]) => ({ key, n })).sort((x, y) => y.n - x.n).slice(0, 6); };
       const counts = starts.map((s, i) => found.filter((a) => a.at >= s && a.at < (starts[i + 1] ?? Infinity)).length);
-      return { total: found.length, addresses: new Set(found.map((a) => a.value)).size, counts, rows: found.slice(0, Number(b.limit)), top: { reason: top('reason'), country: top('country'), value: top('value'), source: top('source') } };
+      const groups = new Map<string, Attack[]>(); for (const a of found) groups.set(a.value, [...(groups.get(a.value) ?? []), a]);
+      const rows = b.by === 'address' ? [...groups.values()].map((g) => ({ ...g[0], n: g.length, reasons: JSON.stringify([...new Set(g.map((x) => x.reason))]) })) : found;
+      return { total: found.length, addresses: new Set(found.map((a) => a.value)).size, counts, rows: rows.slice(0, Number(b.limit)), top: { reason: top('reason'), country: top('country'), value: top('value'), source: top('source') } };
+    },
+    '/api/attacks/delete': (b) => {
+      const n = alerts.length, gone = alerts.find((a) => a.id === b.id || a.value === b.address)!.value;
+      alerts = alerts.filter((a) => a.id !== b.id && a.value !== b.address);
+      note(gone, n - alerts.length === 1 ? '1 alert deleted' : `${n - alerts.length} alerts deleted`);
+      return { deleted: n - alerts.length, left: 0 };
     },
     '/api/attacks/one': (b): Detail => {
       const a = alerts.find((x) => x.id === b.id)!, shown = Math.min(3, a.attempts), at = (i: number) => a.at - (shown - i) * 4000;
@@ -59,13 +68,14 @@ export function createDemo({ made, answers, attacks, stops }: Demo, start = Date
     },
     '/api/cti': (b): Cti => {
       const target = String(b.target);
-      if (b.ask === true) known.set(target, Date.now());
+      if (b.ask === true) { known.set(target, Date.now()); state.ratings[target] = 'malicious'; }
       return { set: true, at: known.get(target) ?? null, report: known.has(target) ? { reputation: 'malicious', confidence: 'high', noise: 'high', network: 'Example Hosting', host: 'scanner.example.net', first: start - 40 * 86_400_000, last: start - 3_600_000, did: ['SSH Bruteforce', 'HTTP Scan'], tags: ['CrowdSec Community Blocklist'], harmless: [], cves: ['CVE-2021-44228'] } : null };
     },
     '/api/block': (b) => {
       const value = String(b.target ?? '').trim();
       if (!/^\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?$/.test(value)) throw new Error(tl('That is not an address or a network. Write it like 203.0.113.7 or 203.0.113.0/24.'));
       state.bans = [{ value, until: Date.now() + Number(b.hours) * 3_600_000, since: Date.now(), reasons: [String(b.reason || 'Blocked by hand')], scenarios: [''], sources: ['@hand'], attempts: 0, times: 1, country: '' }, ...state.bans.filter((x) => x.value !== value)];
+      if (Array.isArray(b.servers)) { state.aims[value] = b.servers as number[]; state.links = [...state.links.filter((l) => l.source !== '@hand'), ...state.aims[value].map((server) => ({ source: '@hand', server }))]; }
       note(value, 'Blocked by hand');
       return { value };
     },

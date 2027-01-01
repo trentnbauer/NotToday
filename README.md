@@ -1,18 +1,8 @@
-*This is a vibe coded project*
 # NotToday
 
 NotToday shares CrowdSec bans between your servers: when one catches an attacker, the others block them too.
 
 **[Live demo](https://trentnbauer.github.io/NotToday/)** · **[Documentation](../../wiki)**
-
-## Features
-* Automatically sync decisions across multiple Crowdsec Engines / Bouncers
-* Vulnerability reporting
-* Custom modules for bouncers (Cloudflare, Proxmox, UniFi, OPNSense etc)
-* Import your own block lists
-* Support for HoneyPots with data logging
-* 1 click Attack mode and pausing of blocks
-* Multiuser support with optional unauthenticated read only mode
 
 ## Quick start
 
