@@ -28,8 +28,18 @@ export function createHoneypot(db: DatabaseSync, settings: Settings, { ssh = 'ss
   const hosts = join(settings.env.DATA_DIR || '.', 'honeypot_hosts'), history = createImport(db);
   const state = { status: 'off' as 'off' | 'starting' | 'connected' | 'broken', since: Date.now(), error: '' };
   const target = () => settings.get('HONEYPOT_SSH');
-  const files = () => ['cowrie.json', 'opencanary.json'].map((f) => `${settings.get('HONEYPOT_LOGS').replace(/\/+$/, '')}/${f}`);
-  const command = () => `tail -q -n +1 -F ${files().join(' ')}`;
+  const files = (): string[] => {
+    const configured = settings.get('HONEYPOT_FILES');
+    if (configured) {
+      try {
+        const paths: unknown = JSON.parse(configured);
+        if (Array.isArray(paths) && paths.length && paths.every((p) => typeof p === 'string' && p.startsWith('/'))) return paths;
+      } catch { /* An invalid saved value is ignored; the legacy folder remains usable. */ }
+    }
+    return ['cowrie.json', 'opencanary.json'].map((f) => `${settings.get('HONEYPOT_LOGS').replace(/\/+$/, '')}/${f}`);
+  };
+  const shellArg = (path: string) => /^[A-Za-z0-9_./-]+$/.test(path) ? path : `'${path.replace(/'/g, `'\\''`)}'`;
+  const command = () => `tail -q -n +1 -F ${files().map(shellArg).join(' ')}`;
   let child: ChildProcess | undefined, timer: NodeJS.Timeout | undefined, running = '', round = 0, making: Promise<{ key: string; pub: string }> | undefined;
   const set = (status: typeof state.status, error = '') => {
     if (error && error !== state.error) console.log(`Honeypot: ${error}`);

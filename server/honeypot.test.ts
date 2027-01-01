@@ -98,6 +98,15 @@ test('follows the logs, says what is missing, and connects again', async (t) => 
   honeypot.stop();
 });
 
+test('follows a user-managed list of individual log files', async (t) => {
+  const paths = ['/logs/cowrie events.json', '/logs/opencanary.json', '/logs/extra.json'];
+  const { honeypot, args } = pretend(t, 'sleep 0.2', { HONEYPOT_FILES: JSON.stringify(paths) });
+  assert.equal((await honeypot.line()).line, `restrict,command="tail -q -n +1 -F '/logs/cowrie events.json' /logs/opencanary.json /logs/extra.json" ssh-ed25519 public nottoday`);
+  honeypot.sync();
+  await until(() => args().length > 0);
+  assert.match(args()[0], /tail -q -n \+1 -F '\/logs\/cowrie events\.json' \/logs\/opencanary\.json \/logs\/extra\.json/);
+});
+
 test('says in plain words why it can’t connect', async (t) => {
   for (const [says, error] of [['root@192.0.2.10: Permission denied (publickey).', /doesn’t know NotToday’s key/], ['Host key verification failed.', /different host key/], ['ssh: connect to host 192.0.2.10 port 22: Connection refused', /can’t be reached/]] as const) {
     const { honeypot } = pretend(t, `echo '${says}' >&2; exit 255`);
