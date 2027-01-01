@@ -1,5 +1,5 @@
 # The blocker: run this on every server that should block attackers. It needs a .env file next to it with the two lines
-# NotToday shows when you add a server (NOTTODAY_URL and NOTTODAY_KEY), then: docker compose -f compose.blocker.yaml up -d
+# NotToday shows when you add a server (NOTTODAY_URL and NOTTODAY_KEY), then: docker compose -f linux.yaml up -d
 services:
   blocker:
     image: ${BLOCKER_IMAGE:-ghcr.io/trentnbauer/nottoday-blocker:latest}

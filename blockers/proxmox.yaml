@@ -1,10 +1,10 @@
-# The UniFi blocker, for a whole network behind a UniFi gateway. Run it once, anywhere that reaches NotToday and the console. It needs a .env
-# file next to it with the lines NotToday shows when you add a server of this kind, then: docker compose -f compose.unifi.yaml up -d
+# The Proxmox blocker, for every machine of a Proxmox VE cluster. Run it once, anywhere that reaches NotToday and Proxmox. It needs a .env
+# file next to it with the lines NotToday shows when you add a server of this kind, then: docker compose -f proxmox.yaml up -d
 services:
-  blocker-unifi:
+  blocker-proxmox:
     # NotToday's own image, running only this blocker.
     image: ${APP_IMAGE:-ghcr.io/trentnbauer/nottoday:latest}
-    command: ["node", "--disable-warning=ExperimentalWarning", "modules/unifi.ts"]
+    command: ["node", "--disable-warning=ExperimentalWarning", "modules/proxmox.ts"]
     init: true
     restart: unless-stopped
     stop_grace_period: 2m   # time to lift every block
@@ -16,11 +16,11 @@ services:
       TZ: ${TZ:-Etc/UTC}
       NOTTODAY_URL: ${NOTTODAY_URL:-}
       NOTTODAY_KEY: ${NOTTODAY_KEY:-}
-      UNIFI_URL: ${UNIFI_URL:-}
-      UNIFI_API_KEY: ${UNIFI_API_KEY:-}
-      UNIFI_SITE: ${UNIFI_SITE:-}
-      UNIFI_FINGERPRINT: ${UNIFI_FINGERPRINT:-}
-    # Healthy: the loop is running. What goes wrong at UniFi shows on NotToday's Servers page.
+      PROXMOX_URL: ${PROXMOX_URL:-}
+      PROXMOX_TOKEN_ID: ${PROXMOX_TOKEN_ID:-}
+      PROXMOX_TOKEN_SECRET: ${PROXMOX_TOKEN_SECRET:-}
+      PROXMOX_FINGERPRINT: ${PROXMOX_FINGERPRINT:-}
+    # Healthy: the loop is running. What goes wrong at Proxmox shows on NotToday's Servers page.
     healthcheck:
       test: ["CMD", "node", "-e", "process.exit(Date.now()-require('fs').statSync('/tmp/alive').mtimeMs<180000?0:1)"]
       interval: 30s

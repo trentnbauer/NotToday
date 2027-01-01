@@ -107,7 +107,7 @@ main { padding: 40px 20px 64px; max-width: 1240px; margin: 0 auto; width: 100%; 
 /* ---- Parts of pages ---- */
 .card { min-width: 0; }
 .part { min-width: 0; padding: 40px 0 48px; border-top: 1px solid var(--outline); }
-.eyebrow { margin: 0 0 8px; font-size: 15px; color: var(--muted); }
+.eyebrow { margin: 0 0 8px; font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 64px; }
 main > h2, main > div > h2, .pane h2 { margin: 40px 0 16px; padding-top: 32px; border-top: 1px solid var(--outline); }
 .notice { padding: 18px 22px; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; justify-content: space-between; background: var(--warn); border-radius: 20px; }
@@ -233,6 +233,8 @@ summary { cursor: pointer; }
 .entry { max-height: 60vh; overflow: auto; padding-right: 8px; }
 .entry h3 { margin: 24px 0 6px; font-size: 17px; }
 .split { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.split > button { flex: none; }
+p + .bar { margin-top: 24px; }
 
 /* ---- Forms ---- */
 .rows > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--outline); overflow-wrap: anywhere; }
@@ -311,6 +313,7 @@ summary { cursor: pointer; }
   .burger .pop { left: 0; right: auto; }
 }
 @media (max-width: 800px) {
+  .lines-list .split:has(.sm) { flex-direction: column; align-items: flex-start; }
   h1 { font-size: 36px; }
   h2 { font-size: 24px; }
   main { padding-top: 32px; }

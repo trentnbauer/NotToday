@@ -1,10 +1,10 @@
-# The Cloudflare blocker, for websites behind Cloudflare. Run it once, anywhere that reaches NotToday and the internet. It needs a .env
-# file next to it with the lines NotToday shows when you add a server of this kind, then: docker compose -f compose.cloudflare.yaml up -d
+# The UniFi blocker, for a whole network behind a UniFi gateway. Run it once, anywhere that reaches NotToday and the console. It needs a .env
+# file next to it with the lines NotToday shows when you add a server of this kind, then: docker compose -f unifi.yaml up -d
 services:
-  blocker-cloudflare:
+  blocker-unifi:
     # NotToday's own image, running only this blocker.
     image: ${APP_IMAGE:-ghcr.io/trentnbauer/nottoday:latest}
-    command: ["node", "--disable-warning=ExperimentalWarning", "modules/cloudflare.ts"]
+    command: ["node", "--disable-warning=ExperimentalWarning", "modules/unifi.ts"]
     init: true
     restart: unless-stopped
     stop_grace_period: 2m   # time to lift every block
@@ -16,10 +16,11 @@ services:
       TZ: ${TZ:-Etc/UTC}
       NOTTODAY_URL: ${NOTTODAY_URL:-}
       NOTTODAY_KEY: ${NOTTODAY_KEY:-}
-      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
-      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
-      CLOUDFLARE_DOMAINS: ${CLOUDFLARE_DOMAINS:-}
-    # Healthy: the loop is running. What goes wrong at Cloudflare shows on NotToday's Servers page.
+      UNIFI_URL: ${UNIFI_URL:-}
+      UNIFI_API_KEY: ${UNIFI_API_KEY:-}
+      UNIFI_SITE: ${UNIFI_SITE:-}
+      UNIFI_FINGERPRINT: ${UNIFI_FINGERPRINT:-}
+    # Healthy: the loop is running. What goes wrong at UniFi shows on NotToday's Servers page.
     healthcheck:
       test: ["CMD", "node", "-e", "process.exit(Date.now()-require('fs').statSync('/tmp/alive').mtimeMs<180000?0:1)"]
       interval: 30s
