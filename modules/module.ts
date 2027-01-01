@@ -51,7 +51,7 @@ export function createRunner(blocker: Blocker, { url, key, doFetch = fetch, now 
   /** Says something once, not every ten seconds. */
   const once = (text: string): void => { if (text !== shown && text) say(text); shown = text; };
   const ask = (path: string, body?: unknown) => doFetch(`${url.replace(/\/+$/, '')}${path}`, {
-    redirect: 'manual', signal: AbortSignal.timeout(15_000), headers: { authorization: `Bearer ${key}`, ...(body ? { 'content-type': 'application/json' } : {}) },
+    redirect: 'manual', signal: AbortSignal.timeout(15_000), headers: { authorization: `Bearer ${key}`, 'x-can': 'attack', ...(body ? { 'content-type': 'application/json' } : {}) },
     ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
   });
   async function lift(gone: boolean, why: string): Promise<void> {

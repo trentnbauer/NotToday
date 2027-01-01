@@ -53,7 +53,7 @@ export function openDb(path: string): DatabaseSync {
     UPDATE catches SET scenario = coalesce((SELECT scenario FROM attacks a WHERE a.value = catches.value AND a.source = catches.source AND a.reason = catches.reason LIMIT 1), '')`);
   // What a blocker is, whether it can count, what is wrong with it, and whether it counts visitors, and whether it checks for a person instead of blocking.
   // Then the countries it blocks, and how much of that it says is in place (NULL: it never said, so it is too old to do it).
-  for (const [name, type] of [['kind', "TEXT DEFAULT 'linux'"], ['counts', 'INTEGER DEFAULT 1'], ['problem', "TEXT DEFAULT ''"], ['trouble', 'INTEGER'], ['traffic', 'INTEGER DEFAULT 0'], ['challenge', 'INTEGER DEFAULT 0'], ['countries', "TEXT DEFAULT ''"], ['lands', 'INTEGER']]) if (!db.prepare("SELECT 1 FROM pragma_table_info('servers') WHERE name = ?").get(name)) db.exec(`ALTER TABLE servers ADD COLUMN ${name} ${type}`);
+  for (const [name, type] of [['kind', "TEXT DEFAULT 'linux'"], ['counts', 'INTEGER DEFAULT 1'], ['problem', "TEXT DEFAULT ''"], ['trouble', 'INTEGER'], ['traffic', 'INTEGER DEFAULT 0'], ['challenge', 'INTEGER DEFAULT 0'], ['countries', "TEXT DEFAULT ''"], ['lands', 'INTEGER'], ['addr', "TEXT DEFAULT ''"], ['able', 'INTEGER DEFAULT 0']]) if (!db.prepare("SELECT 1 FROM pragma_table_info('servers') WHERE name = ?").get(name)) db.exec(`ALTER TABLE servers ADD COLUMN ${name} ${type}`);
   // Where addresses are, from the bans read before this table existed.
   db.exec("INSERT OR IGNORE INTO places SELECT value, max(country) FROM catches WHERE country <> '' GROUP BY value");
   return db;

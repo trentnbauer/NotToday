@@ -32,7 +32,7 @@ If someone loses their phone, *Reset second step* under *People* takes it away, 
 Visitors don't see:
 
 - settings, keys, accounts, email addresses and the history of who did what;
-- your servers, their status, the sharing between them, the countries they block, problems with an engine, and whether blocking is paused. Your engines' names do show, unless a name looks like an address, and so does how many connections were stopped in all, over time;
+- your servers, their status, the sharing between them, the countries they block, problems with an engine, and whether blocking is paused or in attack mode. Your engines' names do show, unless a name looks like an address, and so does how many connections were stopped in all, over time;
 - the never-block list, your visitors' traffic, and the software you run;
 - log lines, what CrowdSec knows about an address, and notes someone typed with a ban;
 - anything from your own addresses: home addresses, everything on the never-block list or an engine's allowlist, and wherever someone is signed in from.

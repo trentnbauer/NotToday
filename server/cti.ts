@@ -1,4 +1,4 @@
-// What CrowdSec's own network knows about an address (its CTI). Only asked when someone presses the button: a free key has 120 questions a month.
+// What CrowdSec's own network knows about an address (its CTI). Only asked when someone presses the button or checks an address: a free key has 120 questions a month.
 import type { DatabaseSync } from 'node:sqlite';
 import { tx } from '../lib/i18n.ts';
 import { formatNet, isPrivate, parseNet } from '../lib/net.ts';
