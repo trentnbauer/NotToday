@@ -25,7 +25,7 @@ export const nice = (n: number): number => { const p = 10 ** Math.floor(Math.log
 let open = false; // whether the numbers under the chart are shown, kept while the page refreshes
 /** A chart of columns over time. Pointing at a column, or the arrow keys, shows its number; the table under it has them all. */
 export function columns(title: string, data: { label: string; n: number }[], unit: (n: number) => string): HTMLElement {
-  const top = nice(Math.max(0, ...data.map((d) => d.n))), every = Math.ceil(data.length / (innerWidth < 760 ? 4 : 8));
+  const top = nice(Math.max(0, ...data.map((d) => d.n))), every = Math.ceil(data.length / (innerWidth <= 800 ? 4 : 8));
   const tip = h('div', { class: 'tip', hidden: true });
   let at = -1;
   const cols = data.map((d, i) => {
@@ -85,7 +85,7 @@ export async function attackDetails(a: Attack, block: (address: string) => void,
 let period = 'week';
 export function attacksPage(block: (address: string) => void, unblock: (address: string) => unknown): Kid[] {
   let limit = 25, typing = 0, asked = 0;
-  const sub = h('p', { class: 'muted', role: 'status' }), body = h('div', {}, h('div', { class: 'card empty' }, tl('Counting…')));
+  const title = h('span', {}, tl('Alerts')), sub = h('p', { class: 'muted', role: 'status' }), body = h('div', {}, h('div', { class: 'card empty' }, tl('Counting…')));
   let drawn = false;
   const search = h('input', { type: 'search', placeholder: tl('Search address, country, network or attack'), 'aria-label': tl('Search address, country, network or attack'), oninput: () => { clearTimeout(typing); typing = window.setTimeout(again, 300); } });
   const dates = select({ 'aria-label': tl('Period'), onchange: () => { period = dates.value; again(); } }, Object.entries(PERIODS).map(([k, p]): [string, string] => [k, p.name()]), period);
@@ -98,7 +98,8 @@ export function attacksPage(block: (address: string) => void, unblock: (address:
     try {
       const d = await api<Seen>('/api/attacks', { starts, source: from.value, q: search.value, limit });
       if (me !== asked) return; // a newer question is on its way
-      sub.textContent = d.total === 1 ? tl('1 alert') : tl('{n} alerts from {m} addresses', { n: num(d.total), m: num(d.addresses) });
+      title.textContent = d.total === 1 ? tl('1 alert') : tl('{n} alerts', { n: num(d.total) });
+      sub.textContent = d.addresses === 1 ? tl('From 1 address') : tl('From {n} addresses', { n: num(d.addresses) });
       const top = (title: string, items: Count[], text: (k: string) => string, pick: (k: string) => void) => !!items.length && topList(title, items.map(({ key, n }) => ({ text: text(key), n, pick: () => pick(key) })));
       const kept = keepFocus(() => body.replaceChildren(...[
         !!d.total && h('div', { class: 'charts' },
@@ -121,7 +122,7 @@ export function attacksPage(block: (address: string) => void, unblock: (address:
   void draw();
   // Kept up to date, but never while someone is using what would be replaced.
   const timer = setInterval(() => { if (!body.isConnected) clearInterval(timer); else if (!document.hidden && !body.contains(document.activeElement) && !body.matches(':hover') && !document.querySelector('dialog')) void draw(); }, MIN);
-  return [head(tl('Alerts'), sub),
+  return [head(title, sub),
     live(() => st.engines.filter((e) => e.behind && !e.error).map((e) => h('div', { class: 'card notice' }, h('div', {}, h('strong', {}, tl('New alerts from {engine} can’t be read', { engine: e.name })), h('p', { class: 'muted small' }, tlog(e.behind!)))))),
     h('div', { class: 'bar' }, search, dates, from), body];
 }

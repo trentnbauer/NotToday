@@ -165,6 +165,11 @@ export const silent = (s: Server) => !s.seen || st.now - s.seen > 2 * MIN;
 export const status = (s: Server) => !s.seen ? h('span', { class: 'muted' }, tl('Never connected')) : silent(s) ? h('span', { class: 'bad' }, tl('No contact for {time}', { time: span(st.now - s.seen) }))
   : s.problem ? h('span', { class: 'bad' }, tl('Needs attention')) : s.paused ? h('span', { class: 'bad' }, tl('Paused, not blocking')) : s.mode === 'live' ? h('span', { class: 'ok' }, s.challenge ? tl('Checking for a person') : tl('Blocking')) : h('span', { class: 'muted' }, tl('Test mode, not blocking'));
 
+/** A country in the middle of a sentence: English says "the Netherlands". */
+const THE = ['AE', 'BS', 'CD', 'CF', 'CG', 'DO', 'GB', 'GM', 'MV', 'NL', 'PH', 'US'];
+export const inText = (code: string) => (lang() === 'en' && THE.includes(code) ? `the ${country(code)}` : country(code));
+export const listed = (names: string[]) => new Intl.ListFormat(locale(), { type: 'conjunction' }).format(names);
+
 /** What does the blocking, by kind. */
 export const KINDS: Record<Server['kind'], () => string> = { linux: () => tl('A Linux server, with its own firewall'), cloudflare: () => tl('Cloudflare, for websites behind it'), proxmox: () => tl('Proxmox VE, for every machine on it'), unifi: () => tl('UniFi, for your whole network') };
 
@@ -181,4 +186,17 @@ function describe(row: HTMLElement): void {
 }
 export const table = (heads: string[], rows: HTMLElement[], empty: Kid | Kid[]) => (rows.forEach(describe), !rows.length) ? h('div', { class: 'card empty' }, empty)
   : h('div', { class: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, heads.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', {}, rows)));
-export const head = (title: string, sub: HTMLElement | string, action?: HTMLElement) => h('div', { class: 'head' }, h('div', {}, h('h1', { tabindex: -1 }, title), typeof sub === 'string' ? h('p', { class: 'muted' }, sub) : sub), action);
+export const head = (title: Kid, sub: HTMLElement | string, action?: HTMLElement) => h('div', { class: 'head' }, h('div', {}, h('h1', { tabindex: -1 }, title), typeof sub === 'string' ? !!sub && h('p', { class: 'muted' }, sub) : sub), action);
+/** A part of a page: a small label that says what it is about, and a heading that says what was found. */
+export const part = (label: string, found: string, ...kids: (Kid | Kid[])[]) => h('section', { class: 'part' }, h('p', { class: 'eyebrow' }, label), h('h2', {}, found), ...kids);
+/** A button that opens a small menu under it. It closes on Escape, on a choice, and when the keyboard or a click goes somewhere else. */
+export function menu(props: Record<string, unknown>, label: Kid[], items: () => Kid[], cls = ''): HTMLElement {
+  const pop = h('div', { class: 'pop', hidden: true }), b = h('button', { type: 'button', 'aria-expanded': 'false', ...props, onclick: () => set(!!pop.hidden) }, label);
+  const set = (on: boolean) => { if (on) pop.replaceChildren(...items().filter((x): x is Node => x instanceof Node)); pop.hidden = !on; b.setAttribute('aria-expanded', String(on)); };
+  const box = h('div', { class: `menu ${cls}`, onkeydown: (e: KeyboardEvent) => { if (e.key === 'Escape' && !pop.hidden) { set(false); b.focus(); } } }, b, pop);
+  pop.addEventListener('click', () => set(false));
+  // Safari doesn't focus a clicked button, so leaving is watched on the page and not on the button.
+  const away = (e: Event) => { if (!box.isConnected) { for (const t of ['focusin', 'pointerdown']) document.removeEventListener(t, away); } else if (!box.contains(e.target as Node)) set(false); };
+  for (const t of ['focusin', 'pointerdown']) document.addEventListener(t, away);
+  return box;
+}

@@ -4,7 +4,7 @@ NotToday reads the bans from your CrowdSec engines every 10 seconds and works ou
 
 ## Add a server
 
-1. Add your own public address on the **Never block** page first.
+1. Add your own public address on **Never block**, under *Settings → Blocking*, first.
 2. On the **Servers** page, choose *Add a server*. NotToday shows two lines with the server's key, once.
 3. On that server, put the two lines in a `.env` file and start the blocker next to it:
 
@@ -13,7 +13,7 @@ NotToday reads the bans from your CrowdSec engines every 10 seconds and works ou
    docker compose -f compose.blocker.yaml up -d
    ```
 
-4. On the **Sharing** page, choose which engines share their bans with it.
+4. On the **Servers** page, choose which engines share their bans with it.
 5. It is now in **test mode**: it counts what it would have stopped and blocks nobody. When the numbers look right, choose *Start blocking* on the Servers page.
 
 The server needs Linux with nftables, which every current distribution has. The blocker covers the server itself and its Docker containers.
@@ -141,12 +141,12 @@ Choose *Countries* next to a server on the **Servers** page, and nobody from the
 | Proxmox VE | It can't. Proxmox takes one address at a time, and a country has thousands of networks. |
 | UniFi | It can't yet. UniFi has its own country blocking, in its own settings. |
 
-**Don't lock yourself out.** Put your own public address on the **Never block** page first. NotToday warns you when you choose the country you are in:
+**Don't lock yourself out.** Put your own public address on **Never block**, under *Settings → Blocking*, first. NotToday warns you when you choose the country you are in:
 
 - When it sees your public address, it puts that address on the never-block list by itself. Your phone, or a new address from your provider, is still blocked.
 - When you are at home it can't see your public address, so it goes by your browser's clock, or only reminds you.
 
-If it goes wrong, *Pause blocking* in the menu, `BLOCKING_DISABLE=true` or stopping the blocker lifts it. Home and private addresses always get in.
+If it goes wrong, *Pause blocking* in the menu under your name, `BLOCKING_DISABLE=true` or stopping the blocker lifts it. Home and private addresses always get in.
 
 What to know before you use it:
 
@@ -164,7 +164,7 @@ The Linux side is tested in CI with a real firewall and the real list. The Cloud
 
 ## See what a blocked address did
 
-Choose a row on the *Blocked* page, or an address under *Latest blocks* on the *Overview*. It shows who caught it and how often it was blocked, the usernames, passwords and commands it tried on the [honeypot](Honeypot), your engines' alerts about it with their log lines, and its history. For a blocked network it shows this for all its addresses together.
+Choose a row on the *Decisions* page, or an address under *Latest blocks* on the *Overview*. It shows who caught it and how often it was blocked, the usernames, passwords and commands it tried on the [honeypot](Honeypot), your engines' alerts about it with their log lines, and its history. For a blocked network it shows this for all its addresses together.
 
 Usernames and commands come from the honeypot. For an address only another engine caught, *Log lines* shows what that engine wrote down, as long as it keeps it.
 
@@ -210,7 +210,7 @@ An engine usually bans someone for 4 hours. Many attackers just wait and return,
 
 ## Lists
 
-A list is a set of addresses and networks that you didn't catch yourself. Add one on the **Sharing** page to block it, or on the **Never block** page to always let it through.
+A list is a set of addresses and networks that you didn't catch yourself. Add one on the **Servers** page to block it, or on **Never block**, under *Settings → Blocking*, to always let it through.
 
 - Pick a ready-made list, paste a link, or type the addresses in. A link can be plain text, CSV or the JSON that Spamhaus uses.
 - NotToday shows what it read before you save, and points out lines it can't read.
@@ -222,7 +222,7 @@ The ready-made lists are [Spamhaus DROP](https://www.spamhaus.org/blocklists/do-
 
 ## Warnings
 
-The **Blocked** page shows a notice when:
+The **Decisions** page shows a notice when:
 
 - far more attackers than usual were caught in the last hour: at least 20, and five times the normal hour of the past week;
 - an engine or a blocker has not answered for 5 minutes;
@@ -232,7 +232,7 @@ The **Blocked** page shows a notice when:
 
 ## Pause blocking
 
-If something is blocked by mistake, choose *Pause blocking*. It is under the menu on every page, and at the top on a phone. Every server goes into test mode on its next check, usually within half a minute, and nobody is blocked anywhere. As long as it lasts, every page says so at the top.
+If something is blocked by mistake, choose *Pause blocking*. It is in the menu under your name, on every page. Every server goes into test mode on its next check, usually within half a minute, and nobody is blocked anywhere. As long as it lasts, every page says so at the top.
 
 *Resume blocking* puts each server back as it was, so one that was already in test mode stays there. To keep one server from blocking after that, choose *Back to test mode* for it on the Servers page before you resume.
 
@@ -254,4 +254,4 @@ If something is blocked by mistake, choose *Pause blocking*. It is under the men
 - `BLOCKING_DISABLE=true` in NotToday's `.env` puts every server back in test mode at once.
 - Stopping a blocker lifts every block. If the Linux one was killed instead, `sudo nft delete table inet nottoday` does the same.
 
-CrowdSec's community block list is not used, only what your own engines caught and the lists you add. Lists that were loaded into an engine, with `cscli decisions import` or crowdsec-blocklist-import, are left out too: they would fill every server's list. Add such a list on the Sharing page instead.
+CrowdSec's community block list is not used, only what your own engines caught and the lists you add. Lists that were loaded into an engine, with `cscli decisions import` or crowdsec-blocklist-import, are left out too: they would fill every server's list. Add such a list on the Servers page instead.

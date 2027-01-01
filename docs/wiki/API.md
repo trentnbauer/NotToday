@@ -19,6 +19,6 @@ curl -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"target": "203.0.113.7", "hours": 24, "reason": "Guessed passwords"}' https://nottoday.example/api/v1/block
 ```
 
-The History page names the key that blocked or unblocked someone. Bans made with `block` reach the servers that *Blocked by hand* is shared with on the Sharing page.
+The History page names the key that blocked or unblocked someone. Bans made with `block` reach the servers that *Blocked by hand* is shared with on the Servers page.
 
 To make something else block, see [Writing a blocker](Writing-a-blocker).

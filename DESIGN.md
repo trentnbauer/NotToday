@@ -4,13 +4,13 @@ Keep new screens consistent with the rest of the app. Colours, type and spacing 
 
 ## Theme
 
-- Every app has a **Light / Dark switch** (and System). It sits in the header just before the user menu and also in Settings. The first visit follows `prefers-color-scheme`; the choice is then saved in the browser. A small inline script applies it before first paint, so the page never flashes the wrong theme.
-- Use the tokens (`--page`, `--surface`, `--text`, `--muted`, `--outline`, `--btn-bg`, `--danger`, `--danger-fg`, …), never colours specific to one screen. Check both themes, including hover, focus and disabled states. User content (photos, images) is never changed by the theme.
+- Every app has a **Light / Dark switch** (and System). It sits in Settings. (Other apps from the template have it in the header too. NotToday's top bar is kept short, and Trent chose that.) The first visit follows `prefers-color-scheme`; the choice is then saved in the browser. A small inline script applies it before first paint, so the page never flashes the wrong theme.
+- Use the tokens (`--page`, `--surface`, `--raised`, `--text`, `--muted`, `--outline`, `--edge`, `--accent`, `--warn`, `--danger`, …), never colours specific to one screen. Check both themes, including hover, focus and disabled states. User content (photos, images) is never changed by the theme.
 
 ## Layout and controls
 
-- **One primary action per screen.** Controls come in three sizes: md (40px) in toolbars, sm (32px) inside rows and popovers, lg (48px) only for the page's single primary action.
-- **One toast slot** for every short message: top centre, 24px below the header.
+- **One primary action per screen.** Buttons and fields are 44px high with round ends. Inside rows a button is 36px (`.sm`), and can still be pressed in a 44px area.
+- **One toast slot** for every short message: bottom centre.
 - **Every dialog** is the shared `Modal` (or a `Sheet` on a phone), never the browser's own confirm, prompt or alert.
   - Cancel, Escape and clicking outside leave the pending action untouched.
   - Focus is trapped in the topmost modal and returned to where it was afterwards.
@@ -46,14 +46,19 @@ Check visible changes in the real app, in both themes, with long names and on a 
 
 ## App-specific
 
-- Pages: Overview (the first), Blocked, Alerts, Security holes, Honeypot, History, Traffic, Sharing, Servers, Never block, Settings. On a phone the same pages are a bar at the bottom that scrolls sideways.
+- **Pages** are tabs in the top bar: Overview (the first), Decisions, Alerts, Servers, Vulnerabilities, Traffic, Honeypot. Below 1,000px they are in a menu button. Settings, History, *Pause blocking* and *Sign out* are in the menu under the person's name. There is no logo in the bar, to save space; it is on the sign-in page.
+- **Settings** has five subjects on the left (General, Accounts, Blocking, Notifications, Data), and the parts of each as tabs on the right. *Never block* is under Blocking.
+- **Writing:** a heading says what was found, in a plain sentence (“29 addresses are blocked”, “They mostly try 123456”), with a small label above it that says what it is about. Use `part()` in `web/src/ui.ts`. Never write a finding the numbers don't show.
+- **Flat:** parts of a page are divided by a thin line, not put in boxes. Only what needs attention has a colour behind it (`--warn`).
+- **Worth a look:** the Overview lists what needs attention, three at first, each with one link and *Dismiss*. Dismissing hides it in that browser until it happens again. Other pages show it as notices.
+- **Fonts:** Hanken Grotesk, and JetBrains Mono for addresses and commands. They are served by the app itself, so the browser asks nobody else.
 - **Without signing in**, people see the pages marked `open` in `web/src/main.ts`, when that is switched on. `st.guest` says so: leave out buttons that change something, don't just disable them.
 - **Keyboard:** a button or link inside `live()` keeps the focus when the page refreshes: links by themselves, buttons when they have a `data-k`. A new page starts at its heading. Buttons in a table row are read out with the first cell of their row. A dialog that only shows something closes with *Close*, not *Cancel*.
 - **Lists:** the search comes first above a list, then its filters. On a phone, a row with one button has it at the side, and rows with more have them underneath. Small facts on one line are separated by commas.
-- **Charts** use one colour, `--accent-line`, and are drawn by `columns()` and `topList()` in `web/src/attacks.ts`. Every value can also be read without hovering.
+- **Charts** use one colour, `--accent`, and are drawn by `columns()` and `topList()` in `web/src/attacks.ts`. Every value can also be read without hovering.
 - **Logo** (`web/src/logo.svg`): a sun for “today” with the bar of a no-entry sign for “not”. The same file is the favicon and sits beside the name, through `logo()`. `web/src/touch-icon.png` is the same picture without round corners, for a phone's home screen: change both together.
-- The accent is amber (`--accent`), always with dark text on it. Lines and outlines use `--accent-line`, which is darker in the light theme.
+- The accent is green (`--accent`) and stands for what was stopped. Attackers are amber (`--dot`). The main button is the text colour turned around (`.primary`).
 - Text from engines and attackers is only ever added as text (`h()` in `web/src/main.ts`), never as HTML.
-- **Nobody is blocked** (paused, or `BLOCKING_DISABLE`): a red-edged notice on top of every page, for as long as it lasts. *Pause blocking* sits under the menu, on a phone in the top bar.
-- **World map** (`web/src/map.ts`): one dot per country, in the accent, its area showing the number. The three biggest are named when there is room, and *Every country* under it lists them all. Lists with bars use `bars()` in `web/src/honeypot.ts`.
-- **Sharing:** lines go left to right with an arrowhead, the picked source's lines on top in the accent. On a phone the lines go away and the tick boxes sit right under the picked source.
+- **Nobody is blocked** (paused, or `BLOCKING_DISABLE`): a strap under the top bar on every page, for as long as it lasts: amber when paused, red when switched off in `.env`.
+- **World map** (`web/src/map.ts`): one amber dot per country, its area showing the number. The biggest are named when there is room, and *List of countries* under it has them all. On the Overview it runs out at the top, under the headline. Lists with bars use `bars()` in `web/src/honeypot.ts`.
+- **Syncing**, at the top of Servers: lines go left to right with an arrowhead, the picked source's lines on top in the accent. On a phone the lines go away and the tick boxes sit right under the picked source.

@@ -28,7 +28,7 @@ It copies up to three years. Doing it again, or while the logs are read as well,
 
 [AbuseIPDB](https://www.abuseipdb.com/) is a public database of bad addresses that others use to block them. NotToday can report who attacks your honeypot. This is off until you switch it on.
 
-1. Add your own public addresses to the *Never block* page.
+1. Add your own public addresses to *Never block*, under *Settings → Blocking*.
 2. Make a key in [your AbuseIPDB account](https://www.abuseipdb.com/account/api).
 3. Under *Settings → Honeypot → Report attackers*, save the key and tick *Report attackers, in public*.
 

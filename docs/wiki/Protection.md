@@ -4,7 +4,7 @@ NotToday can block people on all your servers, so its own sign-in is worth guard
 
 ## Always on
 
-- **A limit on requests.** One address may make 300 requests a minute. Change it under *Settings → Protection*, or with `RATE_LIMIT`.
+- **A limit on requests.** One address may make 300 requests a minute. Change it under *Settings → Blocking → Protection*, or with `RATE_LIMIT`.
 - **A pause after wrong passwords.** After several wrong tries, an address has to wait 15 minutes.
 
 ## Banning who keeps trying
@@ -21,9 +21,9 @@ Then add this line to `.env`, so every `docker compose` command uses both files:
 COMPOSE_FILE=compose.yaml:compose.crowdsec.yaml
 ```
 
-And start it with `docker compose up -d`. There is nothing else to set up: the engine makes its own login for NotToday. After a minute, *Settings → Protection* says **CrowdSec is watching**.
+And start it with `docker compose up -d`. There is nothing else to set up: the engine makes its own login for NotToday. After a minute, *Settings → Blocking → Protection* says **CrowdSec is watching**.
 
-An engine called **NotToday** appears on the Sharing page. Draw a line from it to your servers if they should block those addresses too.
+An engine called **NotToday** appears on the Servers page. Draw a line from it to your servers if they should block those addresses too.
 
 ## What gets an address banned
 
@@ -40,7 +40,7 @@ Someone who is banned sees one line of text and no sign-in page.
 
 ## A check instead of a ban
 
-*Let someone who is kept out show they are a person instead*, under *Settings → Protection*, puts Cloudflare Turnstile in front of the sign-in page for a banned address. It is off unless you switch it on, and needs [the two Turnstile keys](Sign-in#cloudflare-turnstile).
+*Let someone who is kept out show they are a person instead*, under *Settings → Blocking → Protection*, puts Cloudflare Turnstile in front of the sign-in page for a banned address. It is off unless you switch it on, and needs [the two Turnstile keys](Sign-in#cloudflare-turnstile).
 
 - Whoever passes gets to the sign-in page and still has to sign in. It lasts 12 hours, for that address and browser, or until the address is banned again. A restart of NotToday asks again.
 - If the check can't be done, because Cloudflare can't be reached, a key is missing, or in the first five minutes after a start, the ban stays as it is.
@@ -52,7 +52,7 @@ This is only about NotToday's own pages. For your websites, see [Check for a per
 
 The CrowdSec next to NotToday also checks each request before NotToday answers it. This is CrowdSec's web firewall (AppSec), with its rules for known security holes, [NemesIIS](Security-holes) included. An attack is stopped, and one is enough to get its address banned.
 
-There is nothing to switch on. The rules are downloaded a moment after the engine starts, and new ones every day. *Settings → Protection* says **The web firewall checks each request**.
+There is nothing to switch on. The rules are downloaded a moment after the engine starts, and new ones every day. *Settings → Blocking → Protection* says **The web firewall checks each request**.
 
 It only sees the address, the method and the headers of requests from people who aren't signed in. Passwords, cookies and sign-in codes are never sent to it. If it doesn't answer, visitors get in as usual and the other checks go on.
 
@@ -73,6 +73,6 @@ Set `PROTECTION_DISABLE=true` in `.env` and run `docker compose up -d`. That swi
 
 ## Is it working?
 
-*Settings → Protection* shows the last bad visit, how many attacks the web firewall stopped, how many addresses are kept out now, and what is wrong if something is. If the engine stops, or its web firewall doesn't work for ten minutes, there is a warning on the Blocked page and by [email](Email). NotToday itself keeps working.
+*Settings → Blocking → Protection* shows the last bad visit, how many attacks the web firewall stopped, how many addresses are kept out now, and what is wrong if something is. If the engine stops, or its web firewall doesn't work for ten minutes, there is a warning on the Decisions page and by [email](Email). NotToday itself keeps working.
 
 It is tested on every change with the real CrowdSec, and the check with Cloudflare's own test keys.

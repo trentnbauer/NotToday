@@ -25,19 +25,19 @@ Follow [Installation](Installation), with only one of your engines in `.env`. Le
 
 ## 3. Put your own addresses on the never-block list
 
-Add your public address at home on the *Never block* page, and any other place you sign in from. Mobile phones change address all the time, so leave yours off: you need it for the test in step 6.
+Add your public address at home on *Never block*, under *Settings → Blocking*, and any other place you sign in from. Mobile phones change address all the time, so leave yours off: you need it for the test in step 6.
 
 **Good:** your home address is in the list. A site such as [ifconfig.me](https://ifconfig.me) shows which one it is.
 
 ## 4. Add one server
 
-Pick one that you can also reach another way than over the internet, such as from home. [Add it](Blocking#add-a-server), and share your engine with it on the Sharing page.
+Pick one that you can also reach another way than over the internet, such as from home. [Add it](Blocking#add-a-server), and share your engine with it on the Servers page.
 
-**Good:** within half a minute the Servers page says *Test mode, not blocking*, and *On its list* is about the number of addresses on the Blocked page.
+**Good:** within half a minute the Servers page says *Test mode, not blocking*, and *On its list* is about the number of addresses on the Decisions page.
 
 ## 5. Leave it in test mode for a few days
 
-Look at the Blocked page once a day.
+Look at the Decisions page once a day.
 
 **Good:** every address on it is a stranger. If you see one you know, choose *Unblock* and add it to the never-block list.
 
@@ -48,7 +48,7 @@ If new entries are *waiting*, the safety stop did its work. That is normal the f
 On the Servers page, choose *Start blocking* for this one server. Then test it with a phone on mobile data, with Wi-Fi off:
 
 1. Open something on that server that is not behind Cloudflare. It loads.
-2. Find the phone's address at [ifconfig.me](https://ifconfig.me), and block it for one hour on the Blocked page. *Blocked by hand* has to be shared with the server on the Sharing page.
+2. Find the phone's address at [ifconfig.me](https://ifconfig.me), and block it for one hour on the Decisions page. *Blocked by hand* has to be shared with the server on the Servers page.
 3. Wait half a minute and open it again. It doesn't load any more.
 4. Choose *Unblock*. Within half a minute it loads again.
 
@@ -62,7 +62,7 @@ Add its engine to `.env`, run `docker compose up -d`, and share it with the serv
 
 Touch the honeypot with the phone on mobile data, as an attacker would.
 
-**Good:** the phone is on the Blocked page within half a minute, with what it did, and the server no longer answers it. Unblock it afterwards.
+**Good:** the phone is on the Decisions page within half a minute, with what it did, and the server no longer answers it. Unblock it afterwards.
 
 To try again, use another address or wait an hour. The ComposeFiles honeypot reports each address at most once an hour, so a second touch right after unblocking does nothing.
 
@@ -90,7 +90,7 @@ Compare these for the last 24 hours, one engine at a time:
 | In the Web UI | In NotToday | They should |
 |---|---|---|
 | Alerts | *Alerts*, with that engine chosen | Be the same, apart from imported lists |
-| Active decisions | *Blocked* | Have the same addresses. NotToday shows an address once, also when several engines caught it |
+| Active decisions | *Decisions* | Have the same addresses. NotToday shows an address once, also when several engines caught it |
 
 NotToday leaves out CrowdSec's community list and lists that were loaded into an engine, so the Web UI can show thousands more. It also leaves out private addresses.
 

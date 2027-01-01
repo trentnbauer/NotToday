@@ -11,24 +11,26 @@ const svg = (tag: string, props: Record<string, unknown>, ...kids: (SVGElement |
 };
 export type Place = { country: string; n: number };
 
-/** `what` says what is counted, in a whole sentence with {country} and {n}. */
-export function worldMap(places: Place[], what: (v: { country: string; n: string }) => string): SVGElement {
-  const scale = matchMedia('(max-width: 760px)').matches ? 1.9 : 1, font = 15 * scale, known = places.filter((p) => MIDDLE[p.country]), most = Math.max(1, ...known.map((p) => p.n));
+/** `fade` lets the top of the map run out under a headline. `what` says what is counted, in a whole sentence with {country} and {n}. */
+export function worldMap(places: Place[], what: (v: { country: string; n: string }) => string, fade = false): SVGElement {
+  const phone = matchMedia('(max-width: 800px)').matches, scale = !fade ? (phone ? 2.4 : 1.8) : phone ? 1.9 : 1.15, font = (phone ? 13 : 15) * scale, known = places.filter((p) => MIDDLE[p.country]), most = Math.max(1, ...known.map((p) => p.n));
   const text = (p: Place) => what({ country: country(p.country), n: num(p.n) });
-  const dots = known.map((p) => { const [x, y] = MIDDLE[p.country]; return { p, x, y, r: scale * (4 + 18 * Math.sqrt(p.n / most)) }; }); // the area shows the number
+  const dots = known.map((p) => { const [x, y] = MIDDLE[p.country]; return { p, x, y, r: scale * (2 + 8 * Math.sqrt(p.n / most)) }; }); // the area shows the number
   type Box = [number, number, number, number];
-  const taken: Box[] = dots.map((d) => [d.x - d.r, d.y - d.r, d.x + d.r, d.y + d.r]), labels: SVGElement[] = [];
-  for (const d of dots.slice(0, 3)) {
-    // The biggest three get their name next to them, on a side where nothing is in the way.
-    const label = `${country(d.p.country)} ${num(d.p.n)}`, w = label.length * font * .56, gap = d.r + 6 * scale;
-    for (const side of [1, -1]) {
-      const from = side === 1 ? d.x + gap : d.x - gap - w, box: Box = [from, d.y - font / 2, from + w, d.y + font / 2];
-      if (box[0] < 0 || box[2] > SIZE[0] || taken.some((t) => t[0] < box[2] && t[2] > box[0] && t[1] < box[3] && t[3] > box[1])) continue;
+  // The Overview's map is wider than a phone, and its sides are cut off there.
+  const taken: Box[] = dots.map((d) => [d.x - d.r, d.y - d.r, d.x + d.r, d.y + d.r]), labels: SVGElement[] = [], left = phone && fade ? 170 : 0, right = phone && fade ? 875 : SIZE[0];
+  for (const d of dots.slice(0, phone || !fade ? 4 : 10)) {
+    // The biggest get their name next to them, on a side where nothing is in the way.
+    const label = `${country(d.p.country)} ${num(d.p.n)}`, w = label.length * font * .55, gap = d.r + 7 * scale;
+    for (const [x, y] of [[d.x + gap, d.y], [d.x - gap - w, d.y], [d.x - w / 2, d.y + gap + font / 2], [d.x - w / 2, d.y - gap - font / 2]]) {
+      const box: Box = [x, y - font / 2, x + w, y + font / 2];
+      if (box[0] < left || box[2] > right || taken.some((t) => t[0] < box[2] && t[2] > box[0] && t[1] < box[3] && t[3] > box[1])) continue;
       taken.push(box);
-      labels.push(svg('text', { x: d.x + side * gap, y: d.y + font * .35, 'font-size': font, 'text-anchor': side === 1 ? 'start' : 'end' }, label));
+      labels.push(svg('text', { x: x + w / 2, y: y + font * .35, 'font-size': font, 'text-anchor': 'middle' }, `${country(d.p.country)} `, svg('tspan', {}, num(d.p.n))));
       break;
     }
   }
   return svg('svg', { class: 'map', viewBox: `0 0 ${SIZE.join(' ')}`, role: 'img', 'aria-label': known.length ? known.slice(0, 10).map(text).join('. ') : tl('Nothing on the map yet') },
-    svg('path', { d: LAND }), ...dots.map((d) => svg('circle', { cx: d.x, cy: d.y, r: d.r }, svg('title', {}, text(d.p)))), ...labels);
+    svg('path', { class: 'land', d: LAND }), ...(fade ? [svg('linearGradient', { id: 'fade', x2: 0, y2: 1 }, svg('stop', { offset: '.04' }), svg('stop', { offset: '.34', 'stop-opacity': 0 })), svg('rect', { width: SIZE[0], height: SIZE[1], fill: 'url(#fade)' })] : []),
+    ...dots.flatMap((d) => [svg('circle', { class: 'glow', cx: d.x, cy: d.y, r: d.r * 1.8 }), svg('circle', { cx: d.x, cy: d.y, r: d.r }, svg('title', {}, text(d.p)))]), ...labels);
 }
