@@ -1,6 +1,6 @@
 # Email
 
-With a mail server under *Settings → Email*, NotToday sends:
+With a mail server under *Settings → General → Mail server*, NotToday sends:
 
 - **sign-in links**, when you add someone or give them a new link. The link is also shown to you, so a lost email doesn't matter;
 - **warnings**, to the addresses in *Who gets an email when something is wrong*: an engine or server that stopped answering, a list that can't be read, a failed backup, an attack starting, or a [security hole](Security-holes) in software you run, without naming the software. Each one is sent once, when it starts. For the same warnings on your phone, see [Phone alerts](Phone-alerts);
