@@ -1232,5 +1232,6 @@
  "What answered at OPNSENSE_URL is not OPNsense.": "What answered at OPNSENSE_URL is not OPNsense.",
  "What answered at PFSENSE_URL is not the pfSense REST API.": "What answered at PFSENSE_URL is not the pfSense REST API.",
  "What answered at ROUTEROS_URL is not RouterOS REST.": "What answered at ROUTEROS_URL is not RouterOS REST.",
- "Who keeps coming back": "Who keeps coming back"
+ "Who keeps coming back": "Who keeps coming back",
+ "Attack mode leaves RouterOS out: it would also cut your network off from the internet.": "Attack mode leaves RouterOS out: it would also cut your network off from the internet."
 }

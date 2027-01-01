@@ -241,6 +241,8 @@ test('attack mode: every server blocks everyone but who may stay, and then each 
   db.prepare("UPDATE servers SET kind = 'unifi' WHERE id = ?").run(live.id);
   assert.deepEqual(await live.list(), before[0]);
   assert.equal((await call('/api/v1/blocklist', undefined, { authorization: live.authorization, 'x-can': 'attack' })).text.startsWith('1.0.0.0/8\n'), true);
+  db.prepare("UPDATE servers SET kind = 'routeros' WHERE id = ?").run(live.id);
+  assert.equal((await call('/api/v1/blocklist', undefined, { authorization: live.authorization, 'x-can': 'attack' })).text, `${before[0].entries.join('\n')}\n`);
 });
 
 test('attack mode can’t be turned on when .env switches blocking off', async (t) => {

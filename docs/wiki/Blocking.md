@@ -345,6 +345,7 @@ Answers to connections a server made itself get through too, so it can still dow
 
 - **Turning it off from outside.** If your address changes, or you reach NotToday through a proxy such as Cloudflare's, you may be shut out as well. Use your home network, or put the proxy's or your VPN's address on the never-block list beforehand. A [Cloudflare Tunnel](Cloudflare-tunnel) keeps working. `BLOCKING_DISABLE=true` in `.env` also ends it.
 - **Engines on other networks.** When NotToday reads an engine over the internet, put NotToday's public address on the never-block list, or the engine's server blocks it meanwhile.
+- **MikroTik RouterOS.** Attack mode leaves it out, and it keeps its normal list. Its rules drop traffic before the router knows what is an answer, so your own network would lose the internet.
 - **UniFi.** Update the UniFi blocker first. An older one keeps its normal list in attack mode, because its rules would also stop the answers that devices at home are waiting for.
 - CrowdSec's own bouncers aren't run by NotToday, so they only keep blocking what they did.
 - It survives a restart, and restoring a backup doesn't end or start it. The weekly summary mentions it. It can't be combined with a pause.
