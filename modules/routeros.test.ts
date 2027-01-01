@@ -13,7 +13,7 @@ test('RouterOS: test mode writes nothing; live mode manages only marked IPv4 and
     calls.push(`${method} ${path}`);
     const base = path.replace(/\/\*[^/]+$/, '');
     if (method === 'GET') return structuredClone(rows[path] ?? []) as never;
-    if (method === 'PUT') { rows[path].push({ '.id': `*${++id}`, ...body! }); return undefined as never; }
+    if (method === 'PUT') { rows[path].push({ '.id': `*${++id}`, list: body!.list!, address: body!.address!, comment: body!.comment }); return undefined as never; }
     if (method === 'DELETE') { rows[base] = rows[base].filter((x) => `/${x['.id']}` !== path.slice(base.length)); return undefined as never; }
     throw new Error(`unexpected ${method} ${path}`);
   }) as Call;
