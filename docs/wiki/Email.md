@@ -16,7 +16,7 @@ Every Monday at 8:00 (the time zone in `TZ`), it covers the 7 days before:
 
 NotToday counts stopped connections per week from this version on, so the first summary can show fewer than there were. The comparison and *Not seen before* start when there are two weeks to compare.
 
-*Send a summary now*, next to *Send a test*, sends one straight away. To stop them, untick *Also send them a summary every Monday*. If the mail server can't be reached on Monday, NotToday tries again every hour for two days.
+*Send a summary now*, under *Settings → Notifications → Email*, sends one straight away. To stop them, untick *Also send them a summary every Monday*. If the mail server can't be reached on Monday, NotToday tries again every hour for two days.
 
 ## Setting it up
 
