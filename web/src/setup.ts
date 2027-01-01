@@ -1,7 +1,7 @@
 // Adding a server: what does the blocking, the settings that needs, and then the two files that start it.
 import { envLine } from '../../lib/envline.ts';
 import { tl } from '../../lib/i18n.ts';
-import { saveFile } from './settings.ts';
+import { saveFile } from './ui.ts';
 import { button, change, dialog, field, h, here, type Kid, KINDS, select, type Server, toast } from './ui.ts';
 
 /** `ok` is what the blocker itself accepts, written for the pattern of a text box. */
