@@ -131,11 +131,19 @@ export type Vault = ReturnType<typeof openVault>;
 
 const words = (v: string) => v.split(/[\s,;]+/).filter(Boolean).map((x) => x.toLowerCase());
 /** The value as it is stored, or an error saying what is wrong with it. */
-function check(x: Setting, raw: unknown): string {
+const nameIsHoneypotFiles = (name: string) => name === 'HONEYPOT_FILES';\nfunction check(x: Setting, raw: unknown): string {
   let v = typeof raw === 'boolean' || typeof raw === 'number' ? String(raw) : typeof raw === 'string' ? raw.trim() : '';
   const label = x.label;
   if (v.length > 4000 || /[\r\n\0]/.test(v) && x.kind !== 'list') throw new UserError(tx('{label}: that is not a value it can have.', { label }));
   if (x.kind === 'list') v = [...new Set(words(v))].join(',');
+  if (nameIsHoneypotFiles(x.name) && v) {
+    let paths: unknown;
+    try { paths = JSON.parse(v); } catch { throw new UserError(tx('{label}: enter a JSON list of file paths.', { label })); }
+    if (!Array.isArray(paths) || paths.length < 1 || paths.length > 20 || paths.some((p) => typeof p !== 'string' || !/^\\/[A-Za-z0-9_./ -]{1,240}$/.test(p) || p.split('/').includes('..'))) {
+      throw new UserError(tx('{label}: use 1 to 20 absolute file paths without shell characters or parent-folder segments.', { label }));
+    }
+    v = JSON.stringify([...new Set(paths)]);
+  }
   if (!v) return '';
   if (x.kind === 'switch') return envBool(v) ? 'true' : 'false';
   if (x.kind === 'number' && !(/^\d{1,9}$/.test(v) && Number(v) >= x.min! && Number(v) <= x.max!)) throw new UserError(tx('{label}: use a whole number from {min} to {max}.', { label, min: x.min!, max: x.max! }));
