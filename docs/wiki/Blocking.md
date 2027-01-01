@@ -5,11 +5,10 @@ NotToday reads the bans from your CrowdSec engines every 10 seconds and works ou
 ## Add a server
 
 1. Add your own public address on **Never block**, under *Settings → Blocking*, first.
-2. On the **Servers** page, choose *Add a server*. NotToday shows two lines with the server's key, once.
-3. On that server, put the two lines in a `.env` file and start the blocker next to it:
+2. On the **Servers** page, choose *Add a server*. Give it a name, pick what does the blocking, and check the address of NotToday: it has to be one that the server can reach.
+3. NotToday makes two files, `.env` and `linux.yaml`. Copy or download both into one folder on that server. The `.env` holds the server's key, which is shown only once. Browsers can't download a file called `.env`, so rename `nottoday.env` to that. Then start the blocker in that folder:
 
    ```bash
-   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/blockers/linux.yaml
    docker compose -f linux.yaml up -d
    ```
 
@@ -33,11 +32,10 @@ One blocker covers every domain on your Cloudflare account. It runs on any machi
    | Zone | Zone | Read |
    | Zone | Analytics | Read (only to count visits) |
 
-2. On the **Servers** page, choose *Add a server*, and *Cloudflare* as what does the blocking.
-3. Put the lines it shows in `.env`, with the token, your account ID (in the dashboard's address, after `dash.cloudflare.com/`) and your domains with commas between them. Then:
+2. On the **Servers** page, choose *Add a server*, and *Cloudflare* as what does the blocking. It asks for the token, your account ID (in the dashboard's address, after `dash.cloudflare.com/`) and your domains with commas between them. NotToday puts them in the `.env` file in your browser and doesn't keep them.
+3. Save the two files it makes in one folder, and in that folder:
 
    ```bash
-   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/blockers/cloudflare.yaml
    docker compose -f cloudflare.yaml up -d
    ```
 
@@ -75,14 +73,14 @@ One blocker covers every host, virtual machine and container of a cluster, throu
 **Read this first.** Proxmox's firewall is off until you switch it on, and switching it on closes every host to everything but your local network. Keep an SSH session open while you do it, and read [Proxmox's firewall guide](https://pve.proxmox.com/wiki/Firewall). NotToday never switches it on or off.
 
 1. In Proxmox, make a role with `Sys.Audit` and `Sys.Modify`, a user, and an API token for that user, and give both the role on `/`. `Sys.Modify` can change more than the firewall, so keep the token safe.
-2. On the **Servers** page, choose *Add a server*, and *Proxmox VE* as what does the blocking.
-3. Put the lines it shows in `.env`:
+2. On the **Servers** page, choose *Add a server*, and *Proxmox VE* as what does the blocking. It asks for:
    - `PROXMOX_URL`: such as `https://192.0.2.20:8006`;
    - `PROXMOX_TOKEN_ID`: such as `nottoday@pve!blocker`, and its secret;
    - `PROXMOX_FINGERPRINT`: the SHA-256 fingerprint of the host's certificate, unless it has a trusted one. `pvenode cert info` shows it.
 
+3. Save the two files it makes in one folder, and in that folder:
+
    ```bash
-   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/blockers/proxmox.yaml
    docker compose -f proxmox.yaml up -d
    ```
 
@@ -101,8 +99,7 @@ It adds the addresses to the datacenter's `blacklist` IP set, marked *NotToday*.
 One blocker covers everything behind a UniFi gateway. It uses UniFi's official API and the zone-based firewall, so it needs both: UniFi Network 10.1 or later on a console with UniFi OS, and the zone-based firewall switched on. NotToday never switches it on.
 
 1. In UniFi Network, open *Integrations* and make an API key, as an admin who may change the firewall. The key can do everything that admin can, so keep it safe.
-2. On the **Servers** page, choose *Add a server*, and *UniFi* as what does the blocking.
-3. Put the lines it shows in `.env`:
+2. On the **Servers** page, choose *Add a server*, and *UniFi* as what does the blocking. It asks for:
    - `UNIFI_URL`: the console's address, such as `https://192.0.2.1`;
    - `UNIFI_API_KEY`: the key;
    - `UNIFI_SITE`: the site's name, only when the console has more than one;
@@ -112,8 +109,9 @@ One blocker covers everything behind a UniFi gateway. It uses UniFi's official A
    openssl s_client -connect 192.0.2.1:443 </dev/null 2>/dev/null | openssl x509 -noout -fingerprint -sha256
    ```
 
+3. Save the two files it makes in one folder, and in that folder:
+
    ```bash
-   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/blockers/unifi.yaml
    docker compose -f unifi.yaml up -d
    ```
 

@@ -134,7 +134,7 @@ test('a server starts in test mode with nothing shared, and gets only what is sh
 test('a blocker says what it is, what is wrong, and whether it can count', async (t) => {
   const { read, server, ui, db } = await app(t), s = await server('Latte');
   assert.equal((await ui('/api/servers/add', { name: 'x', kind: 'toaster' })).status, 400);
-  assert.equal((await ui('/api/servers/add', { name: 'Edge', kind: 'cloudflare' })).status, 200);
+  assert.match((await ui('/api/servers/add', { name: 'Edge', kind: 'cloudflare' })).json.compose, /^  blocker-cloudflare:$/m); // the file that starts it
   await s.report({ applied: 0, problem: 'No permission' });
   const first = (await read()).servers;
   assert.deepEqual(first.map((x: Record<string, unknown>) => [x.name, x.kind, x.counts, x.problem]), [['Edge', 'cloudflare', true, ''], ['Latte', 'linux', false, 'No permission']]);

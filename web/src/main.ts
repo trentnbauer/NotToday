@@ -4,10 +4,11 @@ import { openEntry } from './address.ts';
 import { countriesButton, countriesInfo } from './countries.ts';
 import { attacksPage } from './attacks.ts';
 import { holesPage } from './holes.ts';
-import { ownPage, settingsPage, showKey, signOut } from './settings.ts';
+import { ownPage, settingsPage, signOut } from './settings.ts';
+import { addServer } from './setup.ts';
 import { signIn } from './signin.ts';
 import { trafficPage } from './traffic.ts';
-import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, here, hook, type Kid, type List, keepFocus, live, load, menu, noEngines, part, num, KINDS, latest, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
+import { act, api, button, change, clearLives, country, dialog, field, h, HAND, head, hook, type Kid, type List, keepFocus, live, load, menu, noEngines, part, num, latest, type Preview, redraw, type Row, select, type Server, silent, sourceName, span, st, status, table, toast } from './ui.ts';
 
 /** One tap puts every server in test mode, and one puts each back as it was. The same data-k, so the keyboard goes along to the other one. */
 const pauseButton = (on: boolean, cls: string) => button(on ? tl('Pause blocking') : tl('Resume blocking'), () => act('/api/pause', { on }, on ? tl('Blocking is paused. Servers follow on their next check, usually within half a minute.') : tl('Blocking is on again. Servers follow on their next check, usually within half a minute.')), cls, 'pause');
@@ -161,22 +162,11 @@ function drawLines(): void {
   }));
 }
 
-/** The lines each blocker needs besides NotToday's own two. */
-const EXTRA: Record<string, string> = { cloudflare: '\nCLOUDFLARE_API_TOKEN=\nCLOUDFLARE_ACCOUNT_ID=\nCLOUDFLARE_DOMAINS=', proxmox: '\nPROXMOX_URL=\nPROXMOX_TOKEN_ID=\nPROXMOX_TOKEN_SECRET=\nPROXMOX_FINGERPRINT=', unifi: '\nUNIFI_URL=\nUNIFI_API_KEY=\nUNIFI_SITE=\nUNIFI_FINGERPRINT=' };
 function serversPage(): Kid[] {
-  const add = () => {
-    const n = h('input', { required: true, maxlength: 60, autofocus: true, autocomplete: 'off' }), kind = select({}, Object.entries(KINDS).map(([k, t]): [string, string] => [k, t()]), 'linux');
-    dialog(tl('Add a server'), [h('p', { class: 'muted' }, tl('It starts in test mode with nothing shared to it, so it blocks nobody yet.')), field(tl('Name'), n), field(tl('What does the blocking'), kind)], {
-      text: tl('Add'), cls: 'primary', ok: async () => {
-        const { key } = await change<{ key: string }>('/api/servers/add', { name: n.value, kind: kind.value });
-        showKey(tl('Connect {server}', { server: n.value.trim() }), [kind.value === 'linux' ? tl('Put these lines in the .env file next to the blocker’s compose file on that server. The key is shown only once.') : tl('Put these lines in the .env file next to {file}, and fill in the empty ones. The Blocking page of the wiki shows where they come from. The key is shown only once.', { file: `${kind.value}.yaml` }), ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? tl('Replace {host} with the address of the machine NotToday runs on, or that server can’t find it.', { host: location.hostname }) : ''].filter(Boolean).join(' '), `NOTTODAY_URL=${here()}\nNOTTODAY_KEY=${key}${EXTRA[kind.value] ?? ''}`);
-      },
-    });
-  };
   const live2 = (s: Server) => dialog(tl('Start blocking on {server}?', { server: s.name }), [h('p', {}, s.challenge ? tl('From its next check, everyone on its list ({n}) has to show there that they are a person. Make sure your own public address is on the never-block list.', { n: num(s.size) }) : tl('From its next check, everyone on its list ({n}) is blocked there. Make sure your own public address is on the never-block list.', { n: num(s.size) })), !!s.countries.length && h('p', {}, tl('So is everyone from the countries you chose for it: {list}.', { list: s.countries.map(country).join(', ') }))], { text: tl('Start blocking'), cls: 'primary', ok: () => change('/api/servers/mode', { id: s.id, live: true }) });
   const remove = (s: Server) => dialog(tl('Remove {server}?', { server: s.name }), [h('p', {}, tl('Its key stops working and its blocker lifts every block. This can’t be undone, but you can add the server again with a new key.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/servers/remove', { id: s.id }) });
   const asks = (s: Server) => { const box = h('input', { type: 'checkbox', 'data-k': `c${s.id}`, checked: s.challenge, onchange: () => act('/api/servers/challenge', { id: s.id, on: box.checked }, tl('Saved')) }); return h('label', { class: 'tick small' }, box, tl('Check for a person instead of blocking')); };
-  return [head(live(() => [st.servers.length ? serverTitle() : tl('No servers yet')]), tl('In test mode a server only counts what it would have stopped.'), button(tl('Add a server'), add, 'primary')), live(waiting), sharing(), live(() => [
+  return [head(live(() => [st.servers.length ? serverTitle() : tl('No servers yet')]), tl('In test mode a server only counts what it would have stopped.'), button(tl('Add a server'), addServer, 'primary')), live(waiting), sharing(), live(() => [
     h('h2', {}, tl('Blocking')), table([tl('Server'), tl('Status'), tl('On its list'), tl('Most it can take'), ''], st.servers.map((s) => {
       const max = h('input', { class: 'max', type: 'number', min: 0, max: 100000, value: s.max, 'data-k': `max${s.id}`, 'aria-label': tl('Most entries {server} can take', { server: s.name }), onchange: () => act('/api/servers/max', { id: s.id, max: Number(max.value) }, tl('Saved')) });
       return h('tr', {}, h('td', {}, s.name, s.kind !== 'linux' && h('div', { class: 'muted small' }, { cloudflare: 'Cloudflare', proxmox: 'Proxmox VE', unifi: 'UniFi' }[s.kind])), h('td', {}, status(s), countriesInfo(s), s.kind === 'cloudflare' && asks(s), !!s.problem && !silent(s) && h('div', { class: 'small' }, tlog(s.problem))), h('td', { 'data-l': tl('On its list') }, num(s.size), !!s.over && h('div', { class: 'bad small' }, tl('{n} didn’t fit', { n: num(s.over) }))), h('td', { 'data-l': tl('Most it can take') }, max),
