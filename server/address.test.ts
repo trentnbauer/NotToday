@@ -13,7 +13,7 @@ test('a blocked entry shows what that address did, or everyone in the network', 
     line('203.0.113.70', 5, { eventid: 'cowrie.login.failed', username: 'admin', password: 'c' }), line('198.51.100.7', 6, { eventid: 'cowrie.login.failed', username: 'other', password: 'd' }),
   ]);
   db.exec("INSERT INTO attacks (source, alert, at, value, country, network, reason, scenario, attempts, banned, raised) VALUES ('e', 1, 5, '203.0.113.7', 'NL', 'Example', 'r', 's', 3, 1, '')");
-  db.exec("INSERT INTO catches VALUES (5, 'e', '203.0.113.7', 'NL', 'r'), (5, 'f', '203.0.113.7', 'NL', 'r'), (9, 'e', '203.0.113.7', 'NL', 'r')");
+  db.exec("INSERT INTO catches (at, source, value, country, reason) VALUES (5, 'e', '203.0.113.7', 'NL', 'r'), (5, 'f', '203.0.113.7', 'NL', 'r'), (9, 'e', '203.0.113.7', 'NL', 'r')");
   db.exec("INSERT INTO history (at, target, text, who) VALUES (5, '203.0.113.7', 'x', 'Alex'), (6, '203.0.113.70', 'y', '')");
 
   const one = known(db, ' 203.0.113.7 ');

@@ -11,8 +11,8 @@ const svg = (tag: string, props: Record<string, unknown>, ...kids: (SVGElement |
 };
 export type Place = { country: string; n: number };
 
-/** `fade` lets the top of the map run out under a headline. `what` says what is counted, in a whole sentence with {country} and {n}. */
-export function worldMap(places: Place[], what: (v: { country: string; n: string }) => string, fade = false): SVGElement {
+/** With `pick`, a dot is a button that chooses its country, and `on` is the one chosen. `fade` lets the top of the map run out under a headline. `what` says what is counted, in a whole sentence with {country} and {n}. */
+export function worldMap(places: Place[], what: (v: { country: string; n: string }) => string, fade = false, on = '', pick?: (code: string) => void): SVGElement {
   const phone = matchMedia('(max-width: 800px)').matches, scale = !fade ? (phone ? 2.4 : 1.8) : phone ? 1.9 : 1.15, font = (phone ? 13 : 15) * scale, known = places.filter((p) => MIDDLE[p.country]), most = Math.max(1, ...known.map((p) => p.n));
   const text = (p: Place) => what({ country: country(p.country), n: num(p.n) });
   const dots = known.map((p) => { const [x, y] = MIDDLE[p.country]; return { p, x, y, r: scale * (2 + 8 * Math.sqrt(p.n / most)) }; }); // the area shows the number
@@ -30,7 +30,14 @@ export function worldMap(places: Place[], what: (v: { country: string; n: string
       break;
     }
   }
-  return svg('svg', { class: 'map', viewBox: `0 0 ${SIZE.join(' ')}`, role: 'img', 'aria-label': known.length ? known.slice(0, 10).map(text).join('. ') : tl('Nothing on the map yet') },
+  return svg('svg', { class: 'map', viewBox: `0 0 ${SIZE.join(' ')}`, role: pick ? 'group' : 'img', 'aria-label': known.length ? known.slice(0, 10).map(text).join('. ') : tl('Nothing on the map yet') },
     svg('path', { class: 'land', d: LAND }), ...(fade ? [svg('linearGradient', { id: 'fade', x2: 0, y2: 1 }, svg('stop', { offset: '.04' }), svg('stop', { offset: '.34', 'stop-opacity': 0 })), svg('rect', { width: SIZE[0], height: SIZE[1], fill: 'url(#fade)' })] : []),
-    ...dots.flatMap((d) => [svg('circle', { class: 'glow', cx: d.x, cy: d.y, r: d.r * 1.8 }), svg('circle', { cx: d.x, cy: d.y, r: d.r }, svg('title', {}, text(d.p)))]), ...labels);
+    ...dots.map((d) => {
+      const shapes = [svg('circle', { class: 'glow', cx: d.x, cy: d.y, r: d.r * 1.8 }), svg('circle', { cx: d.x, cy: d.y, r: d.r }, svg('title', {}, text(d.p)))];
+      if (!pick) return svg('g', {}, ...shapes);
+      const go = () => pick(d.p.country), g = svg('g', { class: on && on !== d.p.country ? 'dot off' : 'dot', role: 'button', tabindex: 0, 'aria-label': text(d.p), 'aria-pressed': on === d.p.country, 'data-k': `m${d.p.country}` }, ...shapes);
+      g.addEventListener('click', go);
+      g.addEventListener('keydown', (e) => { if (['Enter', ' '].includes((e as KeyboardEvent).key)) { e.preventDefault(); go(); } });
+      return g;
+    }), ...labels);
 }

@@ -55,7 +55,7 @@ test('phone alerts: tried again while the alert lasts, reported without the key,
 });
 
 test('weekly summary: counts one week, compares it with the last, and names what is unusual', () => {
-  const { db, settings } = setup({}), to = new Date(2026, 5, 15, 8).getTime(), add = db.prepare('INSERT INTO catches VALUES (?, ?, ?, ?, ?)');
+  const { db, settings } = setup({}), to = new Date(2026, 5, 15, 8).getTime(), add = db.prepare('INSERT INTO catches (at, source, value, country, reason) VALUES (?, ?, ?, ?, ?)');
   for (let i = 0; i < 30; i++) { add.run(to - DAY - i, 'e', `203.0.113.${i}`, 'NL', 'Tried SSH logins'); add.run(to - DAY - i, 'f', `203.0.113.${i}`, 'NL', 'Tried VNC'); }
   add.run(to + 5, 'e', '198.51.100.1', 'BR', 'Tried FTP'); // after the week
   assert.match(weekText(db, settings, to), /Attackers caught: 30\n/); // nothing to compare with yet

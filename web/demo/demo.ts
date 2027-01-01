@@ -6,7 +6,7 @@ import { country, type State } from '../src/ui.ts';
 import type { Attack, Detail } from '../../server/attacks.ts';
 import type { Cti } from '../../server/cti.ts';
 
-export type Demo = { made: number; answers: Record<string, unknown>; attacks: Attack[] };
+export type Demo = { made: number; answers: Record<string, unknown>; attacks: Attack[]; stops: { at: number; n: number }[] };
 type Reply = { status: number; body: unknown };
 type Body = Record<string, unknown>;
 
@@ -26,8 +26,8 @@ const LINES: Record<string, [string, string][]> = {
   'Looked for weak spots on a website': [['service', 'http'], ['http_path', '/wp-login.php'], ['http_status', '404']], 'Tried Remote Desktop': [['service', 'rdp'], ['target_user', 'Administrator']], 'Failed Plex logins': [['service', 'plex']], 'Opened Redis': [['service', 'redis'], ['command', 'INFO']],
 };
 
-export function createDemo({ made, answers, attacks }: Demo, start = Date.now()) {
-  const all = shift(answers, start - made), alerts = shift(attacks, start - made), state = all['/api/state'] as State & { now: number };
+export function createDemo({ made, answers, attacks, stops }: Demo, start = Date.now()) {
+  const all = shift(answers, start - made), alerts = shift(attacks, start - made), halted = shift(stops, start - made), state = all['/api/state'] as State & { now: number };
   const known = new Map<string, number>(); // addresses CrowdSec was asked about
   const note = (target: string, text: string) => state.history.unshift({ at: Date.now(), target, text, who: state.account.who } as State['history'][number]);
   const lift = (target: string) => { const had = state.bans.some((b) => b.value === target); state.bans = state.bans.filter((b) => b.value !== target); if (had) note(target, 'Unblocked'); return { lifted: had ? [target] : [] }; };
@@ -39,6 +39,11 @@ export function createDemo({ made, answers, attacks }: Demo, start = Date.now())
       return { ...t, rows: t.rows.filter((r) => (!b.source || r.sources.includes(String(b.source))) && r.value.includes(find)) };
     },
     '/api/servers/traffic': (b) => { server(b.id).traffic = b.on === true; },
+    '/api/stopped': (b) => { // the same answer as stops() in server/stops.ts
+      const starts = b.starts as number[];
+      return { counts: starts.map((s, i) => halted.reduce((n, x) => n + (x.at >= s && x.at < (starts[i + 1] ?? Infinity) ? x.n : 0), 0)), since: halted[0].at };
+    },
+    '/api/overview': (b) => all[asked('/api/overview', { ...b, source: '' })], // a scenario of one engine
     '/api/attacks': (b) => { // the same answer as attacks() in server/attacks.ts
       const starts = b.starts as number[], q = String(b.q).trim().toLowerCase();
       const found = alerts.filter((a) => a.at >= starts[0] && (!b.source || a.source === b.source) && [a.value, a.network, a.reason, a.scenario, country(a.country)].join('\n').toLowerCase().includes(q));
