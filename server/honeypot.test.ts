@@ -104,7 +104,7 @@ test('follows a user-managed list of individual log files', async (t) => {
   assert.equal((await honeypot.line()).line, `restrict,command="tail -q -n +1 -F '/logs/cowrie events.json' /logs/opencanary.json /logs/extra.json" ssh-ed25519 public nottoday`);
   honeypot.sync();
   await until(() => args().length > 0);
-  assert.match(args()[0], /tail -q -n \\+1 -F '\/logs\/cowrie events\\.json' \/logs\/opencanary\\.json \/logs\/extra\\.json/);
+  assert.match(args()[0], /tail -q -n \+1 -F '\/logs\/cowrie events\.json' \/logs\/opencanary\.json \/logs\/extra\.json/);
 });
 
 test('says in plain words why it can’t connect', async (t) => {
