@@ -243,9 +243,15 @@ Choose a country on the map of the *Overview*, or a CrowdSec scenario under it, 
 
 The headline then counts attackers and not connections, because servers only report how many connections they stopped, not whose. How many were stopped over time is kept for 400 days. It is counted by the hour from the version that added this. Days before that are shown as far as they were kept, which was 30 days.
 
+## Block an address by hand
+
+*Block an address* on the *Decisions* page asks for the address or network, for how long, and where to block it. The next block starts with the same servers ticked, and the *Blocked by hand* lines on the *Servers* page change along. Blocks you made earlier stay where they are. Changing those lines on the *Servers* page does move the earlier ones.
+
+Next to the search you can choose to see only what was blocked by hand, or also the blocks of the last 30 days that ended.
+
 ## See what a blocked address did
 
-Choose a row on the *Decisions* page, or an address under *Latest blocks* on the *Overview*. It shows who caught it and how often it was blocked, the usernames, passwords and commands it tried on the [honeypot](Honeypot), your engines' alerts about it with their log lines, and its history. For a blocked network it shows this for all its addresses together.
+Choose an address on the *Decisions* page, or an address under *Latest blocks* on the *Overview*. It shows who caught it and how often it was blocked, the usernames, passwords and commands it tried on the [honeypot](Honeypot), your engines' alerts about it with their log lines, and its history. For a blocked network it shows this for all its addresses together.
 
 Usernames and commands come from the honeypot. For an address only another engine caught, *Log lines* shows what that engine wrote down, as long as it keeps it.
 

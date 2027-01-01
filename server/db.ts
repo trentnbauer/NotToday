@@ -16,6 +16,7 @@ export function openDb(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS stopped (day TEXT, server INTEGER REFERENCES servers(id) ON DELETE CASCADE, n INTEGER, PRIMARY KEY (day, server));
     CREATE TABLE IF NOT EXISTS stops (at INTEGER, server INTEGER REFERENCES servers(id) ON DELETE CASCADE, n INTEGER, PRIMARY KEY (at, server));
     CREATE TABLE IF NOT EXISTS links (source TEXT, server INTEGER REFERENCES servers(id) ON DELETE CASCADE, PRIMARY KEY (source, server));
+    CREATE TABLE IF NOT EXISTS aims (value TEXT PRIMARY KEY, servers TEXT);
     CREATE TABLE IF NOT EXISTS never (target TEXT PRIMARY KEY, note TEXT);
     CREATE TABLE IF NOT EXISTS unblocks (target TEXT PRIMARY KEY, at INTEGER);
     CREATE TABLE IF NOT EXISTS keys (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, hash TEXT UNIQUE, scope TEXT);
@@ -45,7 +46,7 @@ export function openDb(path: string): DatabaseSync {
     CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user INTEGER, at INTEGER, until INTEGER, how TEXT, strong INTEGER, ip TEXT, agent TEXT);
   `);
   // Columns that came later.
-  for (const [t, c] of [['history', 'who'], ['users', 'lang'], ['users', 'locale'], ['attacks', 'cve']]) if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(t, c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT DEFAULT ''`);
+  for (const [t, c] of [['history', 'who'], ['users', 'lang'], ['users', 'locale'], ['attacks', 'cve'], ['attacks', 'service']]) if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(t, c)) db.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT DEFAULT ''`);
   // Connections stopped used to be counted per day. Today and yesterday are left out: nobody knows at which hour they were.
   if (fresh) db.exec("INSERT INTO stops SELECT unixepoch(day || ' 12:00', 'utc') * 1000, server, n FROM stopped WHERE day < date('now', 'localtime', '-1 day')");
   // Which scenario caught someone. For what was caught before this was kept, the alerts know.

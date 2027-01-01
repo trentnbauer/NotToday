@@ -137,6 +137,20 @@ td input.max { width: 110px; }
 tr.pick { cursor: pointer; }
 tr.pick:hover { background: var(--raised); }
 
+/* One line a row: what doesn't fit is cut, and its title has the rest. */
+.one { table-layout: fixed; }
+.one :is(th, td) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 14px; }
+.one .mono { font-size: 13.5px; }
+.one .plain { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.one th.c-time { width: 112px; } .one th.c-ip { width: 156px; } .one th.c-land { width: 112px; } .one th.c-by { width: 106px; } .one th.c-to { width: 108px; } .one th.c-end { width: 92px; }
+.one th.c-cti { width: 102px; } .one th.c-act { width: 92px; } .one th.c-net { width: 140px; } .one th.c-aim, .one th.c-n { width: 82px; } .one th.c-is { width: 74px; }
+.one .c-is { text-align: right; }
+.one .c-act { padding-right: 0; }
+.bar .gap { flex: 1; }
+.slot:empty { display: none; }
+fieldset { margin: 20px 0 0; padding: 0; border: 0; }
+legend { padding: 0; font-weight: 600; }
+
 .share { margin-top: 20px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, 1.1fr) minmax(0, 1fr); margin-bottom: 24px; position: relative; }
 .share h3 { margin: 0 0 12px; font-size: 15px; font-weight: 400; color: var(--muted); }
 .share .col { display: flex; flex-direction: column; gap: 12px; }
@@ -358,6 +372,16 @@ p + .bar { margin-top: 24px; }
   /* a row’s only button sits next to its text, not under it */
   tr:has(.act > div > :only-child) { padding-right: 112px; }
   tr:has(.act > div > :only-child) > .act { position: absolute; right: 0; top: 50%; transform: translateY(-50%); padding: 0; }
+  .bar .gap { display: none; }
+  /* The attack first, then the address and the small facts. */
+  .one td, .one td:first-child { width: auto; flex-basis: auto; white-space: normal; }
+  .one td.c-is { text-align: left; }
+  .one td:is(.c-rule, .c-did) { order: -2; flex-basis: 100%; color: var(--text); }
+  .one td.c-ip { order: -1; }
+  .one td.none { display: none; }
+  .one .plain { white-space: normal; text-align: left; }
+  .one td:is(.c-by, .c-to, .c-net, .c-aim) { display: none; }
+  .one td.c-act { order: 9; }
   .more tr { padding: 0; }
   .share { display: block; }
   .share .lines { display: none; }

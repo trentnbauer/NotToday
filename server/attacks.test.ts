@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import { test, type TestContext } from 'node:test';
 import { allowlists, readAllowlists } from './allowlists.ts';
-import { attack, attacks, forgetAttacks, pollAttacks, readAttacks } from './attacks.ts';
+import { attack, attacks, forgetAttacks, pollAttacks, readAttacks, deleteAttacks } from './attacks.ts';
 import { block, listFor, type Server as Blocker } from './bans.ts';
 import { openDb } from './db.ts';
 import { enginesFromEnv } from './engines.ts';
@@ -11,7 +11,7 @@ import { useAllowlist } from './allowlists.ts';
 const HOUR = 3_600_000;
 /** A pretend engine with alerts and allowlists, and a database that reads it. */
 async function setup(t: TestContext) {
-  const on = { alerts: [] as Record<string, unknown>[], lists: [] as unknown, asked: [] as URL[], down: false, date: '' };
+  const on = { alerts: [] as Record<string, unknown>[], lists: [] as unknown, asked: [] as URL[], down: false, trusted: true, date: '' };
   const s: Server = createServer((req, res) => {
     const url = new URL(req.url!, 'http://x'), json = (code: number, body: unknown) => res.writeHead(code, { 'content-type': 'application/json', ...(on.date ? { date: on.date } : {}) }).end(JSON.stringify(body));
     if (on.down) return void json(500, {});
@@ -19,7 +19,7 @@ async function setup(t: TestContext) {
     on.asked.push(url);
     if (url.pathname === '/v1/allowlists') return void (on.lists === null ? json(404, {}) : json(200, on.lists));
     const id = /^\/v1\/alerts\/(\d+)$/.exec(url.pathname)?.[1];
-    if (id) { const a = on.alerts.find((x) => x.id === Number(id)); return void json(a ? 200 : 404, a ?? {}); }
+    if (id) { const a = on.alerts.find((x) => x.id === Number(id)); if (a && req.method === 'DELETE') { if (!on.trusted) return void json(403, {}); on.alerts.splice(on.alerts.indexOf(a), 1); return void json(200, {}); } return void json(a ? 200 : 404, a ?? {}); }
     json(200, on.alerts.length ? on.alerts : null);
   });
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
@@ -98,6 +98,24 @@ test('details come from the engine, or say why they can’t', async (t) => {
   assert.match((await attack(db, [e], id)).problem, /500/);
   assert.match((await attack(db, [], id)).problem, /no longer connected/);
   await assert.rejects(attack(db, [e], 99), /no longer exists/);
+});
+
+test('an alert is deleted on its engine too, and never someone else’s', async (t) => {
+  const { db, e, on, add } = await setup(t), now = Date.now(), ids = () => attacks(db, { starts: [0] }).rows.map((r) => r.id);
+  for (const n of [1, 2, 3, 4]) add(n, n < 3 ? '203.0.113.7' : '203.0.113.8', now - n * 1000);
+  await readAttacks(db, e);
+  const group = attacks(db, { starts: [0], by: 'address' }).rows;
+  assert.deepEqual(group.map((r) => [r.value, r.n]), [['203.0.113.7', 2], ['203.0.113.8', 2]]);
+  on.trusted = false;
+  await assert.rejects(deleteAttacks(db, [e], { address: '203.0.113.7' }), /trusted_ips/);
+  assert.equal(ids().length, 4, 'refused by the engine: kept here too');
+  on.trusted = true;
+  assert.deepEqual(await deleteAttacks(db, [e], { address: '203.0.113.7' }), { deleted: 2, left: 0 });
+  assert.deepEqual(on.alerts.map((a) => a.id), [3, 4]);
+  on.alerts[0].scenario = 'someone/else'; on.alerts.pop(); // one number is used again, one is thrown away
+  await deleteAttacks(db, [e], { address: '203.0.113.8' });
+  assert.deepEqual([ids().length, on.alerts.length], [0, 1]);
+  await assert.rejects(deleteAttacks(db, [e], { id: 1 }), /no longer exists/);
 });
 
 test('an engine’s allowlist counts everywhere only when it is ticked', async (t) => {
