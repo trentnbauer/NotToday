@@ -47,7 +47,7 @@ Check visible changes in the real app, in both themes, with long names and on a 
 ## App-specific
 
 - **Pages** are tabs in the top bar: Overview (the first), Decisions, Alerts, Servers, Vulnerabilities, Traffic, Honeypot. Below 1,000px they are in a menu button. *Under Attack?* is beside that menu. Settings, History, *Check IP*, *Pause blocking* and *Sign out* are in the menu under the person's name. There is no logo in the bar, to save space; it is on the sign-in page.
-- **Settings** has five subjects on the left (General, Accounts, Blocking, Notifications, Data), and the parts of each as tabs on the right. *Never block* is under Blocking.
+- **Settings** has two blocks on the left: *User settings* (Account, Look and language, Notifications) and under it *Server settings* (General, People, Blocking, Data). The parts of each subject are tabs on the right. *Never block* is under Blocking.
 - **Writing:** a heading says what was found, in a plain sentence (“29 addresses are blocked”, “They mostly try 123456”), with a small label above it that says what it is about. Use `part()` in `web/src/ui.ts`. Never write a finding the numbers don't show.
 - **Flat:** parts of a page are divided by a thin line, not put in boxes. Only what needs attention has a colour behind it (`--warn`).
 - **Worth a look:** the Overview lists what needs attention, three at first, each with one link and *Dismiss*. With nothing to show there is no box, and the map takes the full width. Dismissing hides it in that browser until it happens again. Other pages show it as notices.

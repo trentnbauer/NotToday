@@ -1,6 +1,6 @@
 # Email
 
-With a mail server under *Settings → Email*, NotToday sends:
+With a mail server under *Settings → General → Mail server*, NotToday sends:
 
 - **sign-in links**, when you add someone or give them a new link. The link is also shown to you, so a lost email doesn't matter;
 - **warnings**, to the addresses in *Who gets an email when something is wrong*: an engine or server that stopped answering, a list that can't be read, a failed backup, an attack starting, or a [security hole](Security-holes) in software you run, without naming the software. Each one is sent once, when it starts. For the same warnings on your phone, see [Phone alerts](Phone-alerts);
@@ -16,7 +16,7 @@ Every Monday at 8:00 (the time zone in `TZ`), it covers the 7 days before:
 
 NotToday counts stopped connections per week from this version on, so the first summary can show fewer than there were. The comparison and *Not seen before* start when there are two weeks to compare.
 
-*Send a summary now*, next to *Send a test*, sends one straight away. To stop them, untick *Also send them a summary every Monday*. If the mail server can't be reached on Monday, NotToday tries again every hour for two days.
+*Send a summary now*, under *Settings → Notifications → Email*, sends one straight away. To stop them, untick *Also send them a summary every Monday*. If the mail server can't be reached on Monday, NotToday tries again every hour for two days.
 
 ## Setting it up
 

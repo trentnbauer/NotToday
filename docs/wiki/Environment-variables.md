@@ -92,7 +92,7 @@ See [Traffic](Traffic).
 
 ## Email and backups
 
-Also under *Settings → Email* and *Settings → Backups*. See [Email](Email) and [Backups](Backups).
+Also under *Settings → General → Mail server*, *Settings → Notifications → Email* and *Settings → Backups*. See [Email](Email) and [Backups](Backups).
 
 | Variable | Default | What it does |
 |---|---|---|
