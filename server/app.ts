@@ -7,11 +7,11 @@ import { inLang, lang, langContext, langOf, locale, localeFor, resolveLang, tl, 
 import { formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
 import { type Accounts, createAccounts, type Session } from './accounts.ts';
 import { newKey, sha256, visitor } from './auth.ts';
-import { activeBans, actor, attackMode, block, BY_HAND, CAN_ASK, check, everyone, inAttack, KINDS, listFor, log, pause, pausedSince, type Server, setAttackMode, unblock, UserError } from './bans.ts';
+import { activeBans, actor, aimAll, aims, attackMode, block, BY_HAND, CAN_ASK, check, ended, everyone, inAttack, KINDS, listFor, log, pause, pausedSince, type Server, setAttackMode, unblock, UserError } from './bans.ts';
 import { allowlists, useAllowlist } from './allowlists.ts';
-import { attack, attacks } from './attacks.ts';
+import { attack, attacks, deleteAttacks } from './attacks.ts';
 import { type Countries, createCountries } from './countries.ts';
-import { createCti } from './cti.ts';
+import { createCti, ratings } from './cti.ts';
 import { createCves, type Cves, holeName, softwareName } from './cves.ts';
 import { openAlerts, pace } from './alerts.ts';
 import { type Engine, poll } from './engines.ts';
@@ -118,7 +118,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     version, now: Date.now(), blockingOff, paused: pausedSince(db), attack: attackMode(db)?.at ?? 0,
     me: me && formatNet(me), meHome: !!me && isPrivate(me),
     engines: engines.map(({ id, name, error, answered, reading, behind }) => ({ id, name, error, answered, reading, behind })),
-    bans: activeBans(db),
+    bans: activeBans(db), aims: aims(db), cti: !!settings.get('CTI_KEY'), ratings: ratings(db),
     servers: servers().map((s) => {
       const { entries, held, over } = attacked(s) ? { ...everyone(db, s), held: 0 } : listFor(db, s);
       return { id: s.id, name: s.name, mode: mode(s), paused: isPaused(s), attack: attacked(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem, traffic: !!s.traffic, challenge: !!s.challenge, ...countries.view(s) };
@@ -150,7 +150,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
   // The pages' own calls, all behind sign-in.
   const pages = Object.entries<Handler>({
     'GET /api/state': (_, me, s) => state(me, s),
-    'POST /api/block': (b, me) => ({ value: block(db, b.target, b.hours, b.reason, me) }),
+    'POST /api/block': (b, me) => ({ value: block(db, b.target, b.hours, b.reason, me, b.servers) }),
+    'GET /api/ended': () => ended(db),
     'POST /api/unblock': (b) => { const lifted = unblock(db, b.target); void tellEngines(); return { lifted }; },
     'POST /api/unblock-me': (_, me) => { const lifted = me ? unblock(db, formatNet(me)) : []; void tellEngines(); return { lifted }; },
     'POST /api/servers/add': (b) => {
@@ -209,6 +210,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       if (!from) throw new UserError(tx('That engine or list no longer exists.'), 404);
       if (b.on === true) db.prepare('INSERT OR IGNORE INTO links VALUES (?, ?)').run(source, s.id);
       else db.prepare('DELETE FROM links WHERE source = ? AND server = ?').run(source, s.id);
+      if (source === BY_HAND) aimAll(db, s.id, b.on === true);
       log(db, s.name, b.on === true ? tx('Now gets bans from {source}', { source: from }) : tx('No longer gets bans from {source}', { source: from }));
     },
     'POST /api/lists/preview': async (b) => { const p = await preview(b.url, b.typed); return { count: p.entries.length, sample: p.entries.slice(0, 5), bad: p.bad, badCount: p.badCount }; },
@@ -222,6 +224,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       log(db, l.name, tx('List removed'));
     },
     'POST /api/attacks': (b) => attacks(db, b),
+    'POST /api/attacks/delete': async (b) => { const r = await deleteAttacks(db, engines, b); void tellEngines(); return r; },
     'POST /api/attacks/one': (b) => attack(db, engines, b.id),
     'GET /api/holes': () => cves.view(),
     'POST /api/holes/check': (b) => { const on = b.on === true, id = cves.check(b.id, on); cves.settle(); log(db, holeName(id), on ? tx('Marked as checked') : tx('No longer marked as checked')); },

@@ -77,7 +77,8 @@ export function activeBans(db: DatabaseSync, server?: number, from: '' | 'open_'
   const SELECT = `SELECT *, coalesce((SELECT max(times) FROM repeats WHERE value = bans.value), 1) AS times FROM ${from}bans AS bans`;
   const bans = (server === undefined
     ? db.prepare(`${SELECT} WHERE until > ? ORDER BY since DESC, value`).all(Date.now())
-    : db.prepare(`${SELECT} WHERE until > ? AND source IN (SELECT source FROM links WHERE server = ?) ORDER BY since DESC, value`).all(Date.now(), server)) as (Ban & { times: number })[];
+    : db.prepare(`${SELECT} WHERE until > ? AND CASE WHEN source = '${BY_HAND}' AND value IN (SELECT value FROM aims) THEN ? IN (SELECT j.value FROM aims, json_each(aims.servers) AS j WHERE aims.value = bans.value)
+      ELSE source IN (SELECT source FROM links WHERE server = ?) END ORDER BY since DESC, value`).all(Date.now(), server, server)) as (Ban & { times: number })[];
   const rows = new Map<string, Row>();
   for (const b of bans) {
     const r = rows.get(b.value);
@@ -124,8 +125,32 @@ export function check(db: DatabaseSync, target: unknown): Checked {
   };
 }
 
-/** Bans an address or network by hand. `me` is the address of whoever asks: nobody can block themselves. */
-export function block(db: DatabaseSync, target: unknown, hours: unknown, reason: unknown, me: Net | null): string {
+/** Which servers got each block made by hand. One without its own choice follows the lines on the Servers page. */
+export const aims = (db: DatabaseSync): Record<string, number[]> => Object.fromEntries((db.prepare('SELECT value, servers FROM aims').all() as { value: string; servers: string }[]).map((x) => [x.value, JSON.parse(x.servers) as number[]]));
+const handLinks = (db: DatabaseSync) => (db.prepare('SELECT server FROM links WHERE source = ?').all(BY_HAND) as { server: number }[]).map((x) => x.server);
+/** A line from "Blocked by hand" on the Servers page is for every block made by hand, also those with a choice of their own. */
+export function aimAll(db: DatabaseSync, server: number, on: boolean): void {
+  for (const [value, servers] of Object.entries(aims(db))) db.prepare('UPDATE aims SET servers = ? WHERE value = ?').run(JSON.stringify([...servers.filter((x) => x !== server), ...(on ? [server] : [])]), value);
+}
+/** Sends one block to these servers, and the next ones too. Earlier blocks stay where they are. */
+function aim(db: DatabaseSync, value: string, servers: unknown): void {
+  const all = (db.prepare('SELECT id FROM servers').all() as { id: number }[]).map((x) => x.id);
+  if (!Array.isArray(servers) || servers.some((x) => !all.includes(x as number)) || (all.length && !servers.length)) throw new UserError(tx('Choose at least one server.'));
+  const before = JSON.stringify(handLinks(db));
+  db.prepare(`DELETE FROM aims WHERE value NOT IN (SELECT value FROM bans WHERE source = '${BY_HAND}' AND until > ?)`).run(Date.now());
+  db.prepare(`INSERT OR IGNORE INTO aims SELECT value, ? FROM bans WHERE source = '${BY_HAND}' AND until > ? AND value <> ?`).run(before, Date.now(), value);
+  db.prepare('INSERT OR REPLACE INTO aims VALUES (?, ?)').run(value, JSON.stringify(servers));
+  db.prepare('DELETE FROM links WHERE source = ?').run(BY_HAND);
+  for (const s of servers) db.prepare('INSERT OR IGNORE INTO links VALUES (?, ?)').run(BY_HAND, s as number);
+}
+
+/** Who was blocked in the last 30 days and isn't any more, newest first. */
+export function ended(db: DatabaseSync, now = Date.now()): { value: string; at: number; country: string; reason: string; scenario: string; source: string }[] {
+  return db.prepare(`SELECT value, max(at) AS at, country, reason, scenario, source FROM catches WHERE at > ? AND value NOT IN (SELECT value FROM bans WHERE until > ?) GROUP BY value ORDER BY at DESC LIMIT 1000`).all(now - 30 * DAY, now) as ReturnType<typeof ended>;
+}
+
+/** Bans an address or network by hand. `servers` are where to, or else where the last choice was. `me` is the address of whoever asks: nobody can block themselves. */
+export function block(db: DatabaseSync, target: unknown, hours: unknown, reason: unknown, me: Net | null, servers?: unknown): string {
   const net = parseNet(String(target ?? ''));
   if (!net) throw new UserError(tx('That is not an address or a network. Write it like 203.0.113.7 or 203.0.113.0/24.'));
   if (tooBroad(net)) throw new UserError(tx('That network is too big to block. The biggest is /8, or /16 for IPv6.'));
@@ -135,8 +160,11 @@ export function block(db: DatabaseSync, target: unknown, hours: unknown, reason:
   if (typeof hours !== 'number' || !(hours > 0 && hours <= 8760)) throw new UserError(tx('Choose between 0 and 8760 hours (one year).'));
   if (reason !== undefined && (typeof reason !== 'string' || reason.length > 200)) throw new UserError(tx('Keep the reason under 200 characters.'));
   const value = formatNet(net), now = Date.now(), why = (reason as string | undefined)?.trim() || tx('Blocked by hand');
-  db.prepare('INSERT OR REPLACE INTO bans VALUES (?, ?, ?, ?, ?, ?, 0, ?)').run(BY_HAND, value, Math.round(now + hours * 3_600_000), now, why, '', '');
-  log(db, value, tx('Blocked by hand'));
+  transaction(db, () => {
+    if (servers === undefined) db.prepare('DELETE FROM aims WHERE value = ?').run(value); else aim(db, value, servers);
+    db.prepare('INSERT OR REPLACE INTO bans VALUES (?, ?, ?, ?, ?, ?, 0, ?)').run(BY_HAND, value, Math.round(now + hours * 3_600_000), now, why, '', '');
+    log(db, value, tx('Blocked by hand'));
+  });
   return value;
 }
 
