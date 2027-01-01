@@ -1,0 +1,24 @@
+# The MikroTik RouterOS blocker. Configure the two firewall drop rules described in the NotToday wiki first.
+services:
+  blocker-routeros:
+    image: ${APP_IMAGE:-ghcr.io/trentnbauer/nottoday:latest}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 2m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:${NO_NEW_PRIVILEGES:-true}"]
+    environment:
+      BLOCKER_MODULE: routeros
+      TZ: ${TZ:-Etc/UTC}
+      NOTTODAY_URL: ${NOTTODAY_URL:-}
+      NOTTODAY_KEY: ${NOTTODAY_KEY:-}
+      ROUTEROS_URL: ${ROUTEROS_URL:-}
+      ROUTEROS_USER: ${ROUTEROS_USER:-}
+      ROUTEROS_PASSWORD: ${ROUTEROS_PASSWORD:-}
+      ROUTEROS_FINGERPRINT: ${ROUTEROS_FINGERPRINT:-}
+      ROUTEROS_LIST: ${ROUTEROS_LIST:-nottoday}
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }

@@ -130,6 +130,37 @@ It makes lists named *NotToday IPv4 1* and so on, and for each list one policy p
 
 **This has never run on a real UniFi console.** It is written from Ubiquiti's description of the API and tested against a pretend one. Try it at a moment when you can reach the console from inside your network.
 
+## Your whole network, at a MikroTik RouterOS router
+
+One blocker covers IPv4 and IPv6 traffic behind a RouterOS 7 router. It uses the RouterOS REST API and two address lists, one for each IP family. It does not create or change firewall rules.
+
+1. In RouterOS, create a dedicated user with REST API read and write permissions. Enable `www-ssl`; do not expose the REST API over plain HTTP.
+2. Create the two drop rules once, in a terminal. Change `WAN` if your WAN interface list has another name:
+
+   ```routeros
+   /ip/firewall/raw/add chain=prerouting action=drop in-interface-list=WAN src-address-list=nottoday comment="NotToday IPv4"
+/ipv6/firewall/raw/add chain=prerouting action=drop in-interface-list=WAN src-address-list=nottoday comment="NotToday IPv6"
+   ```
+
+3. On the **Servers** page, choose *Add a server*, and *MikroTik RouterOS* as what does the blocking. Put the lines it shows in `.env`:
+   - `ROUTEROS_URL`: the router's HTTPS address, such as `https://192.0.2.1`;
+   - `ROUTEROS_USER` and `ROUTEROS_PASSWORD`: the dedicated API user;
+   - `ROUTEROS_FINGERPRINT`: the SHA-256 fingerprint of its certificate, unless it has a trusted one;
+   - `ROUTEROS_LIST`: optional address-list name, default `nottoday`.
+
+   ```bash
+   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/blockers/routeros.yaml
+   docker compose -f routeros.yaml up -d
+   ```
+
+4. Share engines with it. In test mode it writes no new entries to RouterOS. *Start blocking* when you are ready.
+
+NotToday marks its own entries with the comment *NotToday*, and only removes those. Your other entries stay. IPv4 and IPv6 are kept in their respective RouterOS address-list menus. The firewall rules above drop traffic arriving from the WAN; they also affect replies from those addresses to connections your LAN opened, as RouterOS raw rules run before connection tracking.
+
+- **Put the public address you use to manage the router on Never block first.** Otherwise a ban could cut off your management connection.
+- The blocker does not create or enable firewall rules. You must create both rules yourself and check their interface list and order.
+- This has been tested against a pretend RouterOS API, not a physical router. Try it when you have another way to reach the router.
+
 ## Block whole countries
 
 Choose *Countries* next to a server on the **Servers** page, and nobody from the countries you tick gets into that server. Each server has its own choice, and a server in test mode only counts them, so you can see first how many visitors it would stop.
