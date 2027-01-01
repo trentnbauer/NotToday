@@ -9,6 +9,7 @@ export function openDb(path: string): DatabaseSync {
     PRAGMA foreign_keys = ON;
     CREATE TABLE IF NOT EXISTS bans (source TEXT, value TEXT, until INTEGER, since INTEGER, reason TEXT, scenario TEXT, attempts INTEGER, country TEXT, PRIMARY KEY (source, value));
     CREATE TABLE IF NOT EXISTS repeats (value TEXT, source TEXT, times INTEGER, until INTEGER, own INTEGER, PRIMARY KEY (value, source));
+    CREATE TABLE IF NOT EXISTS replicated (source TEXT, destination TEXT, value TEXT, decision INTEGER, until INTEGER, PRIMARY KEY (source, destination, value));
     CREATE TABLE IF NOT EXISTS reports (ip TEXT PRIMARY KEY, at INTEGER);
     CREATE TABLE IF NOT EXISTS cti (ip TEXT PRIMARY KEY, at INTEGER, report TEXT);
     CREATE TABLE IF NOT EXISTS servers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, hash TEXT UNIQUE, mode TEXT DEFAULT 'test', max INTEGER DEFAULT 5000,
