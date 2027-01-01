@@ -126,7 +126,7 @@ function sharing(): Kid {
   };
   const engineTarget = (e: typeof st.engines[number]) => {
     const on = st.engineLinks.some((l) => l.source === picked && l.destination === e.id);
-    return h('button', { type: 'button', class: `node${on ? '' : ' none'}`, 'data-k': `engine-to-${e.id}`, 'aria-pressed': String(on), onclick: () => act('/api/engine-link', { source: picked, destination: e.id, on: !on }, on ? tl('{server} no longer gets decisions from {source}', { server: e.name, source: sourceName(picked) }) : tl('{server} now gets decisions from {source}', { server: e.name, source: sourceName(picked) })) },
+    return h('button', { type: 'button', class: `node${on ? '' : ' none'}`, 'data-to': `engine:${e.id}`, 'data-k': `engine-to-${e.id}`, 'aria-pressed': String(on), onclick: () => act('/api/engine-link', { source: picked, destination: e.id, on: !on }, on ? tl('{server} no longer gets decisions from {source}', { server: e.name, source: sourceName(picked) }) : tl('{server} now gets decisions from {source}', { server: e.name, source: sourceName(picked) })) },
       e.name, h('div', { class: 'small' }, e.error || (on ? tl('receives decisions') : tl('receives nothing'))));
   };
   const size = (id: string) => {
@@ -150,8 +150,12 @@ function drawLines(): void {
   if (!lineBox?.isConnected) return;
   const box = lineBox.getBoundingClientRect(), svg = 'http://www.w3.org/2000/svg';
   const mid = (sel: string, v: string) => { const r = [...document.querySelectorAll<HTMLElement>(`[data-${sel}]`)].find((x) => x.dataset[sel] === v)?.getBoundingClientRect(); return r ? r.top + r.height / 2 - box.top : null; };
-  lineBox.replaceChildren(...[...st.links].sort((a, b) => Number(a.source === picked) - Number(b.source === picked)).flatMap(({ source, server }) => {
-    const y1 = mid('from', source), y2 = mid('to', String(server)), x = box.width - 12;
+  const connections = [
+    ...st.links.map(({ source, server }) => ({ source, target: String(server) })),
+    ...st.engineLinks.map(({ source, destination }) => ({ source, target: `engine:${destination}` })),
+  ];
+  lineBox.replaceChildren(...connections.sort((a, b) => Number(a.source === picked) - Number(b.source === picked)).flatMap(({ source, target }) => {
+    const y1 = mid('from', source), y2 = mid('to', target), x = box.width - 12;
     if (y1 === null || y2 === null || x < 0) return [];
     const path = document.createElementNS(svg, 'path'), tip = document.createElementNS(svg, 'polygon');
     path.setAttribute('d', `M0 ${y1} C${x / 2} ${y1} ${x / 2} ${y2} ${x} ${y2}`);
