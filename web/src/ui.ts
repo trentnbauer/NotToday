@@ -4,14 +4,14 @@ import { lang, locale, tl } from '../../lib/i18n.ts';
 export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string; times: number };
 export type Engine = { id: string; name: string; error: string; answered: number | null; reading?: { lines: number; at: number }; behind?: string };
 export type Allowlist = { source: string; name: string; note: string; entries: { value: string; note: string; until: number }[]; used: boolean };
-export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; seen: number | null; applied: number | null; stopped: number; size: number; held: number; over: number; kind: 'linux' | 'cloudflare' | 'proxmox' | 'unifi'; counts: boolean; problem: string; traffic: boolean; challenge: boolean; paused: boolean; countries: string[]; networks: number; lands: number | null };
+export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; seen: number | null; applied: number | null; stopped: number; size: number; held: number; over: number; kind: 'linux' | 'cloudflare' | 'proxmox' | 'unifi'; counts: boolean; problem: string; traffic: boolean; challenge: boolean; paused: boolean; attack: boolean; countries: string[]; networks: number; lands: number | null };
 export type List = { id: number; name: string; use: 'block' | 'never'; url: string; typed: string; bad: number; read: number | null; error: string; source: string; count: number };
 export type Preview = { count: number; sample: string[]; bad: { line: number; text: string }[]; badCount: number };
 export type Setting = { name: string; group: string; label: string; kind: 'text' | 'secret' | 'switch' | 'number' | 'choice' | 'list'; choices?: string[]; min?: number; max?: number; locked: boolean; set: boolean; value: string; unreadable: boolean };
 export type Account = { who: string; how: string; mustEnrol: boolean; open: boolean; id: number; email: string; name: string; password: boolean; totp: boolean; codes: number; passkeys: { id: string; name: string; at: number }[]; sessions: { id: string; at: number; how: string; ip: string; agent: string; here: boolean }[] };
 export type State = {
   allowlists: Allowlist[]; lists: List[]; presets: { name: string; url: string }[]; alerts: { key: string; text: string; since: number }[]; pace: { hour: number; normal: number };
-  version: string; now: number; blockingOff: boolean; paused: number; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
+  version: string; now: number; blockingOff: boolean; paused: number; attack: number; me: string | null; meHome: boolean; engines: Engine[]; bans: Row[]; servers: Server[]; links: { source: string; server: number }[];
   never: { target: string; note: string }[]; keys: { id: number; name: string; scope: string }[]; history: { at: number; target: string; text: string; who: string }[];
   tunnel: { enabled: boolean; managed: boolean; status: 'off' | 'starting' | 'connected' | 'broken'; since: number; error: string; lines: string[]; problem: string; busy: boolean; host: string; access: boolean; allow: string[] };
   reports: { on: boolean; problem: string; today: number; last: number | null };
@@ -23,7 +23,7 @@ declare global { interface Window { theme: { get(): string; set(c: string): void
 
 /** What people who aren't signed in don't get, so the pages find it empty. */
 const HIDDEN: Partial<State> = {
-  allowlists: [], lists: [], presets: [], servers: [], links: [], never: [], keys: [], history: [], people: [], settings: [], version: '', blockingOff: false, paused: 0, me: null, meHome: false,
+  allowlists: [], lists: [], presets: [], servers: [], links: [], never: [], keys: [], history: [], people: [], settings: [], version: '', blockingOff: false, paused: 0, attack: 0, me: null, meHome: false,
   account: { who: '', how: '', mustEnrol: false, open: false, id: 0, email: '', name: '', password: false, totp: false, codes: 0, passkeys: [], sessions: [] },
 };
 
@@ -122,8 +122,8 @@ export function toast(text: string): void {
   toastTimer = window.setTimeout(() => toastEl?.remove(), 6000);
 }
 
-/** The one dialog. `ok` runs on the main button: it closes the dialog, or shows the error in it. */
-export function dialog(title: string, body: Kid[], action?: { text: string; cls: string; ok: () => Promise<unknown>; cancel?: string }): void {
+/** The one dialog. `ok` runs on the main button: it closes the dialog (not with `stay`), or shows the error in it. */
+export function dialog(title: string, body: Kid[], action?: { text: string; cls: string; ok: () => Promise<unknown>; cancel?: string; stay?: boolean }): void {
   const err = h('p', { class: 'err', role: 'alert' }), from = keyOf(document.activeElement);
   const id = `dialog-title-${document.querySelectorAll('dialog').length}`, close = (): void => d.close();
   const d: HTMLDialogElement = h('dialog', { 'aria-labelledby': id, onclose: () => {
@@ -137,7 +137,8 @@ export function dialog(title: string, body: Kid[], action?: { text: string; cls:
         if (!action) return close();
         const b = d.querySelector<HTMLButtonElement>('[type=submit]')!;
         b.disabled = true;
-        try { await action.ok(); close(); } catch (x) { err.textContent = (x as Error).message; b.disabled = false; }
+        err.textContent = '';
+        try { await action.ok(); if (action.stay) b.disabled = false; else close(); } catch (x) { err.textContent = (x as Error).message; b.disabled = false; }
       },
     }, h('h2', { id }, title), body, err,
     h('div', { class: 'acts' }, action && button(action.cancel ?? tl('Cancel'), close), h('button', { type: 'submit', class: action?.cls ?? 'primary' }, action?.cls === 'danger' && h('span', { role: 'img', 'aria-label': tl('Warning') }, '⚠ '), action?.text ?? tl('Close')))));
@@ -165,7 +166,7 @@ export const country = (code: string) => { try { return code ? new Intl.DisplayN
 export const sourceName = (id: string) => (id === HAND ? tl('Blocked by hand') : st.engines.find((e) => e.id === id)?.name ?? st.lists.find((l) => l.source === id)?.name ?? id);
 export const silent = (s: Server) => !s.seen || st.now - s.seen > 2 * MIN;
 export const status = (s: Server) => !s.seen ? h('span', { class: 'muted' }, tl('Never connected')) : silent(s) ? h('span', { class: 'bad' }, tl('No contact for {time}', { time: span(st.now - s.seen) }))
-  : s.problem ? h('span', { class: 'bad' }, tl('Needs attention')) : s.paused ? h('span', { class: 'bad' }, tl('Paused, not blocking')) : s.mode === 'live' ? h('span', { class: 'ok' }, s.challenge ? tl('Checking for a person') : tl('Blocking')) : h('span', { class: 'muted' }, tl('Test mode, not blocking'));
+  : s.problem ? h('span', { class: 'bad' }, tl('Needs attention')) : s.attack ? h('span', { class: 'bad' }, tl('Attack mode, blocking everyone')) : s.paused ? h('span', { class: 'bad' }, tl('Paused, not blocking')) : s.mode === 'live' ? h('span', { class: 'ok' }, s.challenge ? tl('Checking for a person') : tl('Blocking')) : h('span', { class: 'muted' }, tl('Test mode, not blocking'));
 
 /** A country in the middle of a sentence: English says "the Netherlands". */
 const THE = ['AE', 'BS', 'CD', 'CF', 'CG', 'DO', 'GB', 'GM', 'MV', 'NL', 'PH', 'US'];

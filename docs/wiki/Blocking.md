@@ -181,7 +181,7 @@ CrowdSec collects reports from everyone who runs it. With a key for its CTI (thr
 1. Sign in at [app.crowdsec.net](https://app.crowdsec.net/), open *Settings → CTI API Keys* and make a key. The free plan includes one.
 2. Save it in NotToday under *Settings → General → CrowdSec CTI*, or as `CTI_KEY` in `.env`.
 
-- **The limit.** A free key has [120 questions a month](https://docs.crowdsec.net/u/cti_api/intro). So NotToday only asks when you press the button. It shows the last answer until then, and asks about the same address once a day at most. Answers are kept for 90 days.
+- **The limit.** A free key has [120 questions a month](https://docs.crowdsec.net/u/cti_api/intro). So NotToday only asks when you press the button, or use *Check IP* in the menu under your name. It shows the last answer until then, and asks about the same address once a day at most. Answers are kept for 90 days.
 - **What CrowdSec sees.** The address you ask about, and your key. Nothing else about you or your servers.
 - **It blocks nobody.** It only helps you decide. Networks and home addresses can't be asked about.
 - People who [look without signing in](Sign-in#looking-without-signing-in) see neither the button nor the answers.
@@ -236,6 +236,10 @@ The **Decisions** page shows a notice when:
 - a blocker has reported a problem for 5 minutes, such as a refused API token;
 - a linked list, or the list of a country you block, can't be read.
 
+## Check an address
+
+*Check IP* in the menu under your name says whether an address is blocked, since when and why, or whether it is on one of your lists or the never-block list. From there you can block it, unblock it or see the details. With a [CrowdSec key](#ask-crowdsec-about-an-address), CrowdSec is asked as well.
+
 ## Pause blocking
 
 If something is blocked by mistake, choose *Pause blocking*. It is in the menu under your name, on every page. Every server goes into test mode on its next check, usually within half a minute, and nobody is blocked anywhere. As long as it lasts, every page says so at the top.
@@ -246,6 +250,23 @@ If something is blocked by mistake, choose *Pause blocking*. It is in the menu u
 - A pause survives a restart, and restoring a backup doesn't end or start one. The weekly summary mentions it.
 - A server that can't reach NotToday doesn't hear about the pause, and keeps its last list for up to 4 hours. Stop its blocker instead.
 - Who is kept out of NotToday itself doesn't change. That has a [switch of its own](Protection).
+
+## Attack mode
+
+When you are under attack and the list can't keep up, choose *Under Attack?* in the top bar and confirm. On its next check, usually within half a minute, every server blocks everyone, also servers in test mode. Your websites stop working for visitors until you choose *Turn off attack mode*, which is at the top of every page for as long as it lasts. Then each server goes back to its own list and mode. These still get in:
+
+- home and private addresses;
+- the address of whoever turned it on, when NotToday sees a public one. In IPv6 that is the whole home (its /64);
+- the never-block list, and [allowlists](Alerts#allowlists) you ticked;
+- your other servers, at the address they ask NotToday from, so they hear that it is over.
+
+Answers to connections a server made itself get through too, so it can still download and send mail.
+
+- **Turning it off from outside.** If your address changes, or you reach NotToday through a proxy such as Cloudflare's, you may be shut out as well. Use your home network, or put the proxy's or your VPN's address on the never-block list beforehand. A [Cloudflare Tunnel](Cloudflare-tunnel) keeps working. `BLOCKING_DISABLE=true` in `.env` also ends it.
+- **Engines on other networks.** When NotToday reads an engine over the internet, put NotToday's public address on the never-block list, or the engine's server blocks it meanwhile.
+- **UniFi.** Update the UniFi blocker first. An older one keeps its normal list in attack mode, because its rules would also stop the answers that devices at home are waiting for.
+- CrowdSec's own bouncers aren't run by NotToday, so they only keep blocking what they did.
+- It survives a restart, and restoring a backup doesn't end or start it. The weekly summary mentions it. It can't be combined with a pause.
 
 ## Safety rules
 

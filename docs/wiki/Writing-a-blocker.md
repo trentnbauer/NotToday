@@ -24,6 +24,7 @@ If it can take thousands of networks, or knows by itself which country a visitor
 ## The rules
 
 - Block only when `X-Mode` is `live`.
+- Only stop who starts a connection, never the answers to what the server itself asked for. In [attack mode](Blocking#attack-mode) the list holds almost the whole internet.
 - Check the answer before you use it: the header is there, and every line is an address. A sign-in page is not a list.
 - The list already leaves out private and never-block addresses. Refuse a list that has one anyway.
 - When NotToday can't be reached, keep the last list for 4 hours, then lift everything.

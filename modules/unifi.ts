@@ -41,7 +41,9 @@ export function unifi(url: string, key: string, fingerprint = ''): Call {
 type Site = { id: string; name: string; internalReference: string };
 type Zone = { id: string; name: string };
 type RawList = { id: string; name: string; items?: { value?: string }[] };
-type Policy = { id: string; enabled: boolean; description?: string; source: { zoneId: string; trafficFilter?: { ipAddressFilter?: { trafficMatchingListId?: string } } }; destination: { zoneId: string } };
+type Policy = { id: string; enabled: boolean; description?: string; connectionStateFilter?: string[]; source: { zoneId: string; trafficFilter?: { ipAddressFilter?: { trafficMatchingListId?: string } } }; destination: { zoneId: string } };
+/** Only who starts a connection is stopped. Without this, the answers to what people at home ask for are dropped too: UniFi looks at these policies before its own. */
+const STATES = ['NEW', 'INVALID'];
 /** A list this blocker made. `at`: its policies, by the zone they guard. */
 type List = { id: string; v: 4 | 6; no: number; has: Set<string>; at: Map<string, string> };
 
@@ -70,7 +72,7 @@ export function createUnifi(call: Call, { site = '', now = Date.now, size = SIZE
     for (const p of await all<Policy>(`${base}/firewall/policies`)) {
       if (p.description !== MARK) continue;
       const l = lists.find((x) => x.id === p.source.trafficFilter?.ipAddressFilter?.trafficMatchingListId), to = p.destination.zoneId;
-      if (l && p.enabled && p.source.zoneId === from && zones.some((z) => z.id === to) && !l.at.has(to)) l.at.set(to, p.id);
+      if (l && p.enabled && STATES.every((x) => p.connectionStateFilter?.includes(x)) && p.connectionStateFilter?.length === STATES.length && p.source.zoneId === from && zones.some((z) => z.id === to) && !l.at.has(to)) l.at.set(to, p.id);
       else await call('DELETE', `${base}/firewall/policies/${p.id}`);
     }
   }
@@ -91,7 +93,7 @@ export function createUnifi(call: Call, { site = '', now = Date.now, size = SIZE
       l.has = next;
     }
     for (const z of zones) if (!l.at.has(z.id)) l.at.set(z.id, (await call<{ id: string }>('POST', `${base}/firewall/policies`, {
-      enabled: true, name: `${name} to ${z.name}`, description: MARK, action: { type: 'BLOCK' }, ipProtocolScope: { ipVersion: `IPV${l.v}` }, loggingEnabled: false,
+      enabled: true, name: `${name} to ${z.name}`, description: MARK, action: { type: 'BLOCK' }, ipProtocolScope: { ipVersion: `IPV${l.v}` }, connectionStateFilter: STATES, loggingEnabled: false,
       source: { zoneId: from, trafficFilter: { type: 'IP_ADDRESS', ipAddressFilter: { type: 'TRAFFIC_MATCHING_LIST', matchOpposite: false, trafficMatchingListId: l.id } } }, destination: { zoneId: z.id },
     })).id);
   }

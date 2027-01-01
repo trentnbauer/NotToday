@@ -83,6 +83,8 @@ textarea { width: 100%; padding: 10px 14px; border: 1px solid var(--edge); borde
 .engine { max-width: 190px; }
 :is(.me, .engine) .name { overflow: hidden; text-overflow: ellipsis; }
 .me i { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on); font: 600 14px var(--sans); }
+.attack { border-color: var(--danger); color: var(--danger); }
+.attack[aria-pressed=true] { background: var(--danger-bg); border-color: var(--danger-bg); color: var(--danger-fg); }
 .chevron { flex: none; width: 12px; height: 12px; background: var(--arrow) center / 12px no-repeat; }
 .burger { display: none; }
 .burger > button { width: 44px; padding: 0; justify-content: center; }
@@ -96,6 +98,7 @@ main { padding: 40px 20px 64px; max-width: 1240px; margin: 0 auto; width: 100%; 
 .strap.bad { background: var(--danger-bg); color: var(--danger-fg); }
 .strap > div { max-width: 1240px; margin: 0 auto; padding: 12px 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; }
 .strap p { flex: 1 1 400px; margin: 0; }
+.strap.bad button { border-color: currentColor; }
 .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 32px; }
 .head > div:first-child { flex: 1 1 400px; min-width: 0; }
 .head h1 + * { margin-top: 12px; max-width: 760px; }
@@ -319,7 +322,10 @@ p + .bar { margin-top: 24px; }
   h1 { font-size: 36px; }
   h2 { font-size: 24px; }
   main { padding-top: 32px; }
-  .top-bar { padding: 14px 16px; }
+  .top-bar { padding: 14px 16px; gap: 6px; }
+  .top-bar :is(.engine, .attack) { padding: 0 11px; font-size: 14px; }
+  .menu:has(> .engine) { flex: 0 1 auto; min-width: 0; }
+  .engine { width: 100%; }
   .me .name { display: none; }
   .me { padding-right: 10px; }
   .stage h1, .stage h1:has(.long) { font-size: 44px; }

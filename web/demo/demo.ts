@@ -3,6 +3,7 @@
 import { tl } from '../../lib/i18n.ts';
 import type { View } from '../src/traffic.ts';
 import { country, type State } from '../src/ui.ts';
+import type { Checked } from '../../server/bans.ts';
 import type { Attack, Detail } from '../../server/attacks.ts';
 import type { Cti } from '../../server/cti.ts';
 
@@ -28,6 +29,7 @@ const LINES: Record<string, [string, string][]> = {
 
 export function createDemo({ made, answers, attacks, stops }: Demo, start = Date.now()) {
   const all = shift(answers, start - made), alerts = shift(attacks, start - made), halted = shift(stops, start - made), state = all['/api/state'] as State & { now: number };
+  const before = new Map<number, State['servers'][number]>(); // the servers as they were before attack mode
   const known = new Map<string, number>(); // addresses CrowdSec was asked about
   const note = (target: string, text: string) => state.history.unshift({ at: Date.now(), target, text, who: state.account.who } as State['history'][number]);
   const lift = (target: string) => { const had = state.bans.some((b) => b.value === target); state.bans = state.bans.filter((b) => b.value !== target); if (had) note(target, 'Unblocked'); return { lifted: had ? [target] : [] }; };
@@ -75,6 +77,18 @@ export function createDemo({ made, answers, attacks, stops }: Demo, start = Date
       for (const s of state.servers) if (on ? s.mode === 'live' : s.paused) { s.mode = on ? 'test' : 'live'; s.paused = on; }
       state.paused = on ? Date.now() : 0;
       note('', on ? 'Blocking paused on every server' : 'Blocking resumed');
+    },
+    '/api/attack': (b) => {
+      const on = b.on === true;
+      if (on && state.paused) { edits['/api/pause']({ on: false }); }
+      for (const s of state.servers) if (on) { before.set(s.id, { ...s }); s.attack = true; s.mode = 'live'; s.size = s.applied = 380; s.held = s.over = 0; } else { Object.assign(s, before.get(s.id)); }
+      state.attack = on ? Date.now() : 0;
+      note('', on ? 'Attack mode turned on' : 'Attack mode turned off');
+    },
+    '/api/check': (b): Checked => {
+      const value = String(b.target ?? '').trim();
+      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(value)) throw new Error(tl('That isn’t an IP address. Write it like 203.0.113.67.'));
+      return { value, home: /^(10|127|192\.168)\./.test(value), never: state.never.some((n) => n.target === value), bans: state.bans.filter((x) => x.value === value), lists: [] };
     },
     '/api/servers/mode': (b) => { const s = server(b.id); s.paused = false; s.mode = b.live === true ? 'live' : 'test'; note(s.name, s.mode === 'live' ? 'Started blocking' : 'Back to test mode'); },
     '/api/servers/challenge': (b) => { const s = server(b.id); s.challenge = b.on === true; note(s.name, s.challenge ? 'Now checks for a person instead of blocking' : 'Blocks again, without a check for a person'); },

@@ -7,7 +7,7 @@ project="smoke-$RANDOM"
 export APP_IMAGE APP_PORT="${APP_PORT:-3999}"
 cleanup() { docker compose -p "$project" down -v >/dev/null 2>&1 || true; }
 trap cleanup EXIT
-docker compose -p "$project" up -d --no-build
+docker compose -p "$project" up -d --no-build app   # the CrowdSec engine next to it has docker/protect/test.sh
 id="$(docker compose -p "$project" ps -q app)"
 for _ in $(seq 90); do
   health="$(docker inspect -f '{{.State.Health.Status}}' "$id" 2>/dev/null || echo none)"

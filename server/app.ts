@@ -7,7 +7,7 @@ import { inLang, lang, langContext, langOf, locale, localeFor, resolveLang, tl, 
 import { formatNet, isPrivate, type Net, parseNet } from '../lib/net.ts';
 import { type Accounts, createAccounts, type Session } from './accounts.ts';
 import { newKey, sha256, visitor } from './auth.ts';
-import { activeBans, actor, block, BY_HAND, CAN_ASK, KINDS, listFor, log, pause, pausedSince, type Server, unblock, UserError } from './bans.ts';
+import { activeBans, actor, attackMode, block, BY_HAND, CAN_ASK, check, everyone, inAttack, KINDS, listFor, log, pause, pausedSince, type Server, setAttackMode, unblock, UserError } from './bans.ts';
 import { allowlists, useAllowlist } from './allowlists.ts';
 import { attack, attacks } from './attacks.ts';
 import { type Countries, createCountries } from './countries.ts';
@@ -95,7 +95,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
   const accounts = createAccounts(db, settings), oidc = createOidc(settings, doFetch), turnstile = createTurnstile(settings, doFetch, started);
   const open = createOpen(db, engines), openTo = (route: string) => settings.on('PUBLIC_VIEW') && accounts.configured() && open.has(route);
   const servers = () => db.prepare('SELECT * FROM servers ORDER BY name').all() as Server[];
-  const mode = (s: Server) => (blockingOff || pausedSince(db) ? 'test' : s.mode); // BLOCKING_DISABLE, the way back in, and the pause button
+  const attacked = (s: Server) => !blockingOff && inAttack(db, s);
+  const mode = (s: Server) => (blockingOff || pausedSince(db) ? 'test' : attacked(s) ? 'live' : s.mode); // BLOCKING_DISABLE, the way back in, then the pause button and attack mode
   /** Blocks again when blocking is resumed. */
   const isPaused = (s: Server) => !blockingOff && s.mode === 'live' && !!pausedSince(db);
   const server = (id: unknown): Server => {
@@ -114,13 +115,13 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
 
   const state = (me: Net | null, s: Session) => (s.mustEnrol ? { version, now: Date.now(), account: accounts.account(s) } : {
     account: accounts.account(s), people: accounts.people(), settings: settings.view(), tunnel: tunnel.view(), honeypot: honeypot.view(), reports: reports.view(),
-    version, now: Date.now(), blockingOff, paused: pausedSince(db),
+    version, now: Date.now(), blockingOff, paused: pausedSince(db), attack: attackMode(db)?.at ?? 0,
     me: me && formatNet(me), meHome: !!me && isPrivate(me),
     engines: engines.map(({ id, name, error, answered, reading, behind }) => ({ id, name, error, answered, reading, behind })),
     bans: activeBans(db),
     servers: servers().map((s) => {
-      const { entries, held, over } = listFor(db, s);
-      return { id: s.id, name: s.name, mode: mode(s), paused: isPaused(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem, traffic: !!s.traffic, challenge: !!s.challenge, ...countries.view(s) };
+      const { entries, held, over } = attacked(s) ? { ...everyone(db, s), held: 0 } : listFor(db, s);
+      return { id: s.id, name: s.name, mode: mode(s), paused: isPaused(s), attack: attacked(s), max: s.max, seen: s.seen, applied: s.applied, stopped: s.day === today() ? s.stopped : 0, size: entries.length, held, over, kind: s.kind, counts: !!s.counts, problem: s.problem, traffic: !!s.traffic, challenge: !!s.challenge, ...countries.view(s) };
     }),
     lists: allLists(db).map(({ entries, ...l }) => ({ ...l, source: sourceOf(l.id), count: (JSON.parse(entries) as string[]).length })),
     presets: PRESETS, allowlists: allowlists(db),
@@ -164,9 +165,16 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       if (typeof b.on !== 'boolean') throw new UserError(tx('Say whether to pause or to resume.'));
       pause(db, b.on);
     },
+    'POST /api/attack': (b, me) => {
+      if (typeof b.on !== 'boolean') throw new UserError(tx('Say whether to turn attack mode on or off.'));
+      if (b.on && blockingOff) throw new UserError(tx('Blocking is switched off by BLOCKING_DISABLE in .env.'), 409);
+      setAttackMode(db, b.on, me);
+    },
+    'POST /api/check': (b) => check(db, b.target),
     'POST /api/servers/mode': (b) => {
       const s = server(b.id), to = b.live === true ? 'live' : 'test';
       if (blockingOff) throw new UserError(tx('Blocking is switched off by BLOCKING_DISABLE in .env.'), 409);
+      if (attackMode(db)) throw new UserError(tx('Turn off attack mode first.'), 409);
       if (to === 'live' && pausedSince(db)) throw new UserError(tx('Blocking is paused. Resume it first.'), 409);
       db.prepare('UPDATE servers SET mode = ? WHERE id = ?').run(to, s.id);
       log(db, s.name, to === 'live' ? tx('Started blocking') : tx('Back to test mode'));
@@ -296,6 +304,14 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     switch (route) {
       case 'GET /api/v1/blocklist': {
         allow('module');
+        // Where it asks from, so attack mode on the others lets it in, and whether this blocker is new enough for attack mode.
+        const addr = me && !isPrivate(me) ? formatNet(me) : '', able = Number(req.headers['x-can'] === 'attack');
+        if (addr !== module!.addr || able !== module!.able) db.prepare('UPDATE servers SET addr = ?, able = ? WHERE id = ?').run(addr, able, module!.id);
+        if (attacked({ ...module!, able })) { // the list it had stays noted, so the safety stop picks up where it was
+          db.prepare('UPDATE servers SET seen = ? WHERE id = ?').run(Date.now(), module!.id);
+          res.writeHead(200, { 'content-type': 'text/plain', 'x-mode': 'live', ...(module!.traffic ? { 'x-traffic': 'on' } : {}) }).end(everyone(db, module!).entries.map((x) => `${x}\n`).join(''));
+          return;
+        }
         const { entries } = listFor(db, module!), lands = countries.list(module!);
         db.prepare('UPDATE servers SET served = ?, seen = ? WHERE id = ?').run(JSON.stringify(entries), Date.now(), module!.id);
         res.writeHead(200, { 'content-type': 'text/plain', 'x-mode': mode(module!), ...(module!.traffic ? { 'x-traffic': 'on' } : {}), ...(module!.challenge ? { 'x-action': 'challenge' } : {}), ...(lands ? { 'x-countries': lands.version } : {}) }).end(entries.map((x) => `${x}\n`).join(''));

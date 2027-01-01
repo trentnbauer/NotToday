@@ -16,7 +16,7 @@ export class UserError extends Error {
 export const BY_HAND = '@hand';
 export type Ban = { source: string; value: string; until: number; since: number; reason: string; scenario: string; attempts: number; country: string };
 export type Row = { value: string; until: number; since: number; reasons: string[]; scenarios: string[]; sources: string[]; attempts: number; country: string; times: number };
-export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; served: string; seen: number | null; applied: number | null; stopped: number; day: string | null; kind: string; counts: number; problem: string; trouble: number | null; traffic: number; challenge: number; countries: string; lands: number | null };
+export type Server = { id: number; name: string; mode: 'test' | 'live'; max: number; served: string; seen: number | null; applied: number | null; stopped: number; day: string | null; kind: string; counts: number; problem: string; trouble: number | null; traffic: number; challenge: number; countries: string; lands: number | null; addr: string; able: number };
 /** What can do the blocking: a server's own firewall, or a service with a blocker of its own (modules/). */
 export const KINDS = ['linux', 'cloudflare', 'proxmox', 'unifi'];
 /** Which of them can show a web page, so they can check for a person instead of blocking. A firewall works before there is any page. */
@@ -35,9 +35,35 @@ export function log(db: DatabaseSync, target: string, text: string, who = actor.
 export const pausedSince = (db: DatabaseSync) => Number((db.prepare("SELECT value FROM settings WHERE name = 'state:paused'").get() as { value: string } | undefined)?.value ?? 0);
 export function pause(db: DatabaseSync, on: boolean): void {
   if (on === !!pausedSince(db)) return;
+  if (on && attackMode(db)) throw new UserError(tx('Turn off attack mode first.'), 409);
   if (on) db.prepare("INSERT INTO settings VALUES ('state:paused', ?)").run(String(Date.now()));
   else db.exec("DELETE FROM settings WHERE name = 'state:paused'");
   log(db, '', on ? tx('Blocking paused on every server') : tx('Blocking resumed'));
+}
+
+/** Attack mode: every server blocks everyone. Since when, and who turned it on from where, or null. Servers keep their own mode and list, as with a pause. */
+export const attackMode = (db: DatabaseSync): { at: number; me: string } | null => JSON.parse((db.prepare("SELECT value FROM settings WHERE name = 'state:attack'").get() as { value: string } | undefined)?.value ?? 'null');
+export function setAttackMode(db: DatabaseSync, on: boolean, me: Net | null): void {
+  if (on === !!attackMode(db)) return;
+  if (on) { pause(db, false); db.prepare("INSERT INTO settings VALUES ('state:attack', ?)").run(JSON.stringify({ at: Date.now(), me: me && !isPrivate(me) ? formatNet(me) : '' })); }
+  else db.exec("DELETE FROM settings WHERE name = 'state:attack'");
+  log(db, '', on ? tx('Attack mode turned on') : tx('Attack mode turned off'));
+}
+/** A UniFi blocker from before attack mode would also stop the answers to what people at home ask for, so it keeps its own list. */
+export const inAttack = (db: DatabaseSync, s: Server): boolean => !!attackMode(db) && (s.kind !== 'unifi' || !!s.able);
+
+/** The whole internet, in the biggest networks a blocker takes: every public /8, and the /16s that IANA has given out of IPv6. */
+const V6 = ['2001', '2002', '2003', '2610', '2620', ...['240', '241', '260', '263', '280', '2a0', '2a1', '2c0'].flatMap((x) => Array.from({ length: 16 }, (_, i) => x + i.toString(16)))];
+const EVERYONE = [...Array.from({ length: 223 }, (_, i) => `${i + 1}.0.0.0/8`), ...V6.map((x) => `${x}::/16`)].map((x) => parseNet(x)!);
+/** One home has a whole /64 in IPv6, and its devices change address within it. */
+const homeOf = (ip: string): Net[] => { const n = parseNet(ip); return n ? [n.v === 6 && n.len > 64 ? parseNet(`${ip.split('/')[0]}/64`)! : n] : []; };
+/** What a server blocks in attack mode: everyone, except who turned it on, the never-block list, and the other servers, or they could not hear that it is over. */
+export function everyone(db: DatabaseSync, server: Server): { entries: string[]; over: number } {
+  const servers = (db.prepare("SELECT addr FROM servers WHERE addr <> ''").all() as { addr: string }[]).map((x) => x.addr);
+  const allowed = allowIndex([...PRIVATE, ...neverNets(db), ...[attackMode(db)?.me ?? '', ...servers].flatMap(homeOf)]);
+  // The biggest first: when a server can't take them all, the smallest holes stay open.
+  const all = EVERYONE.flatMap((net) => subtract(net, allowed(net))).sort((a, b) => a.len / (a.v === 4 ? 1 : 2) - b.len / (b.v === 4 ? 1 : 2)).map(formatNet);
+  return { entries: all.slice(0, server.max), over: Math.max(0, all.length - server.max) };
 }
 
 const DAY = 24 * 3_600_000, STEPS = [1, 7, 30];
@@ -84,6 +110,18 @@ export function listFor(db: DatabaseSync, server: Server): { entries: string[]; 
   if (!many && !big) return { entries: wanted, wanted, held: 0, over };
   const entries = wanted.filter((x) => served.has(x) || (!many && sizeOf(x) < WIDE));
   return { entries, wanted, held: wanted.length - entries.length, over };
+}
+
+export type Checked = { value: string; home: boolean; never: boolean; bans: Row[]; lists: string[] };
+/** Whether an address is blocked, and by what: bans that cover it, and block lists that hold it. */
+export function check(db: DatabaseSync, target: unknown): Checked {
+  const net = parseNet(String(target ?? ''));
+  if (!net || net.len !== (net.v === 4 ? 32 : 128)) throw new UserError(tx('That isn’t an IP address. Write it like 203.0.113.67.'));
+  const covers = (x: Net | null) => !!x && contains(x, net);
+  return {
+    value: formatNet(net), home: isPrivate(net), never: neverNets(db).some(covers),
+    bans: activeBans(db).filter((b) => covers(parseNet(b.value))), lists: allLists(db).filter((l) => l.use === 'block' && netsOf(l).some(covers)).map((l) => l.name),
+  };
 }
 
 /** Bans an address or network by hand. `me` is the address of whoever asks: nobody can block themselves. */
