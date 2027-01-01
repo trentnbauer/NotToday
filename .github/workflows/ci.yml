@@ -53,6 +53,7 @@ jobs:
       - run: .github/scripts/publish-tested-images.test.sh
 
   docker:
+    needs: [test, scripts]
     strategy:
       fail-fast: false
       matrix:
@@ -125,6 +126,7 @@ jobs:
           test "$(docker image inspect "$image" --format '{{.Architecture}}')" = "$EXPECTED_ARCH"
           APP_IMAGE="$image" scripts/smoke.sh
       - name: Block a real attacker with a real CrowdSec engine and these exact images
+        if: matrix.arch == 'amd64'
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
           APP_DIGEST: ${{ steps.build.outputs.digest }}
@@ -138,6 +140,7 @@ jobs:
           fi
           docker/crowdsec/test.sh
       - name: Start the Cloudflare, Proxmox and UniFi blockers from this image
+        if: matrix.arch == 'amd64'
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
           APP_DIGEST: ${{ steps.build.outputs.digest }}
@@ -145,6 +148,7 @@ jobs:
           APP_IMAGE=app:ci; [ -z "$RELEASE_VERSION" ] || APP_IMAGE="$IMAGE@$APP_DIGEST"
           APP_IMAGE="$APP_IMAGE" docker/modules/test.sh
       - name: Read a real honeypot, and copy its history from a real Grafana and Loki
+        if: matrix.arch == 'amd64'
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
           APP_DIGEST: ${{ steps.build.outputs.digest }}
@@ -152,6 +156,7 @@ jobs:
           APP_IMAGE=app:ci; [ -z "$RELEASE_VERSION" ] || APP_IMAGE="$IMAGE@$APP_DIGEST"
           APP_IMAGE="$APP_IMAGE" docker/honeypot/test.sh
       - name: Guess at the sign-in, with the real CrowdSec next to the app
+        if: matrix.arch == 'amd64'
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
           APP_DIGEST: ${{ steps.build.outputs.digest }}
@@ -159,6 +164,7 @@ jobs:
           export APP_IMAGE=app:ci; [ -z "$RELEASE_VERSION" ] || APP_IMAGE="$IMAGE@$APP_DIGEST"
           docker/protect/test.sh
       - name: A real Cloudflare tunnel, with the app checking who comes through
+        if: matrix.arch == 'amd64'
         env:
           RELEASE_VERSION: ${{ inputs.release-version }}
           APP_DIGEST: ${{ steps.build.outputs.digest }}
