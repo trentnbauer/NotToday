@@ -2,7 +2,6 @@
 services:
   blocker-routeros:
     image: ${APP_IMAGE:-ghcr.io/trentnbauer/nottoday:latest}
-    init: true
     restart: unless-stopped
     stop_grace_period: 2m
     read_only: true

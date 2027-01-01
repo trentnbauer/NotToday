@@ -4,7 +4,6 @@ services:
     # A published release by default. Set APP_IMAGE in .env to pin a version, or to app:local to run `docker compose up --build`.
     image: ${APP_IMAGE:-ghcr.io/trentnbauer/nottoday:latest}
     build: .
-    init: true
     restart: unless-stopped
     stop_grace_period: 15s
     read_only: true

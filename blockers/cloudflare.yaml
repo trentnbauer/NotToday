@@ -4,7 +4,6 @@ services:
   blocker-cloudflare:
     # NotToday's own image, running only this blocker.
     image: ${APP_IMAGE:-ghcr.io/trentnbauer/nottoday:latest}
-    init: true
     restart: unless-stopped
     stop_grace_period: 2m   # time to lift every block
     read_only: true
