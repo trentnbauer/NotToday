@@ -127,6 +127,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     presets: PRESETS, allowlists: allowlists(db),
     alerts: openAlerts(db), pace: pace(db),
     links: db.prepare('SELECT source, server FROM links').all(),
+    engineLinks: db.prepare('SELECT source, destination FROM engine_links').all(),
     never: db.prepare('SELECT target, note FROM never ORDER BY target').all(),
     keys: db.prepare('SELECT id, name, scope FROM keys ORDER BY name').all(),
     history: db.prepare('SELECT at, target, text, who FROM history ORDER BY id DESC LIMIT 200').all(),
@@ -204,6 +205,14 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/traffic': (b) => traffic.view(b),
     'GET /api/traffic': () => traffic.view({}), // the demo's copy of the page
     'GET /api/forecast': () => forecast(db),
+    'POST /api/engine-link': (b) => {
+      const source = String(b.source ?? ''), destination = String(b.destination ?? '');
+      if (!engines.some((e) => e.id === source) || !engines.some((e) => e.id === destination) || source === destination) throw new UserError(tx('Choose two different CrowdSec engines.'));
+      if (b.on === true) db.prepare('INSERT OR IGNORE INTO engine_links VALUES (?, ?)').run(source, destination);
+      else db.prepare('DELETE FROM engine_links WHERE source = ? AND destination = ?').run(source, destination);
+      const from = engines.find((e) => e.id === source)!.name, to = engines.find((e) => e.id === destination)!.name;
+      log(db, to, b.on === true ? tx('Now gets decisions from {source}', { source: from }) : tx('No longer gets decisions from {source}', { source: from }));
+    },
     'POST /api/link': (b) => {
       const s = server(b.server), source = String(b.source);
       const from = source === BY_HAND ? tx('Blocked by hand') : engines.find((e) => e.id === source)?.name ?? allLists(db).find((l) => l.use === 'block' && sourceOf(l.id) === source)?.name;
