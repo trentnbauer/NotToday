@@ -46,7 +46,6 @@ services:
       app:
         condition: service_healthy
     entrypoint: ["/bin/bash", "/protection/config/start.sh"]
-    security_opt: ["no-new-privileges:${NO_NEW_PRIVILEGES:-true}"]
     environment:
       TZ: ${TZ:-Etc/UTC}
       CUSTOM_HOSTNAME: NotToday
