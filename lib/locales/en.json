@@ -156,7 +156,7 @@
  "Add software": "Add software",
  "Add software you run": "Add software you run",
  "Add someone": "Add someone",
- "Add this line to the end of ~/.ssh/authorized_keys for that login, on the honeypot. It lets NotToday read the two logs and nothing else. If you change the folder above, save it first and use the new line.": "Add this line to the end of ~/.ssh/authorized_keys for that login, on the honeypot. It lets NotToday read the two logs and nothing else. If you change the folder above, save it first and use the new line.",
+ "Add this line to the end of ~/.ssh/authorized_keys for that login, on the honeypot. It lets NotToday read only the files listed above. If you change the file list, save it first and use the new line.": "Add this line to the end of ~/.ssh/authorized_keys for that login, on the honeypot. It lets NotToday read only the files listed above. If you change the file list, save it first and use the new line.",
  "Add yourself under People. Then you can use a second step, and leave APP_PASSWORD empty.": "Add yourself under People. Then you can use a second step, and leave APP_PASSWORD empty.",
  "Added {date}": "Added {date}",
  "Added to the never-block list": "Added to the never-block list",
