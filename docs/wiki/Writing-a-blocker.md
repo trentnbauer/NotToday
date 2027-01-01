@@ -55,7 +55,7 @@ An error you throw is shown as the problem and tried again a minute later. `need
 Then:
 
 1. Add its name to `KINDS` in `server/bans.ts` and `web/src/ui.ts`, and its settings to `EXTRA` in `web/src/main.ts`, where the table names it too. Then run `npm run i18n`.
-2. Copy `compose.proxmox.yaml` for it, and add it to `ci.yml` and `docker/modules/test.sh`. It runs from NotToday's own image, so there is nothing else to publish.
+2. Copy `blockers/proxmox.yaml` for it, and add it to `docker/modules/test.sh`. It runs from NotToday's own image, so there is nothing else to publish.
 3. Test it in `modules/modules.test.ts` against a pretend firewall that keeps what it is told, including the case where a mistake would lock someone out.
 4. Describe it on the [Blocking](Blocking) page, and say what it was tested on.
 

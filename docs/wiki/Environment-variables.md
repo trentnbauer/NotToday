@@ -118,7 +118,7 @@ Also under *Settings → Phone alerts*. See [Phone alerts](Phone-alerts).
 
 ## The blocker
 
-These go in `.env` next to `compose.blocker.yaml`, on each server that blocks. NotToday shows the first two when you add a server.
+These go in `.env` next to `linux.yaml`, on each server that blocks. NotToday shows the first two when you add a server.
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -127,14 +127,14 @@ These go in `.env` next to `compose.blocker.yaml`, on each server that blocks. N
 | `BLOCKER_IMAGE` | `ghcr.io/trentnbauer/nottoday-blocker:latest` | The image to run. |
 | `TZ`, `NO_NEW_PRIVILEGES` | as above | As above. |
 
-The Cloudflare blocker, next to `compose.cloudflare.yaml`, takes the two `NOTTODAY_` lines and:
+The Cloudflare blocker, next to `cloudflare.yaml`, takes the two `NOTTODAY_` lines and:
 
 | Variable | Default | What it does |
 |---|---|---|
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | none | See [Blocking](Blocking#websites-behind-cloudflare) for the permissions. A token of its own is safer than sharing the tunnel's. |
 | `CLOUDFLARE_DOMAINS` | none | The domains to block on, with commas between them. |
 
-The Proxmox blocker, next to `compose.proxmox.yaml`, takes the two `NOTTODAY_` lines and:
+The Proxmox blocker, next to `proxmox.yaml`, takes the two `NOTTODAY_` lines and:
 
 | Variable | Default | What it does |
 |---|---|---|
@@ -142,7 +142,7 @@ The Proxmox blocker, next to `compose.proxmox.yaml`, takes the two `NOTTODAY_` l
 | `PROXMOX_TOKEN_ID`, `PROXMOX_TOKEN_SECRET` | none | The API token. See [Blocking](Blocking#every-machine-on-proxmox-ve). |
 | `PROXMOX_FINGERPRINT` | none | The SHA-256 fingerprint of the host's certificate, when it isn't one that is trusted everywhere. |
 
-The UniFi blocker, next to `compose.unifi.yaml`, takes the two `NOTTODAY_` lines and:
+The UniFi blocker, next to `unifi.yaml`, takes the two `NOTTODAY_` lines and:
 
 | Variable | Default | What it does |
 |---|---|---|

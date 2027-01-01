@@ -1,5 +1,5 @@
 # The Cloudflare blocker, for websites behind Cloudflare. Run it once, anywhere that reaches NotToday and the internet. It needs a .env
-# file next to it with the lines NotToday shows when you add a server of this kind, then: docker compose -f compose.cloudflare.yaml up -d
+# file next to it with the lines NotToday shows when you add a server of this kind, then: docker compose -f cloudflare.yaml up -d
 services:
   blocker-cloudflare:
     # NotToday's own image, running only this blocker.

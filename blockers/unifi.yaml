@@ -1,5 +1,5 @@
 # The UniFi blocker, for a whole network behind a UniFi gateway. Run it once, anywhere that reaches NotToday and the console. It needs a .env
-# file next to it with the lines NotToday shows when you add a server of this kind, then: docker compose -f compose.unifi.yaml up -d
+# file next to it with the lines NotToday shows when you add a server of this kind, then: docker compose -f unifi.yaml up -d
 services:
   blocker-unifi:
     # NotToday's own image, running only this blocker.

@@ -27,7 +27,7 @@ Press *Restore* next to a backup. NotToday first makes a backup of how things ar
 
 3. Restore it under *Settings → Backups*.
 4. Enter the keys and passwords again, or carry them over with the [env file](Env-file). The engines are in `.env`, not in the backup.
-5. If NotToday's address changed, change `NOTTODAY_URL` in the `.env` of every blocker and run `docker compose -f compose.blocker.yaml up -d` there. The keys still work. Until then those servers keep their last list for 4 hours, and then block nobody.
+5. If NotToday's address changed, change `NOTTODAY_URL` in the `.env` of every blocker and run `docker compose -f linux.yaml up -d` there (or the file that blocker uses, such as `cloudflare.yaml`). The keys still work. Until then those servers keep their last list for 4 hours, and then block nobody.
 6. If it reads a [honeypot](Honeypot), add the new line there.
 
 To keep copies on another machine, back up the `backups` volume with whatever you use for the rest of that server.

@@ -9,8 +9,8 @@ NotToday reads the bans from your CrowdSec engines every 10 seconds and works ou
 3. On that server, put the two lines in a `.env` file and start the blocker next to it:
 
    ```bash
-   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/compose.blocker.yaml
-   docker compose -f compose.blocker.yaml up -d
+   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/blockers/linux.yaml
+   docker compose -f linux.yaml up -d
    ```
 
 4. On the **Servers** page, choose which engines share their bans with it.
@@ -37,8 +37,8 @@ One blocker covers every domain on your Cloudflare account. It runs on any machi
 3. Put the lines it shows in `.env`, with the token, your account ID (in the dashboard's address, after `dash.cloudflare.com/`) and your domains with commas between them. Then:
 
    ```bash
-   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/compose.cloudflare.yaml
-   docker compose -f compose.cloudflare.yaml up -d
+   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/blockers/cloudflare.yaml
+   docker compose -f cloudflare.yaml up -d
    ```
 
 4. Share engines with it and start blocking, as with any server.
@@ -82,8 +82,8 @@ One blocker covers every host, virtual machine and container of a cluster, throu
    - `PROXMOX_FINGERPRINT`: the SHA-256 fingerprint of the host's certificate, unless it has a trusted one. `pvenode cert info` shows it.
 
    ```bash
-   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/compose.proxmox.yaml
-   docker compose -f compose.proxmox.yaml up -d
+   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/blockers/proxmox.yaml
+   docker compose -f proxmox.yaml up -d
    ```
 
 4. Share engines with it. In test mode it writes nothing at Proxmox. *Start blocking* when you are ready.
@@ -113,8 +113,8 @@ One blocker covers everything behind a UniFi gateway. It uses UniFi's official A
    ```
 
    ```bash
-   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/compose.unifi.yaml
-   docker compose -f compose.unifi.yaml up -d
+   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/blockers/unifi.yaml
+   docker compose -f unifi.yaml up -d
    ```
 
 4. Share engines with it. In test mode it writes nothing at UniFi. *Start blocking* when you are ready.
