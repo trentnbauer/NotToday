@@ -1,5 +1,5 @@
 # The Proxmox blocker, for every machine of a Proxmox VE cluster. Run it once, anywhere that reaches NotToday and Proxmox. It needs a .env
-# file next to it with the lines NotToday shows when you add a server of this kind, then: docker compose -f compose.proxmox.yaml up -d
+# file next to it with the lines NotToday shows when you add a server of this kind, then: docker compose -f proxmox.yaml up -d
 services:
   blocker-proxmox:
     # NotToday's own image, running only this blocker.
