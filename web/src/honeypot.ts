@@ -207,7 +207,7 @@ export function honeypotSettings(): Kid[] {
       const legacy = st.settings.find((x) => x.name === 'HONEYPOT_LOGS')?.value || '/var/lib/docker/volumes/honeypot_logs/_data';
       let paths: string[] = [];
       try { const parsed: unknown = JSON.parse(saved); if (Array.isArray(parsed)) paths = parsed.filter((x): x is string => typeof x === 'string'); } catch { /* use the previous folder setting */ }
-      if (!paths.length) paths = ['cowrie.json', 'opencanary.json'].map((name) => \`\${legacy.replace(/\/+$/, '')}/\${name}\`);
+      if (!paths.length) paths = ['cowrie.json', 'opencanary.json'].map((name) => legacy.replace(/\/+$/, '') + '/' + name);
       const rows = h('div', {});
       const add = (value = '') => {
         const input = h('input', { required: true, autocomplete: 'off', value, placeholder: '/var/lib/docker/volumes/honeypot_logs/_data/cowrie.json', 'aria-label': tl('Log file path') });
