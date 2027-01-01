@@ -15,8 +15,8 @@ function facts(r: Report): HTMLElement {
     row(tl('Network'), r.network), row(tl('Host name'), r.host), row(tl('First reported'), r.first ? when(r.first) : ''), row(tl('Last reported'), r.last ? when(r.last) : ''));
 }
 
-/** Shows the kept answer, and a button that asks CrowdSec. Nothing for a network: CrowdSec knows single addresses. */
-export function ctiPart(target: string): Kid {
+/** Shows the kept answer, and a button that asks CrowdSec, or with `now` asks by itself. Nothing for a network: CrowdSec knows single addresses. */
+export function ctiPart(target: string, now = false): Kid {
   if (target.includes('/')) return null;
   const box = h('div', { role: 'status' }), err = h('p', { class: 'bad small', role: 'alert' });
   const show = (c: Cti) => {
@@ -30,6 +30,6 @@ export function ctiPart(target: string): Kid {
     ].filter((x) => !!x) as Node[]);
   };
   const part = h('section', { class: 'cti', hidden: true }, h('h3', {}, tl('What CrowdSec knows')), box, err);
-  api<Cti>('/api/cti', { target }).then((c) => { show(c); part.hidden = false; }, () => { /* a home address: nothing to ask */ });
+  api<Cti>('/api/cti', { target }).then((c) => { show(c); part.hidden = false; if (now && c.set) box.querySelector('button')?.click(); }, () => { /* a home address: nothing to ask */ });
   return part;
 }

@@ -295,7 +295,7 @@ test('UniFi: blocks from the internet to every zone only when live, and leaves o
   assert.deepEqual(u.lists.slice(1).map((l) => [l.name, l.type, l.items]), [
     ['NotToday IPv4 1', 'IPV4_ADDRESSES', [{ type: 'IP_ADDRESS', value: '203.0.113.1' }, { type: 'SUBNET', value: '198.51.100.0/24' }]],
     ['NotToday IPv6 1', 'IPV6_ADDRESSES', [{ type: 'IP_ADDRESS', value: '2001:db8::1' }]]]);
-  assert.deepEqual(u.policies.slice(1).map((p) => [p.name, p.action.type, p.enabled, p.source.zoneId, p.destination.zoneId, p.ipProtocolScope.ipVersion]), [4, 6].flatMap((v) => ['Internal', 'Gateway'].map((z) => [`NotToday IPv${v} 1 to ${z}`, 'BLOCK', true, 'z-External', `z-${z}`, `IPV${v}`])));
+  assert.deepEqual(u.policies.slice(1).map((p) => [p.name, p.action.type, p.enabled, p.source.zoneId, p.destination.zoneId, p.ipProtocolScope.ipVersion, p.connectionStateFilter.join()]), [4, 6].flatMap((v) => ['Internal', 'Gateway'].map((z) => [`NotToday IPv${v} 1 to ${z}`, 'BLOCK', true, 'z-External', `z-${z}`, `IPV${v}`, 'NEW,INVALID'])));
   const n = u.calls.length;
   await b.sync(all, true); now += 61_000; await b.sync(all, true);
   assert.equal(u.calls.length, n); // nothing changed, nothing written
@@ -308,7 +308,7 @@ test('UniFi: blocks from the internet to every zone only when live, and leaves o
   assert.deepEqual([u.lists.map((l) => l.id), u.policies.map((p) => p.id)], [['own'], ['mine']]);
 });
 
-test('UniFi: more than one list holds, one ban changes one list, and a new zone or a switched-off policy is put right', async () => {
+test('UniFi: more than one list holds, one ban changes one list, and a new zone or a switched-off or older policy is put right', async () => {
   const u = pretendUnifi(); let now = 1e12;
   const b = createUnifi(u.call, { now: () => now, size: 2 }), ip = (i: number) => `203.0.113.${i}`, held = () => u.lists.map((l) => l.items.map((x: Row) => Number(x.value.split('.')[3])));
   assert.equal((await b.sync([1, 2, 3, 4, 5].map(ip), true)).applied, 5);
@@ -316,9 +316,9 @@ test('UniFi: more than one list holds, one ban changes one list, and a new zone 
   u.calls.length = 0; now += 61_000;
   assert.equal((await b.sync([2, 3, 4, 5, 6].map(ip), true)).applied, 5);
   assert.deepEqual([held(), u.calls], [[[2, 6], [3, 4], [5]], ['PUT traffic-matching-lists']]);
-  u.zones.push({ id: 'z-Dmz', name: 'Dmz' }); u.policies[0].enabled = false; now += HOUR;
+  u.zones.push({ id: 'z-Dmz', name: 'Dmz' }); u.policies[0].enabled = false; delete u.policies[1].connectionStateFilter; now += HOUR;
   await b.sync([2, 3, 4, 5, 6].map(ip), true);
-  assert.deepEqual([u.policies.length, u.policies.every((p) => p.enabled)], [9, true]);
+  assert.deepEqual([u.policies.length, u.policies.every((p) => p.enabled && p.connectionStateFilter.length === 2)], [9, true]);
 });
 
 test('UniFi: says when the zone-based firewall is off or the site isn’t clear, and a slow console takes several rounds', async () => {

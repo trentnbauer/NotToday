@@ -1,7 +1,7 @@
 // The weekly summary by email: who attacked, what was blocked, and anything unusual. Plain counting over what is in the database.
 import type { DatabaseSync } from 'node:sqlite';
 import { inLang, langOf, locale, tl, tlog } from '../lib/i18n.ts';
-import { activeBans, pausedSince, type Server } from './bans.ts';
+import { activeBans, attackMode, pausedSince, type Server } from './bans.ts';
 import { holeName } from './cves.ts';
 import { appLink, type Mail } from './mail.ts';
 import { envBool, type Settings } from './settings.ts';
@@ -27,6 +27,7 @@ export function weekText(db: DatabaseSync, settings: Settings, to = Date.now()):
     : s.counts ? row(s.name, stopped.get(s.id) ?? 0) : `  ${tl('{server} can’t count what it stops', { server: s.name })}`));
 
   const odd = [
+    ...(attackMode(db) ? [tl('Attack mode is on, so every server blocks everyone')] : []),
     ...(pausedSince(db) ? [tl('Blocking is paused, so nobody is blocked on any server')] : []),
     ...(compare && n >= 20 && n >= before * 2 ? [tl('At least twice as many attackers as the week before')] : []),
     ...all<{ cve: string; n: number }>("SELECT cve, count(DISTINCT value) AS n FROM attacks WHERE cve <> '' AND at > ? AND at <= ? GROUP BY cve ORDER BY n DESC, cve LIMIT 5", from, to).map((x) => tl('Someone tried a known security hole: {name}', { name: holeName(x.cve) })),

@@ -46,7 +46,7 @@ Check visible changes in the real app, in both themes, with long names and on a 
 
 ## App-specific
 
-- **Pages** are tabs in the top bar: Overview (the first), Decisions, Alerts, Servers, Vulnerabilities, Traffic, Honeypot. Below 1,000px they are in a menu button. Settings, History, *Pause blocking* and *Sign out* are in the menu under the person's name. There is no logo in the bar, to save space; it is on the sign-in page.
+- **Pages** are tabs in the top bar: Overview (the first), Decisions, Alerts, Servers, Vulnerabilities, Traffic, Honeypot. Below 1,000px they are in a menu button. *Under Attack?* is beside that menu. Settings, History, *Check IP*, *Pause blocking* and *Sign out* are in the menu under the person's name. There is no logo in the bar, to save space; it is on the sign-in page.
 - **Settings** has five subjects on the left (General, Accounts, Blocking, Notifications, Data), and the parts of each as tabs on the right. *Never block* is under Blocking.
 - **Writing:** a heading says what was found, in a plain sentence (“29 addresses are blocked”, “They mostly try 123456”), with a small label above it that says what it is about. Use `part()` in `web/src/ui.ts`. Never write a finding the numbers don't show.
 - **Flat:** parts of a page are divided by a thin line, not put in boxes. Only what needs attention has a colour behind it (`--warn`).
@@ -59,7 +59,7 @@ Check visible changes in the real app, in both themes, with long names and on a 
 - **Logo** (`web/src/logo.svg`): a sun for “today” with the bar of a no-entry sign for “not”. The same file is the favicon and sits beside the name, through `logo()`. `web/src/touch-icon.png` is the same picture without round corners, for a phone's home screen: change both together.
 - The accent is green (`--accent`) and stands for what was stopped. Attackers are amber (`--dot`). The main button is the text colour turned around (`.primary`).
 - Text from engines and attackers is only ever added as text (`h()` in `web/src/main.ts`), never as HTML.
-- **Nobody is blocked** (paused, or `BLOCKING_DISABLE`): a strap under the top bar on every page, for as long as it lasts: amber when paused, red when switched off in `.env`.
+- **Nobody is blocked, or everybody** (paused, `BLOCKING_DISABLE`, or attack mode): a strap under the top bar on every page, for as long as it lasts: amber when paused, red when switched off in `.env` and in attack mode.
 - **World map** (`web/src/map.ts`): one amber dot per country, its area showing the number. The biggest are named when there is room, and *List of countries* under it has them all. On the Overview it runs out at the top, under the headline, and choosing a dot makes the page about that country. Lists with bars use `bars()` in `web/src/honeypot.ts`.
 - **Choosing on the Overview:** a country and a scenario work together, and with the engine from the top bar. A part that can't follow the choice, such as connections stopped, is left out.
 - **Syncing**, at the top of Servers: lines go left to right with an arrowhead, the picked source's lines on top in the accent. Clicking a server on the right turns on or off that it gets what the picked source finds; a ✓ shows that it does. On a phone the lines go away and the servers are under the sources.

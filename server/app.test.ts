@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { dicts, LANGS } from '../lib/i18n.ts';
 import { problems } from './alerts.ts';
+import { contains, isPrivate, parseNet, tooBroad } from '../lib/net.ts';
 import { acceptLangs, createHandler } from './app.ts';
 import { BY_HAND } from './bans.ts';
 import { openDb } from './db.ts';
@@ -207,6 +208,56 @@ test('pausing puts every server in test mode, and resuming puts each back as it 
   await pause(false);
   assert.deepEqual([await modes(), (await read()).paused], [['live', 'test', 'test'], 0]);
   assert.equal(db.prepare("SELECT count(*) AS n FROM history WHERE text IN ('Blocking paused on every server', 'Blocking resumed')").get()!.n, 2);
+});
+
+test('attack mode: every server blocks everyone but who may stay, and then each is back as it was', async (t) => {
+  const a = await pretend(t); a.ban('203.0.113.7');
+  const { server, ui, call, read, db } = await app(t, [a], true), live = await server('Latte', 'e0'), test = await server('Mocha', 'e0');
+  await ui('/api/servers/mode', { id: live.id, live: true }); await ui('/api/never/add', { target: '198.51.100.0/24', note: '' }); await read();
+  const before = [await live.list(), await test.list()], served = () => db.prepare('SELECT served FROM servers ORDER BY id').all(), was = served();
+  const from = (ip: string) => ({ 'x-forwarded-for': ip }), turn = (on: unknown, ip = '192.0.2.44') => ui('/api/attack', { on }, from(ip));
+  assert.equal((await call('/api/attack', { on: true })).status, 401);
+  assert.equal((await turn('yes')).status, 400);
+  await ui('/api/pause', { on: true }); await turn(true); await turn(true); // it ends a pause, and a second tap changes nothing
+  const s = await read();
+  assert.ok(s.attack && !s.paused && s.servers.every((x: Record<string, unknown>) => x.attack && x.mode === 'live' && !x.held));
+  for (const x of [test, live]) { // Mocha asks from its own address
+    const r = await call('/api/v1/blocklist', undefined, { authorization: x.authorization, ...(x === test ? from('192.0.2.99') : {}) }), mode = r.headers.get('x-mode'), entries = r.text.split('\n').filter(Boolean), nets = entries.map((e) => parseNet(e)!), blocked = (ip: string) => nets.some((n) => contains(n, parseNet(ip)!));
+    assert.equal(mode, 'live');
+    assert.deepEqual(['8.8.8.8', '203.0.113.7', '1.0.0.0', '223.255.255.255', '192.0.2.43', '2606:4700::1', '2a02::1', '2001:db8::1'].filter((ip) => !blocked(ip)), []);
+    assert.deepEqual(['192.0.2.44', '192.0.2.99', '198.51.100.3', '192.168.1.1', '10.0.0.1', '100.64.0.1', 'fe80::1', '224.0.0.1'].filter(blocked), []);
+    assert.ok(nets.every((n) => !tooBroad(n) && !isPrivate(n)) && nets.length < 1000); // or a blocker refuses it all
+  }
+  assert.deepEqual(served(), was);
+  assert.equal((await ui('/api/pause', { on: true })).status, 409);
+  assert.equal((await ui('/api/servers/mode', { id: live.id, live: false })).status, 409);
+  await turn(false);
+  assert.deepEqual([await live.list(), await test.list(), (await read()).attack], [...before, 0]);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM history WHERE text LIKE 'Attack mode turned o%'").get()!.n, 2);
+  await turn(true, '2001:db8:1:2::3'); // the whole home, whose devices change address
+  const v6 = (await live.list()).entries.map((e) => parseNet(e)!);
+  assert.deepEqual(['2001:db8:1:2:ffff::1', '2001:db8:1:3::1'].map((ip) => v6.some((n) => contains(n, parseNet(ip)!))), [false, true]);
+  // An older UniFi blocker would also stop the answers people at home wait for.
+  db.prepare("UPDATE servers SET kind = 'unifi' WHERE id = ?").run(live.id);
+  assert.deepEqual(await live.list(), before[0]);
+  assert.equal((await call('/api/v1/blocklist', undefined, { authorization: live.authorization, 'x-can': 'attack' })).text.startsWith('1.0.0.0/8\n'), true);
+});
+
+test('attack mode can’t be turned on when .env switches blocking off', async (t) => {
+  const { ui } = await app(t, [], false, true);
+  assert.equal((await ui('/api/attack', { on: true })).status, 409);
+});
+
+test('checking an address says whether it is blocked, and by what', async (t) => {
+  const a = await pretend(t); a.ban('203.0.113.0/24');
+  const { ui, read } = await app(t, [a]);
+  await read(); await ui('/api/lists/save', { name: 'Mine', use: 'block', typed: '192.0.2.0/30' }); await ui('/api/never/add', { target: '198.51.100.1', note: '' });
+  const check = async (target: string) => { const { json: c } = await ui('/api/check', { target }); return [c.home, c.never, c.bans.map((b: { value: string }) => b.value), c.lists]; };
+  assert.deepEqual(await check('203.0.113.9'), [false, false, ['203.0.113.0/24'], []]);
+  assert.deepEqual(await check('192.0.2.1'), [false, false, [], ['Mine']]);
+  assert.deepEqual(await check('198.51.100.1'), [false, true, [], []]);
+  assert.deepEqual(await check(' 10.0.0.1 '), [true, false, [], []]);
+  for (const bad of ['', 'plex.example.com', '203.0.113.0/24']) assert.equal((await ui('/api/check', { target: bad })).status, 400);
 });
 
 test('the never-block list wins, even against a network that contains the address', async (t) => {
