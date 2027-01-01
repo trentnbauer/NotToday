@@ -36,7 +36,7 @@ export function createHoneypot(db: DatabaseSync, settings: Settings, { ssh = 'ss
         if (Array.isArray(paths) && paths.length && paths.every((p) => typeof p === 'string' && p.startsWith('/'))) return paths;
       } catch { /* An invalid saved value is ignored; the legacy folder remains usable. */ }
     }
-    return ['cowrie.json', 'opencanary.json'].map((f) => `${settings.get('HONEYPOT_LOGS').replace(/\\/+$/, '')}/${f}`);
+    return ['cowrie.json', 'opencanary.json'].map((f) => `${settings.get('HONEYPOT_LOGS').replace(/\/+$/, '')}/${f}`);
   };
   const shellArg = (path: string) => /^[A-Za-z0-9_./-]+$/.test(path) ? path : `'${path.replace(/'/g, `'\\''`)}'`;
   const command = () => `tail -q -n +1 -F ${files().map(shellArg).join(' ')}`;
