@@ -1,5 +1,6 @@
 // The running settings as an env file: what is set where, and the file itself, secrets included, once.
 import { tx } from '../lib/i18n.ts';
+import { envLine } from '../lib/envline.ts';
 import { UserError } from './bans.ts';
 import { ENV_ONLY, envBool, SETTINGS, type Settings } from './settings.ts';
 
