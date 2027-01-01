@@ -16,7 +16,7 @@ function later<T>(path: string, show: (data: T, again: () => void) => Kid[]): HT
   again();
   return box;
 }
-function saveFile(name: string, data: Blob): void {
+export function saveFile(name: string, data: Blob): void {
   const a = h('a', { href: URL.createObjectURL(data), download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 60_000);

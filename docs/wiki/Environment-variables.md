@@ -118,7 +118,7 @@ Also under *Settings → Phone alerts*. See [Phone alerts](Phone-alerts).
 
 ## The blocker
 
-These go in `.env` next to `linux.yaml`, on each server that blocks. NotToday shows the first two when you add a server.
+These go in `.env` next to `linux.yaml`, on each server that blocks. NotToday makes that file, and the ones below, when you [add a server](Blocking#add-a-server).
 
 | Variable | Default | What it does |
 |---|---|---|

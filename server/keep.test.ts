@@ -14,7 +14,7 @@ import { createHandler } from './app.ts';
 import { createBackups } from './backups.ts';
 import { createHoneypot } from './honeypot-live.ts';
 import { openDb } from './db.ts';
-import { envLine } from './envfile.ts';
+import { envLine } from '../lib/envline.ts';
 import { alertMail, createMail } from './mail.ts';
 import { createReleases } from './releases.ts';
 import { basePath, openSettings, openVault } from './settings.ts';

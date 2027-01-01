@@ -59,8 +59,10 @@ const FILES: Record<string, { type: string; body: string | Buffer }> = {
   ...Object.fromEntries(['sans', 'sans-ext', 'mono'].map((f) => [`/web/src/${f}.woff2`, { type: 'font/woff2', body: readFileSync(new URL(`web/src/${f}.woff2`, root)) }])),
   '/web/src/touch-icon.png': { type: 'image/png', body: readFileSync(new URL('web/src/touch-icon.png', root)) },
   ...Object.fromEntries(readdirSync(new URL('web/src/', root)).filter((f) => /^\w+\.ts$/.test(f)).map((f) => [`/web/src/${f}`, file(`web/src/${f}`, 'text/javascript')])),
-  '/lib/i18n.ts': file('lib/i18n.ts', 'text/javascript'),
+  '/lib/i18n.ts': file('lib/i18n.ts', 'text/javascript'), '/lib/envline.ts': file('lib/envline.ts', 'text/javascript'),
 };
+/** The compose file of each blocker, handed out with its key. */
+const COMPOSE = Object.fromEntries(KINDS.map((k) => [k, readFileSync(new URL(`blockers/${k}.yaml`, root), 'utf8')]));
 
 async function readBody(req: IncomingMessage, max = 65_536): Promise<Record<string, unknown>> {
   // Another site can't send this type without the browser asking us first, and we never say yes.
@@ -159,7 +161,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
       if (typeof kind !== 'string' || !KINDS.includes(kind)) throw new UserError(tx('Choose what does the blocking.'));
       insert('INSERT INTO servers (name, hash, kind) VALUES (?, ?, ?)', n, sha256(key), kind);
       log(db, n, tx('Server added'));
-      return { key };
+      return { key, compose: COMPOSE[kind] };
     },
     'POST /api/pause': (b) => {
       if (typeof b.on !== 'boolean') throw new UserError(tx('Say whether to pause or to resume.'));

@@ -24,7 +24,6 @@ If it can take thousands of networks, or knows by itself which country a visitor
 ## The rules
 
 - Block only when `X-Mode` is `live`.
-- Only stop who starts a connection, never the answers to what the server itself asked for. In [attack mode](Blocking#attack-mode) the list holds almost the whole internet.
 - Check the answer before you use it: the header is there, and every line is an address. A sign-in page is not a list.
 - The list already leaves out private and never-block addresses. Refuse a list that has one anyway.
 - When NotToday can't be reached, keep the last list for 4 hours, then lift everything.
@@ -55,7 +54,7 @@ An error you throw is shown as the problem and tried again a minute later. `need
 
 Then:
 
-1. Add its name to `KINDS` in `server/bans.ts` and `web/src/ui.ts`, and its settings to `EXTRA` in `web/src/main.ts`, where the table names it too. Then run `npm run i18n`.
+1. Add its name to `KINDS` in `server/bans.ts` and `web/src/ui.ts`, its settings to `ASKS` and its part of the Blocking page to `GUIDE` in `web/src/setup.ts`, and its name to the table in `web/src/main.ts`. Then run `npm run i18n`.
 2. Copy `blockers/proxmox.yaml` for it, set `BLOCKER_MODULE` to your file's name in `modules/` without `.ts`, and add it to `docker/modules/test.sh`. It runs from NotToday's own image, so there is nothing else to publish.
 3. Test it in `modules/modules.test.ts` against a pretend firewall that keeps what it is told, including the case where a mistake would lock someone out.
 4. Describe it on the [Blocking](Blocking) page, and say what it was tested on.
