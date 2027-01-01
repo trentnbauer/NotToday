@@ -1,3 +1,4 @@
+// The RouterOS blocker is tested against a pretend REST API.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createRouteros, type Call } from './routeros.ts';
