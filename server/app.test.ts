@@ -248,6 +248,25 @@ test('attack mode can’t be turned on when .env switches blocking off', async (
   assert.equal((await ui('/api/attack', { on: true })).status, 409);
 });
 
+test('a block made by hand goes to the servers picked, and the next one starts with the same', async (t) => {
+  const { server, ui, call, read } = await app(t), a = await server('Latte', BY_HAND), b = await server('Mocha'), c = await server('Decaf');
+  const block = (target: string, servers?: unknown) => ui('/api/block', { target, hours: 1, servers }), lists = async () => Promise.all([a, b, c].map(async (s) => (await s.list()).entries.sort().join()));
+  await block('203.0.113.1'); // no choice: where the lines say
+  assert.deepEqual(await lists(), ['203.0.113.1', '', '']);
+  for (const bad of [[], [999], 'all', [a.id, null]]) assert.equal((await block('203.0.113.2', bad)).status, 400);
+  assert.equal((await block('203.0.113.2', [b.id, c.id])).status, 200);
+  assert.deepEqual(await lists(), ['203.0.113.1', '203.0.113.2', '203.0.113.2']); // the earlier one stays where it is
+  const s = await read();
+  assert.deepEqual([s.aims['203.0.113.2'], s.links.map((l: { server: number }) => l.server).sort()], [[b.id, c.id], [b.id, c.id]]);
+  const { key } = (await ui('/api/keys/add', { name: 'app', scope: 'write' })).json;
+  await call('/api/v1/block', { target: '203.0.113.3', hours: 1 }, { authorization: `Bearer ${key}` });
+  assert.deepEqual(await lists(), ['203.0.113.1', '203.0.113.2,203.0.113.3', '203.0.113.2,203.0.113.3']);
+  await ui('/api/link', { source: BY_HAND, server: a.id, on: true }); await ui('/api/link', { source: BY_HAND, server: c.id, on: false }); // a line is for all of them
+  assert.deepEqual(await lists(), ['203.0.113.1,203.0.113.2,203.0.113.3', '203.0.113.2,203.0.113.3', '']);
+  await block('203.0.113.2', [c.id]); // blocked again: the new choice counts
+  assert.deepEqual(await lists(), ['203.0.113.1,203.0.113.3', '203.0.113.3', '203.0.113.2']);
+});
+
 test('checking an address says whether it is blocked, and by what', async (t) => {
   const a = await pretend(t); a.ban('203.0.113.0/24');
   const { ui, read } = await app(t, [a]);

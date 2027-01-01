@@ -25,6 +25,9 @@ export function reportOf(raw: unknown): Report {
   };
 }
 
+/** The reputation of every address CrowdSec was asked about, for the lists. */
+export const ratings = (db: DatabaseSync): Record<string, string> => Object.fromEntries((db.prepare("SELECT ip, json_extract(report, '$.reputation') AS r FROM cti WHERE at > ?").all(Date.now() - 90 * DAY) as { ip: string; r: string }[]).map((x) => [x.ip, x.r]));
+
 export function createCti(db: DatabaseSync, settings: Settings, doFetch: typeof fetch = fetch) {
   /** The answer kept for an address. With `ask`, CrowdSec is asked, unless its last answer is less than a day old. */
   return async function look(target: unknown, ask: boolean, now = Date.now()): Promise<Cti> {
