@@ -152,4 +152,4 @@ The UniFi blocker, next to `unifi.yaml`, takes the two `NOTTODAY_` lines and:
 | `UNIFI_SITE` | none | The site's name, when the console has more than one. |
 | `UNIFI_FINGERPRINT` | none | The SHA-256 fingerprint of the console's certificate, when it isn't one that is trusted everywhere. |
 
-All three use `APP_IMAGE`, `TZ` and `NO_NEW_PRIVILEGES` as above.
+All three use `APP_IMAGE`, `TZ` and `NO_NEW_PRIVILEGES` as above. They run NotToday's own image, and `BLOCKER_MODULE` picks the blocker: `cloudflare`, `proxmox` or `unifi`. Each compose file already sets it, so it doesn't go in `.env`. Without it, the image runs NotToday itself.

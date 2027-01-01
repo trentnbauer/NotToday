@@ -24,6 +24,8 @@ USER node
 EXPOSE 3000
 VOLUME ["/data", "/backups"]
 # Uses node itself, so it works on any base image (slim images have no wget or curl).
+# A blocker is healthy while its loop runs. What goes wrong at its firewall shows on NotToday's Servers page.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD ["node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
-CMD ["node", "--disable-warning=ExperimentalWarning", "server/index.ts"]
+  CMD ["node", "-e", "if(process.env.BLOCKER_MODULE)process.exit(Date.now()-require('fs').statSync('/tmp/alive').mtimeMs<180000?0:1);fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+# BLOCKER_MODULE=unifi runs modules/unifi.ts instead of the app.
+CMD ["sh", "-c", "run=server/index.ts; [ -z \"$BLOCKER_MODULE\" ] || run=\"modules/$BLOCKER_MODULE.ts\"; exec node --disable-warning=ExperimentalWarning \"$run\""]
