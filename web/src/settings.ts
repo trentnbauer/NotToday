@@ -202,7 +202,7 @@ function protection(): Kid[] {
   return [h('p', { class: 'muted' }, tl('Keeps out whoever guesses at the sign-in of NotToday itself. Home addresses, the never-block list and people who are signed in are always let through.')), h('br'),
     later<Protection>('/api/protection', (p) => [
       h('div', { class: 'card ticks form' }, h('strong', { class: !p.on || p.disabled ? '' : p.problem ? 'bad' : 'ok' }, state(p)), !p.on
-        ? [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)), h('p', { class: 'muted small' }, tl('Start NotToday with compose.crowdsec.yaml to ban addresses that keep trying. The Protection page of the wiki shows how.'))]
+        ? [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)), h('p', { class: 'muted small' }, tl('Download the newest compose.yaml to ban addresses that keep trying: it comes with a CrowdSec engine. The Protection page of the wiki shows how.'))]
         : [!!p.problem && h('p', { class: 'bad small' }, tlog(p.problem)),
           h('p', { class: 'muted small' }, p.last ? tl('Last bad visit: {kind} from {address}, {time} ago', { kind: KINDS[p.last.kind](), address: p.last.address, time: span(Date.now() - p.last.at) }) : tl('No bad visits since the last start.')),
           h('p', { class: 'muted small' }, tl('Kept out now: {n}', { n: num(p.caught) })),

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# NotToday protecting itself, with the real CrowdSec and the compose files as users run them, from a folder that holds nothing else.
+# NotToday protecting itself, with the real CrowdSec and the compose file as users run it, from a folder that holds nothing else.
 # Checks that guessing at the sign-in gets an address banned and kept out, that others aren't, that unblocking works, and that the web firewall stops an attack.
 # Usage: APP_IMAGE=… docker/protect/test.sh
 set -euo pipefail
@@ -8,12 +8,12 @@ p="nt-protect-$$" dir="$(mktemp -d)" here="$(cd "$(dirname "$0")/../.." && pwd)"
 ATTACKER=203.0.113.66 BYSTANDER=203.0.113.77
 pw="$(openssl rand -hex 16)"
 export APP_IMAGE APP_PORT="${APP_PORT:-3998}"
-cp "$here/compose.yaml" "$here/compose.crowdsec.yaml" "$dir/"
+cp "$here/compose.yaml" "$dir/"
 echo "APP_PASSWORD=$pw" > "$dir/.env"
 # Documentation addresses, because private ones are never banned.
 printf 'networks: {default: {ipam: {config: [{subnet: 203.0.113.0/24}]}}}\n' > "$dir/test.yaml"
 if [ -n "${CROWDSEC_IMAGE:-}" ]; then printf 'services: {crowdsec: {image: "%s"}}\n' "$CROWDSEC_IMAGE" >> "$dir/test.yaml"; fi
-dc() { docker compose -p "$p" --project-directory "$dir" -f "$dir/compose.yaml" -f "$dir/compose.crowdsec.yaml" -f "$dir/test.yaml" "$@"; }
+dc() { docker compose -p "$p" --project-directory "$dir" -f "$dir/compose.yaml" -f "$dir/test.yaml" "$@"; }
 cleanup() {
   status=$?
   [ $status -eq 0 ] || dc logs --tail 40 2>&1 || true

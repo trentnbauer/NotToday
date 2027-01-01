@@ -7,15 +7,7 @@ curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/compose.yaml
 curl -o .env https://raw.githubusercontent.com/trentnbauer/NotToday/main/.env.recommended.example
 ```
 
-In `.env`, set `APP_PASSWORD` (12 characters or more) and add your CrowdSec engines. Each engine needs a login for NotToday. Run this where the engine runs, in the folder of its compose file, and copy the name and password it prints into `.env`:
-
-```bash
-docker compose exec crowdsec cscli machines add nottoday --auto -f -
-```
-
-- **Managed with Portainer?** Use the container's name instead: `docker exec honeypot-crowdsec-1 cscli machines add nottoday --auto -f -`.
-- **"User already exist"?** Add `--force` to replace the old login with a new password.
-- **The address** for `LAPI_URL` is not the one it prints. It is the engine server's own address with the port that its compose file publishes for `8080`. With `"18087:8080"` that is `http://192.0.2.10:18087`.
+In `.env`, set `APP_PASSWORD` (12 characters or more). That is all it needs: a CrowdSec engine that [guards NotToday itself](Protection) comes with it, ready to use.
 
 There are three files to start from: `.env.minimal.example` has only what is needed, `.env.recommended.example` adds what most people want, and `.env.example` lists everything.
 
@@ -30,6 +22,20 @@ Open `http://` followed by this server's address and `:3010`. On the server itse
 By default the app listens on this machine only (`APP_BIND_ADDRESS=127.0.0.1`). Your other servers need to reach it for their block lists, so set `APP_BIND_ADDRESS=0.0.0.0`, or put it behind a reverse proxy or a tunnel and set `TRUST_PROXY=true`. If a tunnel asks for a sign-in of its own, let `/api/v1/` through: blockers and apps use their own keys there.
 
 Next, [set up blocking](Blocking) on your first server. If you are replacing something that works now, follow [Trying it out](Trial).
+
+## Add your engines
+
+The engine that comes with NotToday only watches NotToday. Add the engines of your other servers to `.env`, by removing the `# ` in front of the `CONFIG_INSTANCES_…` lines and filling them in. Each engine needs a login for NotToday. Run this where the engine runs, in the folder of its compose file, and copy the name and password it prints into `.env`:
+
+```bash
+docker compose exec crowdsec cscli machines add nottoday --auto -f -
+```
+
+- **Managed with Portainer?** Use the container's name instead: `docker exec honeypot-crowdsec-1 cscli machines add nottoday --auto -f -`.
+- **"User already exist"?** Add `--force` to replace the old login with a new password.
+- **The address** for `LAPI_URL` is not the one it prints. It is the engine server's own address with the port that its compose file publishes for `8080`. With `"18087:8080"` that is `http://192.0.2.10:18087`.
+
+Then run `docker compose up -d` again.
 
 ## Coming from the CrowdSec Web UI
 
