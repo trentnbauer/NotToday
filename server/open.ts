@@ -9,8 +9,9 @@ import { allowlists } from './allowlists.ts';
 import { attacks } from './attacks.ts';
 import { activeBans, BY_HAND, neverNets, UserError } from './bans.ts';
 import type { Engine } from './engines.ts';
-import { COVERED, honeypotPage, overviewPage, recount } from './honeypot.ts';
+import { COVERED, honeypotPage, overviewPage, picks, recount } from './honeypot.ts';
 import { PLAIN, RULE } from './reasons.ts';
+import { stops } from './stops.ts';
 
 /** From how many different networks something has to be typed at the honeypot before visitors see it. Passwords that attackers share
  * are tried from everywhere. One that only came from one place may be a real one, typed during a test. */
@@ -26,7 +27,7 @@ const VIEWS = `
   CREATE TEMP TRIGGER IF NOT EXISTS open_visit AFTER INSERT ON main.honeypot WHEN NOT open_address(new.ip) BEGIN INSERT OR IGNORE INTO open_own VALUES (new.ip); END;
   CREATE TEMP TABLE IF NOT EXISTS open_typed (kind TEXT, value TEXT, PRIMARY KEY (kind, value)) WITHOUT ROWID;
   CREATE TEMP VIEW IF NOT EXISTS open_bans AS SELECT open_source(source) AS source, value, until, since, iif(source = '${BY_HAND}', '${tx('Blocked by hand')}', open_reason(reason)) AS reason, open_rule(scenario) AS scenario, attempts, country FROM main.bans WHERE open_address(value);
-  CREATE TEMP VIEW IF NOT EXISTS open_catches AS SELECT at, open_source(source) AS source, value, country, open_reason(reason) AS reason FROM main.catches WHERE open_address(value);
+  CREATE TEMP VIEW IF NOT EXISTS open_catches AS SELECT at, open_source(source) AS source, value, country, open_reason(reason) AS reason, open_rule(scenario) AS scenario FROM main.catches WHERE open_address(value);
   CREATE TEMP VIEW IF NOT EXISTS open_attacks AS SELECT id, open_source(source) AS source, at, value, country, network, open_reason(reason) AS reason, open_rule(scenario) AS scenario, attempts, banned, cve FROM main.attacks WHERE open_address(value);
   CREATE TEMP VIEW IF NOT EXISTS open_honeypot AS SELECT key, at, ip, port, visit, ${TYPED.map((c) => `iif(${c} = '' OR ${c} IN (SELECT value FROM open_typed WHERE kind = '${c}'), ${c}, '${COVERED}') AS ${c}`).join(', ')} FROM main.honeypot WHERE ip NOT IN (SELECT ip FROM open_own);`;
 
@@ -91,7 +92,8 @@ export function createOpen(db: DatabaseSync, engines: Engine[]) {
         honeypot: { last: (db.prepare('SELECT max(at) AS at FROM open_honeypot').get() as { at: number | null }).at },
       };
     },
-    'POST /api/overview': (b) => overviewPage(db, hours(b.hours), 'open_'),
+    'POST /api/overview': (b) => overviewPage(db, hours(b.hours), 'open_', picks(b)),
+    'POST /api/stopped': (b) => stops(db, b.starts),
     'POST /api/honeypot': (b) => honeypotPage(db, hours(b.hours), 'open_'),
     'POST /api/attacks': (b) => attacks(db, b, 'open_'),
     'POST /api/address': (b) => {
@@ -99,10 +101,10 @@ export function createOpen(db: DatabaseSync, engines: Engine[]) {
       return { ...known(db, b.target, 'open_'), history: [] }; // it says who did what
     },
   };
-  /** The Overview and Honeypot keep their answers for a while. The others are counted each time, and nothing else is answered meanwhile, so visitors together get a small share of the time. */
+  /** The Overview (of everyone) and Honeypot keep their answers for a while. The others are counted each time, and nothing else is answered meanwhile, so visitors together get a small share of the time. */
   function answer(route: string, body: Record<string, unknown>): unknown {
     refresh();
-    if (route === 'POST /api/overview' || route === 'POST /api/honeypot') return routes[route](body);
+    if ((route === 'POST /api/overview' && !Object.values(picks(body)).some(Boolean)) || route === 'POST /api/honeypot') return routes[route](body);
     const began = Date.now();
     spent = Math.max(0, spent - (began - at) * SHARE); at = began;
     if (spent > BURST) throw new UserError(tx('Too many people are looking right now. Try again in a minute.'), 429);

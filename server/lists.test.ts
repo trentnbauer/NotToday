@@ -66,7 +66,7 @@ test('a list that is changed while its old link is being read keeps the new one'
 });
 
 test('raises each alert once, and takes it back when it is over', async (t) => {
-  const db = openDb(':memory:'), HOUR = 3_600_000, now = Date.now(), add = db.prepare('INSERT INTO catches VALUES (?, ?, ?, ?, ?)');
+  const db = openDb(':memory:'), HOUR = 3_600_000, now = Date.now(), add = db.prepare('INSERT INTO catches (at, source, value, country, reason) VALUES (?, ?, ?, ?, ?)');
   let lines = 5;
   const s = createServer((_, res) => { res.end(`# HELP x\ncs_filesource_hits_total{source="/a.log"} ${lines}\ncs_parser_hits_total{x="y"} 999\n`); });
   await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));

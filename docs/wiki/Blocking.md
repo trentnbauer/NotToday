@@ -160,6 +160,12 @@ The networks come from [ipverse/country-ip-blocks](https://github.com/ipverse/co
 
 The Linux side is tested in CI with a real firewall and the real list. The Cloudflare side is tested against a pretend account, not yet against a real one.
 
+## Look at one country, scenario or engine
+
+Choose a country on the map of the *Overview*, or a CrowdSec scenario under it, and the whole page is about those attackers. Choose it again, or *Show everything*, to go back. The engine you choose in the top bar also counts on the *Decisions* and *Alerts* pages.
+
+The headline then counts attackers and not connections, because servers only report how many connections they stopped, not whose. How many were stopped over time is kept for 400 days. It is counted by the hour from the version that added this. Days before that are shown as far as they were kept, which was 30 days.
+
 ## See what a blocked address did
 
 Choose a row on the *Decisions* page, or an address under *Latest blocks* on the *Overview*. It shows who caught it and how often it was blocked, the usernames, passwords and commands it tried on the [honeypot](Honeypot), your engines' alerts about it with their log lines, and its history. For a blocked network it shows this for all its addresses together.

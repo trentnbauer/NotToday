@@ -128,7 +128,7 @@ test('an engine that sends rubbish without end can’t fill the disk', () => {
   const db = openDb(':memory:'), now = Date.now();
   for (let i = 0; i < 5; i++) {
     db.prepare("INSERT INTO attacks (source, alert, at, value, raised) VALUES ('e0', ?, ?, 'x', '')").run(i, now + i);
-    db.prepare("INSERT INTO catches VALUES (?, 'e0', 'x', '', '')").run(now + i);
+    db.prepare("INSERT INTO catches (at, source, value, country, reason) VALUES (?, 'e0', 'x', '', '')").run(now + i);
     db.prepare("INSERT INTO places VALUES (?, 'NL')").run(`192.0.2.${i}`);
   }
   forgetAttacks(db, 5);

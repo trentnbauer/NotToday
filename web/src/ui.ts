@@ -28,6 +28,8 @@ const HIDDEN: Partial<State> = {
 };
 
 export const HAND = '@hand', MIN = 60_000;
+/** The engine chosen in the top bar. Empty is all of them. */
+export const chosen = { engine: '' };
 export let st: State;
 /** What the frame (main.ts) hooks in: drawing the lines after a redraw, and showing the sign-in page. */
 let after = () => {}, needSignIn = (_message?: string) => {};
@@ -65,9 +67,9 @@ export function keepFocus(run: () => void): boolean {
   return active === document.activeElement || focusOn(key);
 }
 /** A button by its data-k, a link by where it goes and what it says. */
-const keyOf = (x: Element | null): string => (x instanceof HTMLElement && x.dataset.k) || (x instanceof HTMLAnchorElement ? `${x.getAttribute('href')} ${x.textContent}` : '');
+const keyOf = (x: Element | null): string => ((x instanceof HTMLElement || x instanceof SVGElement) && x.dataset.k) || (x instanceof HTMLAnchorElement ? `${x.getAttribute('href')} ${x.textContent}` : '');
 function focusOn(key: string): boolean {
-  const x = key ? [...document.querySelectorAll<HTMLElement>('[data-k], a[href]')].find((e) => keyOf(e) === key && e.offsetParent) : undefined;
+  const x = key ? [...document.querySelectorAll<HTMLElement>('[data-k], a[href]')].find((e) => keyOf(e) === key && e.getClientRects().length) : undefined;
   x?.focus({ preventScroll: true });
   return !!x;
 }

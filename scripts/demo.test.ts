@@ -32,8 +32,10 @@ test('the demo builds, holds nothing private, and its few changes work', async (
   assert.ok((ask('/api/attacks/one', { id: seen.rows[0].id }).body as Detail).events.length > 0);
   ask('/api/allowlists/use', { source: 'wings', name: 'friends', on: true });
   assert.equal(state().allowlists[0].used, true);
-  const overview = ask('/api/overview', { hours: 24 }).body as { countries: unknown[]; typed: unknown[]; holes: unknown[] };
-  assert.ok(overview.countries.length > 5 && overview.holes.length > 1 && overview.typed.length > 3);
+  const overview = ask('/api/overview', { hours: 24, country: '', scenario: '', source: '' }).body as { countries: unknown[]; logins: unknown[]; holes: unknown[] };
+  assert.ok(overview.countries.length > 5 && overview.holes.length > 1 && overview.logins.length > 3);
+  assert.ok((ask('/api/overview', { hours: 168, country: '', scenario: 'homelab/plex-bf', source: 'plex' }).body as { addresses: number }).addresses > 0);
+  assert.ok((ask('/api/stopped', { starts: week }).body as { counts: number[] }).counts.every((n) => n > 0));
   assert.ok((ask('/api/honeypot', { hours: 0 }).body as { visits: number }).visits > 100);
   assert.ok((ask('/api/holes').body as { holes: { n: number }[] }).holes[0].n > 0);
   assert.ok((ask('/api/holes').body as { holes: { warn: boolean }[] }).holes[0].warn);

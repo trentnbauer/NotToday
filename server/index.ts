@@ -19,6 +19,7 @@ import { createProtect } from './protect.ts';
 import { createReports } from './reports.ts';
 import { createTraffic } from './traffic.ts';
 import { createTunnel } from './tunnel.ts';
+import { forgetStops } from './stops.ts';
 import { createWeekly } from './weekly.ts';
 import { openSettings, openVault, secretKeys } from './settings.ts';
 
@@ -50,6 +51,7 @@ const minute = async (): Promise<void> => {
   forgetAttacks(db);
   forgetRepeats(db);
   void reports.tick();
+  forgetStops(db);
   db.prepare("DELETE FROM stopped WHERE day < date('now', '-30 days')").run();
 };
 const everyMinute = (): void => { minute().catch((err) => console.error(err)).finally(() => setTimeout(everyMinute, 60_000)); };

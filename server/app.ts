@@ -28,7 +28,8 @@ import { basePath, envBool, type Settings } from './settings.ts';
 import { forecast } from './forecast.ts';
 import { createTraffic, type Traffic } from './traffic.ts';
 import { known } from './address.ts';
-import { honeypotPage, overviewPage } from './honeypot.ts';
+import { addStops, stops } from './stops.ts';
+import { honeypotPage, overviewPage, picks } from './honeypot.ts';
 import { createHoneypot, type Honeypot } from './honeypot-live.ts';
 import { createOpen } from './open.ts';
 import { createTunnel, type Tunnel } from './tunnel.ts';
@@ -275,7 +276,8 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     'POST /api/env/file': (_b, _, s) => { mayExport(s); const text = envFile.file(version); log(db, '', tx('Env file downloaded, secrets included')); return { text }; },
     'POST /api/address': (b) => known(db, b.target),
     'POST /api/cti': (b) => cti(b.target, b.ask === true),
-    'POST /api/overview': (b) => overviewPage(db, count(b.hours, 100_000)),
+    'POST /api/overview': (b) => overviewPage(db, count(b.hours, 100_000), '', picks(b)),
+    'POST /api/stopped': (b) => stops(db, b.starts),
     'POST /api/honeypot': (b) => honeypotPage(db, count(b.hours, 100_000)),
     'GET /api/honeypot/line': () => honeypot.line(),
     'POST /api/honeypot/sync': () => honeypot.sync(true),
@@ -310,6 +312,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
         const problem = String(b.problem ?? '').replace(/[\0-\x1f\x7f-\x9f]/g, ' ').trim(); // it is also written to the log
         db.prepare("UPDATE servers SET seen = ?, applied = ?, stopped = min(CASE WHEN day = ? THEN stopped ELSE 0 END + ?, 9007199254740991), day = ?, counts = ?, lands = ?, problem = ?, trouble = CASE WHEN ? = '' THEN NULL ELSE coalesce(trouble, ?) END WHERE id = ?").run(now, applied, day, isPaused(module!) ? 0 : stopped, day, Number(counts), lands, problem, problem, now, module!.id);
         if (stopped && mode(module!) === 'live') db.prepare('INSERT INTO stopped VALUES (?, ?, ?) ON CONFLICT (day, server) DO UPDATE SET n = min(n + excluded.n, 9007199254740991)').run(day, module!.id, stopped); // for the weekly summary
+        if (stopped && mode(module!) === 'live') addStops(db, module!.id, stopped, now);
         return {};
       }
       case 'POST /api/v1/traffic': {
