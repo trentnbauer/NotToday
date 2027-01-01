@@ -52,6 +52,7 @@ export const SETTINGS: Setting[] = [
   s('backup', 'BACKUP_KEEP', tx('How many of each kind to keep'), 'number', { def: '14', min: 1, max: 1000 }),
   s('honeypot', 'HONEYPOT_SSH', tx('Honeypot, such as root@192.0.2.10'), 'text', { ok: /^[a-z_][\w.-]*@(\w[\w.-]*|\[[0-9a-f:]+\])(:\d{1,5})?$/i }),
   s('honeypot', 'HONEYPOT_LOGS', tx('Folder of its logs, on the honeypot'), 'text', { def: '/var/lib/docker/volumes/honeypot_logs/_data', ok: /^\/[\w./-]+$/ }),
+  s('honeypot', 'HONEYPOT_FILES', tx('Files to monitor, on the honeypot'), 'text'),
   s('report', 'ABUSEIPDB_KEY', tx('AbuseIPDB key'), 'secret'),
   s('report', 'ABUSEIPDB_REPORT', tx('Report attackers, in public'), 'switch', { def: 'false' }),
   s('cti', 'CTI_KEY', tx('CrowdSec CTI key'), 'secret', { ok: /^[\x21-\x7e]+$/ }),
