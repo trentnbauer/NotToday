@@ -8,7 +8,7 @@ This is about attacks on you, and about what attackers use. It doesn't look at y
 
 Press **Add software** on the Vulnerabilities page and name the products you run. NotToday warns you when:
 
-- attackers start using a hole in one of them, which means that CISA put it on its list. A hole that was listed up to 30 days before you added the software counts too;
+- attackers start using a vulnerability in one of them, which means that CISA put it on its list. A hole that was listed up to 30 days before you added the software counts too;
 - someone tries such a hole on you, however old it is.
 
 The warning is on the Overview and the Decisions page, and goes out by [email](Email) and to your [phone](Phone-alerts) if you set those up. It stays until you press **I've checked this** next to the hole.
@@ -19,7 +19,7 @@ The warning is on the Overview and the Decisions page, and goes out by [email](E
 
 - pick a name from the suggestions, or use a short one: *WordPress* also finds its plugins, *WordPress Core* doesn't;
 - leave the version out;
-- *No known hole has this name* is normal for software that was never on the list.
+- *No known vulnerability has this name* is normal for software that was never on the list.
 
 **The list is private.** It tells an attacker what to try. It is only shown to people who are signed in, it is never sent anywhere, and warnings by email, on your phone and in the container's log don't name the software. It is in NotToday's [backups](Backups) and in the History page, so keep those private too.
 
