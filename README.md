@@ -9,7 +9,7 @@ NotToday shares CrowdSec bans between your servers: when one catches an attacker
 ```bash
 curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/compose.yaml
 curl -o .env https://raw.githubusercontent.com/trentnbauer/NotToday/main/.env.recommended.example
-docker compose up -d   # after setting APP_PASSWORD and your engines in .env
+docker compose up -d   # after setting APP_PASSWORD in .env
 ```
 
 Then open http://localhost:3010.

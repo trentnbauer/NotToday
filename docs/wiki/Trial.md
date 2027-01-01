@@ -19,9 +19,9 @@ If the second one shows `/var/snap/docker/…`, Docker came from snap. Read [If 
 
 ## 2. Install it with one engine
 
-Follow [Installation](Installation), with only one of your engines in `.env`. Leave the honeypot for step 7.
+Follow [Installation](Installation), and [add only one of your engines](Installation#add-your-engines). Leave the honeypot for step 7.
 
-**Good:** `docker compose ps` says *healthy*, and the Servers page says *Connected* next to the engine.
+**Good:** `docker compose ps` says *healthy*, and the Servers page says *Connected* next to that engine and next to *NotToday*, the one it comes with.
 
 ## 3. Put your own addresses on the never-block list
 

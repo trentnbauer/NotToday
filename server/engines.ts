@@ -35,7 +35,7 @@ export function enginesFromEnv(env: NodeJS.ProcessEnv, secrets = '/run/secrets')
     }
     return e;
   });
-  // The engine that compose.crowdsec.yaml puts next to the app. It makes this login itself, once it runs.
+  // The engine that compose.yaml puts next to the app. It makes this login itself, once it runs.
   const own: Engine = { id: OWN, name: 'NotToday', url: 'http://crowdsec:8080', user: 'nottoday', password: '', file: join(env.PROTECTION_DIR || '/protection', 'machine'), metrics: 'http://crowdsec:6060/metrics', error: tx('Not contacted yet'), answered: null };
   return ids.has(OWN) && !listed.some((e) => e.id === OWN) ? [...listed, own] : listed;
 }
