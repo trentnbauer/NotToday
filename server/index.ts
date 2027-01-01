@@ -58,7 +58,7 @@ const everyMinute = (): void => { minute().catch((err) => console.error(err)).fi
 setTimeout(everyMinute, 5000);
 
 const EVERY = 10_000;
-const loop = (e: (typeof engines)[number]): void => { poll(db, e, settings.num('REPEAT_MAX_DAYS')).catch((err) => console.error(err)).finally(() => setTimeout(loop, EVERY, e)); };
+const loop = (e: (typeof engines)[number]): void => { poll(db, e, settings.num('REPEAT_MAX_DAYS'), engines).catch((err) => console.error(err)).finally(() => setTimeout(loop, EVERY, e)); };
 engines.forEach(loop);
 // Alerts and allowlists change less and can be long, so they are read once a minute.
 const slowLoop = (e: (typeof engines)[number]): void => {
