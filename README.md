@@ -1,3 +1,4 @@
+*This is a vibe coded project*
 # NotToday
 
 NotToday shares CrowdSec bans between your servers: when one catches an attacker, the others block them too.
