@@ -59,11 +59,11 @@ docker compose pull
 docker compose up -d
 ```
 
-Servers keep blocking while it restarts. Then each blocker, in its own folder:
+Servers keep blocking while it restarts. Then each blocker, in its own folder (`linux.yaml` here; use `cloudflare.yaml`, `proxmox.yaml` or `unifi.yaml` for those):
 
 ```bash
-docker compose -f compose.blocker.yaml pull
-docker compose -f compose.blocker.yaml up -d
+docker compose -f linux.yaml pull
+docker compose -f linux.yaml up -d
 ```
 
 A blocker that restarts lets everyone through for a few seconds.

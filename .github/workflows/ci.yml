@@ -32,7 +32,7 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: docker compose config --quiet
-      - run: for f in compose.blocker.yaml compose.cloudflare.yaml compose.proxmox.yaml compose.unifi.yaml; do docker compose -f "$f" config --quiet; done
+      - run: for f in blockers/*.yaml; do docker compose -f "$f" config --quiet; done
       - name: Sign-in against the real Cloudflare Turnstile
         run: node --disable-warning=ExperimentalWarning scripts/turnstile-live.ts
       - name: A wrong key at the real CrowdSec CTI

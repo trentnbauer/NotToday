@@ -10,7 +10,7 @@ On the **Traffic** page, tick the server under *What is counted*. Its blocker th
 - Home and private addresses are not counted.
 - Websites behind Cloudflare are not in these numbers, because their visitors arrive from Cloudflare.
 
-A blocker from before this feature has to be updated first: `docker compose -f compose.blocker.yaml pull`, then `up -d`.
+A blocker from before this feature has to be updated first: `docker compose -f linux.yaml pull`, then `up -d`.
 
 ## Count visitors of websites behind Cloudflare
 
