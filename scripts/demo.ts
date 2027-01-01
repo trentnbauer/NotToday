@@ -41,7 +41,7 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
   await call('/api/never/add', { target: '203.0.113.250', note: 'Office' });
   await call('/api/never/add', { target: '198.51.100.250', note: 'Monitoring service' });
   db.prepare("INSERT INTO allowlists (source, name, note, entries) VALUES ('wings', 'friends', 'People who play here', ?)").run(JSON.stringify([{ value: '203.0.113.251', note: 'Sam', until: 0 }, { value: '198.51.100.252', note: 'Robin', until: now + 12 * 24 * HOUR }]));
-  await call('/api/block', { target: '192.0.2.240/29', hours: 168, reason: 'Scans every night' });
+  await call('/api/block', { target: '192.0.2.240/29', hours: 168, reason: 'Scans every night', servers: [1, 2, 3] });
   for (const name of ['Microsoft .NET', 'Confluence', 'Jellyfin', 'WordPress']) await call('/api/software/add', { name });
   await call('/api/keys/add', { name: 'Home Assistant', scope: 'read' });
   await call('/api/people/add', { email: 'sam@example.com', name: 'Sam' });
@@ -76,6 +76,7 @@ async function sample(db: DatabaseSync, call: Call): Promise<void> {
     attack.run(engine, i + 1, at, value, country, hosts[i % 3], reason, scenario, n + (i % 5), Number(i % 9 !== 0));
   }
   for (const [i, b] of (db.prepare("SELECT * FROM bans WHERE source <> '@hand'").all() as { source: string; value: string; since: number; country: string; reason: string; scenario: string; attempts: number }[]).entries()) attack.run(b.source, 1401 + i, b.since, b.value, b.country, hosts[i % 3], b.reason, b.scenario, b.attempts, 1);
+  db.exec("UPDATE attacks SET service = CASE WHEN reason LIKE '%SSH%' THEN 'ssh' WHEN reason LIKE '%Telnet%' THEN 'telnet' WHEN reason LIKE '%Plex%' THEN 'plex' WHEN reason LIKE '%Redis%' THEN 'redis' WHEN reason LIKE '%Remote%' THEN 'rdp' ELSE 'http' END");
   db.exec("UPDATE attacks SET cve = 'CVE-2026-142748' WHERE scenario LIKE '%CVE-2026-142748'");
   for (const [name, id, turn] of [['Log4Shell, CVE-2021-44228', 'CVE-2021-44228', 1], ['CVE-2023-22515', 'CVE-2023-22515', 3]] as const) db.prepare("UPDATE attacks SET cve = ?, scenario = ?, reason = ? WHERE cve <> '' AND id / 10 % 5 = ?").run(id, `crowdsecurity/${id}`, `Tried a known security hole (${name})`, turn);
   const hole = db.prepare('INSERT INTO cves VALUES (?, ?, ?, ?, ?)'), rule = db.prepare('INSERT INTO cve_rules VALUES (?, ?, ?, ?)');
@@ -123,6 +124,7 @@ export async function demoData(): Promise<Demo> {
     at.me = '203.0.113.250'; at.meHome = false;
     answers['/api/honeypot/line'] = { line: `restrict,command="tail -q -n +1 -F /srv/honeypot/logs/cowrie.json /srv/honeypot/logs/opencanary.json" ssh-ed25519 (your own key) nottoday` };
     Object.assign(answers['/api/protection'] as object, { wall: '', stopped: 12, caught: 3, last: { at: now - 25 * 60_000, kind: 'attack', address: '203.0.113.88' } });
+    Object.assign(at, { cti: true, ratings: Object.fromEntries(at.bans.filter((b) => !b.value.includes('/')).slice(0, 12).flatMap((b, i) => (i % 3 ? [] : [[b.value, ['malicious', 'suspicious', 'malicious', 'known'][i / 3]]]))) });
     Object.assign(at.honeypot, { set: true, status: 'connected', error: '' }); // nothing real to connect to
     const ask = async (path: string, body: unknown) => { answers[asked(path, body)] = (await call(path, body)).body; };
     // Every country with every scenario, and every country with every engine. The demo leaves the engine out when someone picks a scenario: each has its own.

@@ -3,7 +3,8 @@ import { honeypotPage, type Look, overviewPage } from './honeypot.ts';
 import { openEntry } from './address.ts';
 import { countriesButton, countriesInfo } from './countries.ts';
 import type { Checked } from '../../server/bans.ts';
-import { attacksPage } from './attacks.ts';
+import { attacksPage, numbersPage } from './attacks.ts';
+import { blockDialog, decisionsPage } from './decisions.ts';
 import { ctiPart } from './cti.ts';
 import { holesPage } from './holes.ts';
 import { ownPage, settingsPage, showKey, signOut } from './settings.ts';
@@ -28,7 +29,7 @@ function checkDialog(): void {
     out.replaceChildren(...[h('h3', {}, c.never || !(b || list) ? tl('{address} isn’t blocked', { address: c.value }) : tl('{address} is blocked', { address: c.value })),
       h('p', { class: 'muted' }, c.home ? tl('It’s an address on your own network, which is never blocked.') : c.never ? tl('It is on the never-block list, which always wins.')
         : b ? [tl('Blocked {time} ago: {reasons}', { time: span(st.now - b.since), reasons: b.reasons.map((r) => tlog(r)).join(', ') }), b.country && country(b.country), b.value !== c.value && tl('As part of {network}', { network: b.value })].filter(Boolean).join('. ') : list ? tl('It is on the list {name}.', { name: list }) : tl('No engine has caught it, and it is on none of your lists.')),
-      !c.home && !c.never && h('div', { class: 'bar' }, b ? button(tl('Unblock'), again(() => unblock(c.value))) : button(tl('Block'), again(() => blockDialog(c.value))), !!b && button(tl('Details'), again(() => entry(b)))),
+      !c.home && !c.never && h('div', { class: 'bar' }, b ? button(tl('Unblock'), again(() => unblock(c.value))) : button(tl('Block'), again(() => blockDialog(c.value))), button(tl('Details'), again(() => details(b ? b.value : c.value)))),
       !c.home && ctiPart(c.value, true)].filter((x) => !!x) as Node[]);
   } });
 }
@@ -68,47 +69,18 @@ function lifted(values: string[], none: string): void {
 }
 const unblock = (target: string) => change<{ lifted: string[] }>('/api/unblock', { target }).then((r) => lifted(r.lifted, tl('{address} wasn’t blocked.', { address: target })), (e: Error) => toast(e.message));
 
-const entry = (b: Row): void => { void openEntry(b, blockDialog, unblock); };
+const details = (address: string, done?: () => void): void => { void openEntry(address, blockDialog, unblock, done); };
+const entry = (b: Row): void => details(b.value);
 
 // ---- Pages ----
 
 function blocked(): Kid[] {
-  let query = '';
-  const ours = (b: Row) => !chosen.engine || b.sources.includes(chosen.engine);
-  const found = () => st.bans.filter((b) => ours(b) && (!query || [b.value, country(b.country), ...b.sources.map(sourceName), ...b.reasons.map((r) => tlog(r)), ...b.scenarios].join('\n').toLowerCase().includes(query)));
   const me = async () => {
     if (st.meHome || !st.me) return toast(tl('NotToday sees you at a home address ({address}), which is never blocked. Find your public address in the list and unblock that.', { address: st.me ?? '?' }));
     try { lifted((await change<{ lifted: string[] }>('/api/unblock-me', {})).lifted, tl('Your address, {address}, isn’t blocked.', { address: st.me })); } catch (e) { toast((e as Error).message); }
   };
-  const list = live(() => {
-    const rows = found();
-    // shortcut: the first 200 rows only, search finds the rest; add pages if people need to browse further.
-    return [table([tl('Address'), tl('What they did'), tl('Caught by'), tl('Ends in'), ...(st.guest ? [] : [''])], rows.slice(0, 200).map((b) => h('tr', { class: 'pick', onclick: (e: MouseEvent) => { if (!(e.target as Element).closest('button') && !getSelection()?.toString()) entry(b); } },
-      h('td', {}, h('button', { type: 'button', class: 'plain mono', 'data-k': `o${b.value}`, 'aria-label': tl('Details of {address}', { address: b.value }), onclick: () => entry(b) }, b.value), h('div', { class: 'muted small' }, country(b.country))),
-      h('td', { title: b.scenarios.filter(Boolean).join(', ') || null }, h('div', {}, b.reasons.map((r) => tlog(r)).join(', ')), !!b.attempts && h('div', { class: 'muted small' }, b.attempts === 1 ? tl('1 attempt') : tl('{n} attempts', { n: num(b.attempts) }))),
-      h('td', { 'data-l': tl('Caught by') }, b.sources.map(sourceName).join(', ')),
-      h('td', { 'data-l': tl('Ends in') }, span(b.until - st.now), b.times > 1 && h('div', { class: 'muted small' }, b.times === 2 ? tl('Came back once') : tl('Came back {n} times', { n: num(b.times - 1) }))),
-      !st.guest && h('td', { class: 'act' }, h('div', {}, h('button', { type: 'button', class: 'sm', 'data-k': `u${b.value}`, 'aria-label': tl('Unblock {address}', { address: b.value }), onclick: () => unblock(b.value) }, tl('Unblock')))))),
-    st.bans.length ? tl('Nothing matches.') : st.engines.length || st.guest ? tl('Nobody is blocked right now.') : noEngines()),
-    rows.length > 200 && h('p', { class: 'muted small' }, tl('Showing 200 of {n}. Search to find the rest.', { n: num(rows.length) }))];
-  });
-  const search = h('input', { type: 'search', placeholder: tl('Search address, country or engine'), 'aria-label': tl('Search address, country or engine'), oninput: () => { query = search.value.trim().toLowerCase(); redraw(); } });
-  return [head(live(() => { const n = st.bans.filter(ours).length; return [n === 1 ? tl('1 address is blocked') : n ? tl('{n} addresses are blocked', { n: num(n) }) : tl('Nobody is blocked right now')]; }),
-    live(() => [!st.guest && !!st.servers.length && tl('On {on} of {all} servers.', { on: blocking(), all: st.servers.length })], { class: 'muted' })),
-    live(notices),
-    h('div', { class: 'bar' }, search, ...(st.guest ? [] : [button(tl('Unblock me'), me, 'primary'), button(tl('Block an address'), () => blockDialog())])), list];
-}
-
-function blockDialog(address = '', time = '24'): void {
-  const target = h('input', { required: true, autofocus: true, autocomplete: 'off', placeholder: '203.0.113.7', value: address }), why = h('input', { maxlength: 200, autocomplete: 'off' });
-  const hours = select({}, [['4', tl('4 hours')], ['24', tl('1 day')], ['168', tl('7 days')], ['720', tl('30 days')], ['8760', tl('1 year')]], time);
-  dialog(tl('Block an address'), [field(tl('Address or network'), target), field(tl('For how long'), hours), field(tl('Reason (optional)'), why)], {
-    text: tl('Block'), cls: 'primary', ok: async () => {
-      const { value } = await change<{ value: string }>('/api/block', { target: target.value, hours: Number(hours.value), reason: why.value });
-      const n = st.links.filter((l) => l.source === HAND).length;
-      toast(n ? tl('Blocked {address}. Servers that get bans made by hand: {n}.', { address: value, n }) : tl('Saved, but no server gets bans made by hand yet. Choose them on the Servers page.'));
-    },
-  });
+  const title = () => { const n = st.bans.filter((b) => !chosen.engine || b.sources.includes(chosen.engine)).length; return [n === 1 ? tl('1 address is blocked') : n ? tl('{n} addresses are blocked', { n: num(n) }) : tl('Nobody is blocked right now')]; };
+  return decisionsPage(title, () => [!st.guest && !!st.servers.length && tl('On {on} of {all} servers.', { on: blocking(), all: st.servers.length })], notices, details, unblock, me);
 }
 
 /** Adds or changes a list. It is always shown what is in it first, so nobody shares a list they haven't seen. */
@@ -237,8 +209,8 @@ const engineLists = (): Kid[] => [h('h2', {}, tl('Allowlists on your engines')),
 
 /** With `open`, people who aren't signed in see it too, when that is switched on. What they get to see is decided in server/open.ts. Without `tab` it is in the menu under the user's name. With `engine` it follows the engine chosen in the top bar. */
 const PAGES: Record<string, { name: () => string; page: () => Kid[]; open?: boolean; tab?: boolean; engine?: boolean }> = {
-  overview: { name: () => tl('Overview'), page: () => overviewPage(looks, serverPart, entry), open: true, tab: true, engine: true }, blocked: { name: () => tl('Decisions'), page: blocked, open: true, tab: true, engine: true }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock, choose), open: true, tab: true, engine: true }, servers: { name: () => tl('Servers'), page: serversPage, tab: true },
-  holes: { name: () => tl('Vulnerabilities'), page: holesPage, tab: true }, traffic: { name: () => tl('Traffic'), page: () => trafficPage(blockDialog), tab: true }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage, open: true, tab: true }, settings: { name: () => tl('Settings'), page: () => settingsPage(never) }, history: { name: () => tl('History'), page: historyPage },
+  overview: { name: () => tl('Overview'), page: () => overviewPage(looks, serverPart, entry), open: true, tab: true, engine: true }, blocked: { name: () => tl('Decisions'), page: blocked, open: true, tab: true, engine: true }, alerts: { name: () => tl('Alerts'), page: () => attacksPage(blockDialog, unblock, details), open: true, tab: true, engine: true }, servers: { name: () => tl('Servers'), page: serversPage, tab: true },
+  holes: { name: () => tl('Vulnerabilities'), page: holesPage, tab: true }, traffic: { name: () => tl('Traffic'), page: () => trafficPage(blockDialog), tab: true }, statistics: { name: () => tl('Statistics'), page: () => numbersPage(choose), open: true, tab: true, engine: true }, honeypot: { name: () => tl('Honeypot'), page: honeypotPage, open: true, tab: true }, settings: { name: () => tl('Settings'), page: () => settingsPage(never) }, history: { name: () => tl('History'), page: historyPage },
 };
 /** Pages that moved, for links people saved. */
 const MOVED: Record<string, string> = { sharing: 'servers', never: 'settings/never' };

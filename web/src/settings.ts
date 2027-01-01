@@ -3,7 +3,7 @@ import { lang, LANGS, locale, setLang, tl, tlog } from '../../lib/i18n.ts';
 import { honeypotSettings } from './honeypot.ts';
 import { canPasskey, newPasskey } from './passkey.ts';
 import { qr } from './qr.ts';
-import { act, api, button, change, dialog, field, h, head, here, type Kid, live, load, num, redraw, select, type Setting, span, st, type State, table, tabOf, toast } from './ui.ts';
+import { act, api, button, change, dialog, field, h, head, here, type Kid, live, load, num, redraw, saveFile, select, type Setting, span, st, type State, table, tabOf, toast } from './ui.ts';
 
 const themePicker = () => { const s = select({ onchange: () => window.theme.set(s.value) }, [['system', tl('System theme')], ['light', tl('Light')], ['dark', tl('Dark')]], window.theme.get()); return s; };
 export function showKey(title: string, text: string, value: string): void {
@@ -15,11 +15,6 @@ function later<T>(path: string, show: (data: T, again: () => void) => Kid[]): HT
   const again = () => { api<T>(path).then((d) => box.replaceChildren(h('div', {}, show(d, again))), (e: Error) => box.replaceChildren(h('p', { class: 'bad' }, e.message))); };
   again();
   return box;
-}
-function saveFile(name: string, data: Blob): void {
-  const a = h('a', { href: URL.createObjectURL(data), download: name });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
 }
 const say = (e: Error) => toast(e.message);
 const when = (at: number) => new Date(at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
