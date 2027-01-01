@@ -134,7 +134,7 @@ export async function build(out: string): Promise<void> {
     mkdirSync(join(out, d), { recursive: true });
     for (const f of readdirSync(join(root, d))) {
       if (/^\w+\.ts$/.test(f) && f !== 'net.ts') writeFileSync(join(out, d, f.replace(/ts$/, 'js')), js(read(`${d}/${f}`)));
-      else if (/\.(js|css|svg|png|json)$/.test(f)) cpSync(join(root, d, f), join(out, d, f));
+      else if (/\.(js|css|svg|png|json|woff2|txt)$/.test(f)) cpSync(join(root, d, f), join(out, d, f));
     }
   }
   const version = (process.env.DEMO_VERSION ?? '').replace(/[^\w.-]/g, '');

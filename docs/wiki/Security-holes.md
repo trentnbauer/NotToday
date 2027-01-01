@@ -1,17 +1,17 @@
 # Security holes
 
-A known security hole has a CVE number. When an attacker tries to use one, NotToday says which: *Tried a known security hole (NemesIIS, CVE-2026-142748)*. You see it on the Overview, the Blocked page, the Alerts page and in the details of a blocked address.
+A known security hole has a CVE number. When an attacker tries to use one, NotToday says which: *Tried a known security hole (NemesIIS, CVE-2026-142748)*. You see it on the Overview, the Decisions page, the Alerts page and in the details of a blocked address.
 
 This is about attacks on you, and about what attackers use. It doesn't look at your own servers, so it can't see which updates they miss.
 
 ## Software you run
 
-Press **Add software** on the Security holes page and name the products you run. NotToday warns you when:
+Press **Add software** on the Vulnerabilities page and name the products you run. NotToday warns you when:
 
 - attackers start using a hole in one of them, which means that CISA put it on its list. A hole that was listed up to 30 days before you added the software counts too;
 - someone tries such a hole on you, however old it is.
 
-The warning is on the Overview and the Blocked page, and goes out by [email](Email) and to your [phone](Phone-alerts) if you set those up. It stays until you press **I've checked this** next to the hole.
+The warning is on the Overview and the Decisions page, and goes out by [email](Email) and to your [phone](Phone-alerts) if you set those up. It stays until you press **I've checked this** next to the hole.
 
 **A match is a reason to look, not proof.** Only names are compared. The lists don't say which versions are at risk in a way NotToday can use, and it doesn't know yours. Open the CVE number to see which versions have the hole, and compare.
 
@@ -25,9 +25,9 @@ The warning is on the Overview and the Blocked page, and goes out by [email](Ema
 
 ## The list
 
-The Overview shows the holes that were tried most in the period you choose there. Choose one to see it on the Security holes page. The Overview never says which of them are in software you run.
+The Overview shows the holes that were tried most in the period you choose there. Choose one to see it on the Vulnerabilities page. The Overview never says which of them are in software you run.
 
-The **Security holes** page has every hole that is known to be used by attackers, whether CrowdSec has a rule that spots it, and whether it was tried on you. NotToday reads it again every day, from two places on GitHub:
+The **Vulnerabilities** page has every hole that is known to be used by attackers, whether CrowdSec has a rule that spots it, and whether it was tried on you. NotToday reads it again every day, from two places on GitHub:
 
 - [CISA's list of known exploited vulnerabilities](https://github.com/cisagov/kev-data), for the names;
 - [CrowdSec's Hub](https://github.com/crowdsecurity/hub), for the rules.

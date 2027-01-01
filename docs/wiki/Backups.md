@@ -32,4 +32,4 @@ Press *Restore* next to a backup. NotToday first makes a backup of how things ar
 
 To keep copies on another machine, back up the `backups` volume with whatever you use for the rest of that server.
 
-If a backup fails, NotToday shows it as a warning on the Blocked page and tries again an hour later.
+If a backup fails, NotToday shows it as a warning on the Decisions page and tries again an hour later.

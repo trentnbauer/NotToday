@@ -59,7 +59,7 @@ Everything the template repository should contain, gathered from QueueUp, Frames
 ## 3. App platform (in every app)
 
 - **Light / dark mode switch.** Required in every app.
-  - A Light / Dark (/ System) switch in the header, next to the user menu (as Frames does), and in Settings.
+  - A Light / Dark (/ System) switch in Settings. Other apps also have it in the header, next to the user menu (as Frames does); NotToday keeps its top bar short.
   - The first visit follows `prefers-color-scheme`; the choice is then saved in the browser.
   - The saved theme is applied by a small inline script before the first paint, so the page never flashes the wrong theme.
   - All colours come from CSS tokens in `DESIGN.md`. Every UI change is checked in both themes.

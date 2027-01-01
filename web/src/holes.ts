@@ -1,4 +1,4 @@
-// The Security holes page: the known holes attackers use, which of them are in software people here run, which CrowdSec has a rule for, and which were tried here.
+// The Vulnerabilities page: the known holes attackers use, which of them are in software people here run, which CrowdSec has a rule for, and which were tried here.
 import { tl, tlog } from '../../lib/i18n.ts';
 import type { Hole, Software } from '../../server/cves.ts';
 import { when } from './attacks.ts';
@@ -11,7 +11,7 @@ const FILTERS: Record<string, { name: () => string; fits: (x: Hole) => unknown }
 
 export function holesPage(): Kid[] {
   let all: Hole[] | undefined, software: Software[] = [], open = false, limit = 50, read: number | null = null, error = '';
-  const sub = h('p', { class: 'muted' }, tl('Known ways in that attackers use')), own = h('div'), body = h('div', {}, h('div', { class: 'card empty' }, tl('Looking it up…')));
+  const title = h('span', {}, tl('Vulnerabilities')), sub = h('p', { class: 'muted' }, tl('Known ways in that attackers use')), own = h('div'), body = h('div', {}, h('div', { class: 'card empty' }, tl('Looking it up…')));
   const again = () => { limit = 50; draw(); };
   const search = h('input', { type: 'search', placeholder: tl('Search name, product or CVE number'), 'aria-label': tl('Search name, product or CVE number'), value: /^#holes\/(CVE-[\d-]+)$/.exec(location.hash)?.[1], oninput: again });
   const pick = select({ 'aria-label': tl('Which ones'), onchange: again }, Object.entries(FILTERS).map(([k, f]): [string, string] => [k, f.name()]), 'all');
@@ -32,7 +32,7 @@ export function holesPage(): Kid[] {
     const q = search.value.trim().toLowerCase(), found = all.filter((x) => FILTERS[pick.value].fits(x) && `${x.id}\n${x.name}\n${x.product}`.toLowerCase().includes(q));
     body.replaceChildren(...[
       !!error && h('div', { class: 'card notice', role: 'status' }, h('div', {}, h('strong', {}, tl('The lists can’t be read right now')), h('p', { class: 'muted small' }, tlog(error)))),
-      table([tl('Security hole'), tl('How CrowdSec spots it'), tl('Tried here'), ''], found.slice(0, limit).map((x) => h('tr', {},
+      table([tl('Vulnerability'), tl('How CrowdSec spots it'), tl('Tried here'), ''], found.slice(0, limit).map((x) => h('tr', {},
         h('td', {}, h('div', {}, x.name || x.id), h('div', { class: 'muted small' }, h('a', { href: `https://nvd.nist.gov/vuln/detail/${x.id}`, target: '_blank', rel: 'noreferrer' }, x.id), x.added ? `, ${tl('on CISA’s list since {date}', { date: when(Date.parse(`${x.added}T12:00`), { dateStyle: 'medium' }) })}` : '', x.ransom ? `, ${tl('used for ransomware')}` : ''), mark(x)),
         h('td', { 'data-l': tl('How CrowdSec spots it') }, rule(x)),
         h('td', { 'data-l': tl('Tried here') }, x.n ? [h('div', {}, x.n === 1 ? tl('1 alert') : tl('{n} alerts', { n: num(x.n) })), h('div', { class: 'muted small' }, when(x.last!))] : h('span', { class: 'muted' }, tl('Never'))),
@@ -46,9 +46,11 @@ export function holesPage(): Kid[] {
     const first = !all;
     ({ holes: all, software, read, error } = d);
     if (first && !search.value && all.some((x) => x.warn)) pick.value = 'check';
+    const check = all.filter((x) => x.warn).length;
+    title.textContent = !check ? tl('Nothing to check right now') : check === 1 ? tl('1 vulnerability to check in software you run') : tl('{n} vulnerabilities to check in software you run', { n: num(check) });
     sub.textContent = tl('{n} known, {rules} with a CrowdSec rule, {tried} tried here', { n: num(all.length), rules: num(all.filter((x) => x.log || x.waf).length), tried: num(all.filter((x) => x.n).length) });
     keepFocus(draw);
   }, (e: Error) => { body.replaceChildren(h('p', { class: 'bad' }, e.message)); });
   void reload();
-  return [head(tl('Security holes'), sub, button(tl('Add software'), add, 'primary')), h('p', { class: 'muted' }, tl('The rules run in your engines, which need to have them installed. What an engine catches is on the Alerts page too.'), ' ', h('a', { href: 'https://github.com/trentnbauer/NotToday/wiki/Security-holes', target: '_blank', rel: 'noreferrer' }, tl('How to switch them on'))), h('br'), own, h('br'), h('div', { class: 'bar' }, search, pick), body];
+  return [head(title, sub, button(tl('Add software'), add, 'primary')), h('p', { class: 'muted' }, tl('The rules run in your engines, which need to have them installed. What an engine catches is on the Alerts page too.'), ' ', h('a', { href: 'https://github.com/trentnbauer/NotToday/wiki/Security-holes', target: '_blank', rel: 'noreferrer' }, tl('How to switch them on'))), h('br'), own, h('br'), h('div', { class: 'bar' }, search, pick), body];
 }

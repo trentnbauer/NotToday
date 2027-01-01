@@ -55,6 +55,7 @@ const FILES: Record<string, { type: string; body: string | Buffer }> = {
   '/web/src/styles.css': file('web/src/styles.css', 'text/css'),
   '/web/src/theme.js': file('web/src/theme.js', 'text/javascript'),
   '/web/src/logo.svg': file('web/src/logo.svg', 'image/svg+xml'),
+  ...Object.fromEntries(['sans', 'sans-ext', 'mono'].map((f) => [`/web/src/${f}.woff2`, { type: 'font/woff2', body: readFileSync(new URL(`web/src/${f}.woff2`, root)) }])),
   '/web/src/touch-icon.png': { type: 'image/png', body: readFileSync(new URL('web/src/touch-icon.png', root)) },
   ...Object.fromEntries(readdirSync(new URL('web/src/', root)).filter((f) => /^\w+\.ts$/.test(f)).map((f) => [`/web/src/${f}`, file(`web/src/${f}`, 'text/javascript')])),
   '/lib/i18n.ts': file('lib/i18n.ts', 'text/javascript'),
@@ -334,7 +335,7 @@ export function createHandler({ db, engines, settings, doFetch = fetch, started,
     res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
     res.setHeader('cache-control', 'no-cache');
-    res.setHeader('content-security-policy', `default-src 'none'; script-src 'self'${cf}; frame-src${cf || " 'none'"}; style-src 'self'; connect-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`);
+    res.setHeader('content-security-policy', `default-src 'none'; script-src 'self'${cf}; frame-src${cf || " 'none'"}; style-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`);
     const f = Object.hasOwn(FILES, path) && route.startsWith('GET ') ? FILES[path] : undefined;
     const send = (status: number, body: unknown) => { if (!res.headersSent) res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? {})); };
     let me: Net | null = null;

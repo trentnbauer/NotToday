@@ -1,4 +1,4 @@
-// What NotToday knows about one blocked entry, opened from the Blocked page and the Overview. What attackers typed goes in as text, never as HTML.
+// What NotToday knows about one blocked entry, opened from the Decisions page and the Overview. What attackers typed goes in as text, never as HTML.
 import { tl, tlog } from '../../lib/i18n.ts';
 import type { Known } from '../../server/address.ts';
 import { attackDetails, tries, when } from './attacks.ts';

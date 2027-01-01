@@ -91,8 +91,8 @@ export function createCves(db: DatabaseSync, doFetch: typeof fetch = fetch) {
   };
   /** What to warn about, as [key, text]. The text is mailed and logged, so it never says which software: that list is worth a lot to an attacker. */
   const warnings = (): [string, string][] => holes().filter((x) => x.warn).flatMap((x) => [
-    ...(x.recent ? [[`hole:${x.id}`, tx('Attackers use a security hole in a product on your software list. The Security holes page says which.')] as [string, string]] : []),
-    ...(x.n ? [[`tried:${x.id}`, tx('Someone tried to use a security hole on you, in a product on your software list. The Security holes page says which.')] as [string, string]] : []),
+    ...(x.recent ? [[`hole:${x.id}`, tx('Attackers use a security hole in a product on your software list. The Vulnerabilities page says which.')] as [string, string]] : []),
+    ...(x.n ? [[`tried:${x.id}`, tx('Someone tried to use a security hole on you, in a product on your software list. The Vulnerabilities page says which.')] as [string, string]] : []),
   ]);
   return {
     warnings,

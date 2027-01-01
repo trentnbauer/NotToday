@@ -73,5 +73,5 @@ const TABS: Record<string, { name: () => string; page: (block: Block) => Kid[] }
 export function trafficPage(block: Block): Kid[] {
   const id = tabOf(TABS, location.hash);
   return [head(tl('Traffic'), id === 'forecast' ? tl('What to expect, from what was caught before') : tl('Who visits, and who was stopped')),
-    h('div', { class: 'tabs', role: 'navigation', 'aria-label': tl('Traffic') }, Object.entries(TABS).map(([k, t]) => h('a', { href: `#traffic/${k}`, 'aria-current': k === id && 'page' }, t.name()))), ...TABS[id].page(block)];
+    h('div', { class: 'tabs sub', role: 'navigation', 'aria-label': tl('Traffic') }, Object.entries(TABS).map(([k, t]) => h('a', { href: `#traffic/${k}`, 'aria-current': k === id && 'page' }, t.name()))), ...TABS[id].page(block)];
 }

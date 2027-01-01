@@ -5,7 +5,7 @@ import { canPasskey, newPasskey } from './passkey.ts';
 import { qr } from './qr.ts';
 import { act, api, button, change, dialog, field, h, head, here, type Kid, live, load, num, redraw, select, type Setting, span, st, type State, table, tabOf, toast } from './ui.ts';
 
-export const themePicker = (cls = 'sm') => { const s = select({ class: cls, 'aria-label': tl('Theme'), onchange: () => { window.theme.set(s.value); for (const o of document.querySelectorAll<HTMLSelectElement>('[data-theme-pick]')) o.value = s.value; }, 'data-theme-pick': true }, [['system', tl('System theme')], ['light', tl('Light')], ['dark', tl('Dark')]], window.theme.get()); return s; };
+const themePicker = () => { const s = select({ onchange: () => window.theme.set(s.value) }, [['system', tl('System theme')], ['light', tl('Light')], ['dark', tl('Dark')]], window.theme.get()); return s; };
 export function showKey(title: string, text: string, value: string): void {
   dialog(title, [h('p', { class: 'muted' }, text), h('pre', { tabindex: 0 }, value)]);
 }
@@ -23,7 +23,7 @@ function saveFile(name: string, data: Blob): void {
 }
 const say = (e: Error) => toast(e.message);
 const when = (at: number) => new Date(at).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' });
-const signOut = async () => { const { next } = await api<{ next?: string }>('/api/logout', {}).catch(() => ({ next: undefined })); if (next) location.href = next; else location.reload(); };
+export const signOut = async () => { const { next } = await api<{ next?: string }>('/api/logout', {}).catch(() => ({ next: undefined })); if (next) location.href = next; else location.reload(); };
 
 // ---- General ----
 
@@ -37,7 +37,7 @@ function general(): Kid[] {
     dialog(tl('Add a key'), [field(tl('Name'), n), field(tl('What it can do'), scope)], { text: tl('Add'), cls: 'primary', ok: async () => { const { key } = await change<{ key: string }>('/api/keys/add', { name: n.value, scope: scope.value }); showKey(tl('Key for {name}', { name: n.value.trim() }), tl('Copy it now, it is shown only once.'), key); } });
   };
   const remove = (k: State['keys'][number]) => dialog(tl('Remove the key {name}?', { name: k.name }), [h('p', {}, tl('Whatever uses it stops working. This can’t be undone.'))], { text: tl('Remove'), cls: 'danger', ok: () => change('/api/keys/remove', { id: k.id }) });
-  return [h('div', { class: 'card form' }, field(tl('Theme'), themePicker('')), field(tl('Language'), languagePicker()), h('div', { class: 'row' }, button(tl('What’s new'), news))),
+  return [h('div', { class: 'card form' }, field(tl('Theme'), themePicker()), field(tl('Language'), languagePicker()), h('div', { class: 'row' }, button(tl('What’s new'), news))),
     h('h2', {}, tl('Who keeps coming back')), settingsCard(tl('Longer blocks'), tl('The first time, an engine decides how long someone is blocked. If they come back after that, it is at least 1 day, then 7 days, then 30 days, then the longest block below. Unblocking someone starts their count again.'), group('repeat')),
     h('h2', {}, tl('What CrowdSec knows about an address')), settingsCard('CrowdSec CTI', [tl('With a key, the details of an address get a button that asks CrowdSec what others reported about it. A free key has 120 questions a month, so NotToday only asks when you press it, and keeps the answer. CrowdSec sees which address you ask about. Make the key in CrowdSec’s Console, under Settings, CTI API Keys.'), ' ', h('a', { href: 'https://app.crowdsec.net/', target: '_blank', rel: 'noreferrer' }, tl('Open the Console'))], group('cti')),
     h('h2', {}, tl('Keys for other apps')), h('div', { class: 'bar' }, button(tl('Add a key'), add)),
@@ -88,7 +88,6 @@ function account(): Kid[] {
     const a = st.account;
     return [a.open ? h('div', { class: 'card notice bad' }, h('strong', {}, tl('AUTH_DISABLE is true in .env, so anyone who can reach NotToday can use it.'))) : null,
       !a.id && !a.open && h('div', { class: 'card notice' }, h('div', {}, h('strong', {}, tl('You are signed in without an account of your own')), h('p', { class: 'muted small' }, tl('Add yourself under People. Then you can use a second step, and leave APP_PASSWORD empty.')))),
-      !!a.id && h('p', {}, tl('Signed in as {email}', { email: a.email })),
       !!a.id && h('div', { class: 'row' }, button(a.password ? tl('Change password') : tl('Set a password'), password, '', 'pw')),
       ...(a.id ? factors() : []),
       h('h2', {}, tl('Where you are signed in')), table([tl('Since'), tl('How'), tl('Where'), ''], a.sessions.map((s) => h('tr', {}, h('td', {}, when(s.at)), h('td', { 'data-l': tl('How') }, tlog(s.how)), h('td', { title: s.agent }, h('span', { class: 'mono' }, s.ip), h('div', { class: 'muted small' }, browser(s.agent))),
@@ -270,9 +269,20 @@ function envFile(): Kid[] {
 
 // ---- The page and its tabs ----
 
-const TABS: Record<string, { name: () => string; page: () => Kid[] }> = { general: { name: () => tl('General'), page: general }, account: { name: () => tl('Your account'), page: account }, people: { name: () => tl('People'), page: people }, signin: { name: () => tl('Signing in'), page: signingIn }, tunnel: { name: () => tl('Cloudflare tunnel'), page: tunnel }, protection: { name: () => tl('Protection'), page: protection }, honeypot: { name: () => tl('Honeypot'), page: honeypotSettings }, phone: { name: () => tl('Phone alerts'), page: phone }, email: { name: () => tl('Email'), page: email }, backups: { name: () => tl('Backups'), page: backups }, env: { name: () => tl('Env file'), page: envFile } };
-export function settingsPage(): Kid[] {
-  const id = tabOf(TABS, location.hash);
-  requestAnimationFrame(() => { const tab = document.querySelector<HTMLElement>('.tabs [aria-current]'), box = tab?.parentElement; if (tab && box) box.scrollLeft = tab.offsetLeft - box.offsetLeft - (box.clientWidth - tab.offsetWidth) / 2; }); // on a phone the tabs scroll
-  return [head(tl('Settings'), tl('Version {version}', { version: st.version })), h('div', { class: 'tabs', role: 'navigation', 'aria-label': tl('Settings') }, Object.entries(TABS).map(([k, t]) => h('a', { href: `#settings/${k}`, 'aria-current': k === id && 'page' }, t.name()))), ...TABS[id].page()];
+type Tab = { name: () => string; title: () => string; page: () => Kid[] };
+const TABS: Record<string, Tab> = {
+  general: { name: () => tl('Look and language'), title: () => tl('How NotToday looks and works'), page: general }, tunnel: { name: () => tl('Cloudflare tunnel'), title: () => tl('Reach NotToday from anywhere'), page: tunnel },
+  account: { name: () => tl('Your account'), title: () => (st.account.email ? tl('Signed in as {email}', { email: st.account.email }) : tl('Your account')), page: account }, people: { name: () => tl('People'), title: () => (st.people.length === 1 ? tl('1 person can sign in') : tl('{n} people can sign in', { n: num(st.people.length) })), page: people }, signin: { name: () => tl('Signing in'), title: () => tl('How people sign in'), page: signingIn },
+  protection: { name: () => tl('Protection'), title: () => tl('What protects NotToday itself'), page: protection }, never: { name: () => tl('Never block'), title: () => tl('Who is never blocked'), page: () => [] }, honeypot: { name: () => tl('Honeypot'), title: () => tl('Your honeypot, and who visits it'), page: honeypotSettings },
+  phone: { name: () => tl('Phone alerts'), title: () => tl('Get a message when something is wrong'), page: phone }, email: { name: () => tl('Email'), title: () => tl('For sign-in links and warnings'), page: email },
+  backups: { name: () => tl('Backups'), title: () => tl('What to go back to when something breaks'), page: backups }, env: { name: () => tl('Env file'), title: () => tl('Everything NotToday runs with, as a .env file'), page: envFile },
+};
+const GROUPS: { name: () => string; tabs: string[] }[] = [
+  { name: () => tl('General'), tabs: ['general', 'tunnel'] }, { name: () => tl('Accounts'), tabs: ['account', 'people', 'signin'] }, { name: () => tl('Blocking'), tabs: ['protection', 'never', 'honeypot'] }, { name: () => tl('Notifications'), tabs: ['phone', 'email'] }, { name: () => tl('Data'), tabs: ['backups', 'env'] }];
+/** `never` is the Never block part: it shares its lists with the Servers page. */
+export function settingsPage(never: () => Kid[]): Kid[] {
+  const id = tabOf(TABS, location.hash), in_ = GROUPS.find((g) => g.tabs.includes(id))!;
+  return [head(TABS[id].title(), tl('Version {version}', { version: st.version })), h('div', { class: 'withside' },
+    h('nav', { class: 'tabs side', 'aria-label': tl('Settings') }, GROUPS.map((g) => h('a', { href: `#settings/${g.tabs[0]}`, 'aria-current': g === in_ && 'true' }, g.name()))),
+    h('div', { class: 'pane' }, h('nav', { class: 'tabs parts sub', 'aria-label': in_.name() }, in_.tabs.map((k) => h('a', { href: `#settings/${k}`, 'aria-current': k === id && 'page' }, TABS[k].name()))), id === 'never' ? never() : TABS[id].page()))];
 }
