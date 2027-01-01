@@ -1,6 +1,6 @@
 # Writing a blocker
 
-A blocker makes one firewall match NotToday's list. There are five: Linux, Cloudflare, Proxmox VE, UniFi and MikroTik RouterOS. This is how to add another, for example for a firewall of another brand. `modules/unifi.ts` is a complete example. Pull requests are welcome, and a blocker of your own can also live outside this repository.
+A blocker makes one firewall match NotToday's list. There are seven: Linux, Cloudflare, Proxmox VE, UniFi, MikroTik RouterOS, OPNsense and pfSense. This is how to add another, for example for a firewall of another brand. `modules/unifi.ts` is a complete example. Pull requests are welcome, and a blocker of your own can also live outside this repository.
 
 ## The two calls
 

@@ -1,0 +1,23 @@
+# pfSense blocker. Requires the pfSense-pkg-RESTAPI v2 package, a dedicated Network alias and a firewall rule referencing it.
+services:
+  blocker-pfsense:
+    image: ${APP_IMAGE:-ghcr.io/trentnbauer/nottoday:latest}
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 2m
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:${NO_NEW_PRIVILEGES:-true}"]
+    environment:
+      BLOCKER_MODULE: pfsense
+      TZ: ${TZ:-Etc/UTC}
+      NOTTODAY_URL: ${NOTTODAY_URL:-}
+      NOTTODAY_KEY: ${NOTTODAY_KEY:-}
+      PFSENSE_URL: ${PFSENSE_URL:-}
+      PFSENSE_API_KEY: ${PFSENSE_API_KEY:-}
+      PFSENSE_FINGERPRINT: ${PFSENSE_FINGERPRINT:-}
+      PFSENSE_ALIAS: ${PFSENSE_ALIAS:-NOTTODAY}
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }

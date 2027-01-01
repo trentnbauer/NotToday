@@ -161,6 +161,50 @@ NotToday marks its own entries with the comment *NotToday*, and only removes tho
 - The blocker does not create or enable firewall rules. You must create both rules yourself and check their interface list and order.
 - This has been tested against a pretend RouterOS API, not a physical router. Try it when you have another way to reach the router.
 
+## Your whole network, at an OPNsense firewall
+
+One blocker updates a dedicated *External* alias through OPNsense's firewall API. Create the alias and the firewall rule yourself; the blocker changes only the alias entries.
+
+1. In OPNsense, create an API key for a user with access to **Firewall: Alias utilities**.
+2. Under **Firewall → Aliases**, create an alias named `NOTTODAY` (or another name you set in `OPNSENSE_ALIAS`) with type **External (advanced)**. Keep it dedicated to NotToday.
+3. Create a firewall rule that blocks traffic from this alias on the WAN interface. Put it above broad allow rules. Do not enable or change the firewall on NotToday's behalf.
+4. On the **Servers** page, choose *Add a server*, and *OPNsense* as what does the blocking. Set `OPNSENSE_URL`, `OPNSENSE_API_KEY`, `OPNSENSE_API_SECRET`, and optionally `OPNSENSE_FINGERPRINT` and `OPNSENSE_ALIAS` in `.env`.
+
+   ```bash
+   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/blockers/opnsense.yaml
+   docker compose -f opnsense.yaml up -d
+   ```
+
+5. Share engines with it. In test mode it removes entries from the dedicated alias, but does not add any. *Start blocking* when you are ready.
+
+The External alias is intentionally separate from normal configured aliases: its contents are populated at runtime and are not persisted as a normal static alias. The blocker owns the whole alias, so **do not put your own addresses in it**. Only the dedicated alias should be referenced by the NotToday firewall rule.
+
+- Put the public address you use to manage the firewall on **Never block** first.
+- The blocker does not create, enable or reorder firewall rules. Confirm the rule matches both IPv4 and IPv6 traffic and is placed correctly.
+- This is tested against a pretend API, not a physical OPNsense firewall. Test it with another management path available.
+
+## Your whole network, at a pfSense firewall
+
+This blocker uses the community **pfSense-pkg-RESTAPI v2** package to update a dedicated Network alias. The API package is not part of the base pfSense installation.
+
+1. Install and enable **pfSense-pkg-RESTAPI v2**. Create an API key for a user with privileges to read and update firewall aliases and apply firewall changes.
+2. Under **Firewall → Aliases**, create a Network alias named `NOTTODAY` (or the name set in `PFSENSE_ALIAS`). Keep it dedicated to NotToday.
+3. Create a firewall rule that blocks traffic from this alias on the WAN interface. Put it above broad allow rules. Do not ask NotToday to create or enable firewall rules.
+4. On the **Servers** page, choose *Add a server*, and *pfSense* as what does the blocking. Set `PFSENSE_URL`, `PFSENSE_API_KEY`, and optionally `PFSENSE_FINGERPRINT` and `PFSENSE_ALIAS` in `.env`.
+
+   ```bash
+   curl -O https://raw.githubusercontent.com/trentnbauer/NotToday/main/blockers/pfsense.yaml
+   docker compose -f pfsense.yaml up -d
+   ```
+
+5. Share engines with it. In test mode the dedicated alias is emptied, so the rule matches nobody. *Start blocking* when ready.
+
+The blocker replaces the address and detail arrays of the dedicated alias and asks pfSense to apply the change. **Do not put your own addresses or other entries in this alias.** Your firewall rule and all other aliases are left alone.
+
+- Put the public address you use to manage the firewall on **Never block** first.
+- The blocker does not create, enable or reorder firewall rules. Confirm the rule matches IPv4 and IPv6 and is placed correctly.
+- This has mock API tests only; it has not been tested on a physical pfSense installation. Try it with another management path available.
+
 ## Block whole countries
 
 Choose *Countries* next to a server on the **Servers** page, and nobody from the countries you tick gets into that server. Each server has its own choice, and a server in test mode only counts them, so you can see first how many visitors it would stop.
