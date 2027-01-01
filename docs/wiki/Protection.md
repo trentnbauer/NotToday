@@ -23,7 +23,7 @@ COMPOSE_FILE=compose.yaml:compose.crowdsec.yaml
 
 And start it with `docker compose up -d`. There is nothing else to set up: the engine makes its own login for NotToday. After a minute, *Settings → Blocking → Protection* says **CrowdSec is watching**.
 
-An engine called **NotToday** appears on the Servers page. Draw a line from it to your servers if they should block those addresses too.
+An engine called **NotToday** appears on the Servers page. Choose it there, then click the servers that should block those addresses too.
 
 ## What gets an address banned
 

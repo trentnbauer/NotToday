@@ -123,8 +123,12 @@ let picked = '', lineBox: SVGSVGElement | null = null;
 function sharing(): Kid {
   const sources = () => [...st.engines.map((e) => e.id), HAND, ...st.lists.filter((l) => l.use === 'block').map((l) => l.source)];
   const to = (id: string) => st.servers.filter((s) => st.links.some((l) => l.source === id && l.server === s.id));
-  const ticks = (cls: string) => h('div', { class: `card ticks ${cls}` }, h('strong', {}, tl('Decisions from {source} go to', { source: sourceName(picked) })),
-    st.servers.length ? h('div', {}, st.servers.map((s) => { const box = h('input', { type: 'checkbox', 'data-k': `${cls}${s.id}`, checked: to(picked).includes(s), onchange: () => act('/api/link', { source: picked, server: s.id, on: box.checked }) }); return h('label', {}, box, s.name); })) : h('p', { class: 'muted' }, tl('No servers yet.'), ' ', h('a', { href: '#servers' }, tl('Add a server'))), st.lists.filter((l) => l.source === picked).map(listInfo));
+  /** A server on the right: clicking it turns on or off that it blocks what the chosen source finds. */
+  const target = (s: Server) => {
+    const on = to(picked).includes(s), v = { server: s.name, source: sourceName(picked) };
+    return h('button', { type: 'button', class: `node${st.links.some((l) => l.server === s.id) ? '' : ' none'}`, 'data-to': s.id, 'data-k': `to${s.id}`, 'aria-pressed': String(on), onclick: () => act('/api/link', { source: picked, server: s.id, on: !on }, on ? tl('{server} no longer gets decisions from {source}', v) : tl('{server} now gets decisions from {source}', v)) },
+      s.name, h('div', { class: 'small' }, st.links.some((l) => l.server === s.id) ? status(s) : tl('receives nothing')));
+  };
   const size = (id: string) => {
     const list = st.lists.find((l) => l.source === id);
     if (list) return list.url ? tl('list, {n} entries', { n: num(list.count) }) : tl('typed in, {n} entries', { n: num(list.count) });
@@ -133,13 +137,12 @@ function sharing(): Kid {
     if (!sources().includes(picked)) picked = sources()[0];
     lineBox = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     lineBox.setAttribute('aria-hidden', 'true');
-    return [part(tl('Syncing'), tl('Sync decisions to your other servers'), h('div', { class: 'share' },
-      h('div', { class: 'from' }, h('h3', {}, tl('Where attackers are found')), h('div', { class: 'col' }, sources().flatMap((id) => [
-        h('button', { type: 'button', class: 'node', 'data-from': id, 'data-k': `s${id}`, 'aria-pressed': String(id === picked), onclick: () => { picked = id; redraw(true); } }, sourceName(id), h('div', { class: 'muted small' }, size(id), h('span', { class: 'phone' }, to(id).length ? tl('shares with {list}', { list: to(id).map((s) => s.name).join(', ') }) : tl('shares with nothing')))),
-        id === picked && ticks('phone')]))),
+    return [part(tl('Syncing'), tl('Sync decisions to your other servers'), h('p', { class: 'muted' }, tl('Choose who finds the attackers, then click each server that should block them.')), h('div', { class: 'share' },
+      h('div', { class: 'from' }, h('h3', {}, tl('Where attackers are found')), h('div', { class: 'col' }, sources().map((id) =>
+        h('button', { type: 'button', class: 'node', 'data-from': id, 'data-k': `s${id}`, 'aria-pressed': String(id === picked), onclick: () => { picked = id; redraw(true); } }, sourceName(id), h('div', { class: 'muted small' }, size(id), h('span', { class: 'phone' }, to(id).length ? tl('shares with {list}', { list: to(id).map((s) => s.name).join(', ') }) : tl('shares with nothing'))))))),
       h('div', { class: 'lines' }, lineBox),
-      h('div', { class: 'to' }, h('h3', {}, tl('Where they are blocked')), h('div', { class: 'col' }, st.servers.map((s) => { const none = !st.links.some((l) => l.server === s.id); return h('div', { class: `node${none ? ' none' : ''}`, 'data-to': s.id }, s.name, h('div', { class: 'small' }, none ? tl('receives nothing') : status(s))); })))),
-    ticks('desktop'), h('div', { class: 'row' }, button(tl('Add a list'), () => listDialog('block'), '', 'addblock')))];
+      h('div', { class: 'to' }, h('h3', {}, tl('Where they are blocked')), st.servers.length ? h('div', { class: 'col' }, st.servers.map(target)) : h('p', { class: 'muted' }, tl('No servers yet.')))),
+    st.lists.filter((l) => l.source === picked).map((l) => h('div', { class: 'card ticks' }, h('strong', {}, l.name), listInfo(l))), h('div', { class: 'row' }, button(tl('Add a list'), () => listDialog('block'), '', 'addblock')))];
   });
 }
 /** Draws the lines between the two columns, the picked source's on top. */
