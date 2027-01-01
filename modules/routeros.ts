@@ -39,11 +39,11 @@ export function createRouteros(call: Call, list = 'nottoday'): Blocker {
   async function remove(path: string, item: Item): Promise<void> { await call('DELETE', `${path}/${encodeURIComponent(item['.id'])}`); }
   return {
     async sync(wanted, live) {
-      const [v4, v6] = await Promise.all(paths.map(entries)), all = [v4, v6], byPath = new Map(paths.map((p, i) => [p, all[i]]));
+      const all = await Promise.all(paths.map(entries));
       const want = new Set(live ? wanted.map((x) => { const n = parseNet(x); return n ? formatNet(n) : ''; }).filter(Boolean) : []);
       let applied = 0;
-      for (const path of paths) {
-        const current = byPath.get(path)!;
+      for (const [index, path] of paths.entries()) {
+        const current = all[index];
         for (const item of current) if (item.comment === MARK && !want.has(item.address)) await remove(path, item);
         const owned = new Set(current.filter((x) => x.comment === MARK).map((x) => x.address));
         const occupied = new Set(current.map((x) => x.address));
