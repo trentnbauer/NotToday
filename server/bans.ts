@@ -50,7 +50,10 @@ export function setAttackMode(db: DatabaseSync, on: boolean, me: Net | null): vo
   log(db, '', on ? tx('Attack mode turned on') : tx('Attack mode turned off'));
 }
 /** A UniFi blocker from before attack mode would also stop the answers to what people at home ask for, so it keeps its own list. */
-export const inAttack = (db: DatabaseSync, s: Server): boolean => !!attackMode(db) && (s.kind !== 'unifi' || !!s.able);
+/** RouterOS drops before it knows what is an answer, so blocking everyone would also stop the answers to what people at home ask for. It keeps its own list. */
+export const NO_ATTACK = ['routeros'];
+/** A UniFi blocker from before attack mode would also stop the answers that devices at home are waiting for, so it keeps its own list. */
+export const inAttack = (db: DatabaseSync, s: Server): boolean => !!attackMode(db) && !NO_ATTACK.includes(s.kind) && (s.kind !== 'unifi' || !!s.able);
 
 /** The whole internet, in the biggest networks a blocker takes: every public /8, and the /16s that IANA has given out of IPv6. */
 const V6 = ['2001', '2002', '2003', '2610', '2620', ...['240', '241', '260', '263', '280', '2a0', '2a1', '2c0'].flatMap((x) => Array.from({ length: 16 }, (_, i) => x + i.toString(16)))];
