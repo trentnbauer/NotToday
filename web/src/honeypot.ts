@@ -211,7 +211,7 @@ export function honeypotSettings(): Kid[] {
       const rows = h('div', {});
       const add = (value = '') => {
         const input = h('input', { required: true, autocomplete: 'off', value, placeholder: '/var/lib/docker/volumes/honeypot_logs/_data/cowrie.json', 'aria-label': tl('Log file path') });
-        const row = h('div', { class: 'row' }, input, button(tl('Remove'), () => { row.remove(); }, 'sm'));
+        let row: HTMLElement; row = h('div', { class: 'row' }, input, button(tl('Remove'), () => { row.remove(); }, 'sm'));
         rows.append(row);
       };
       paths.forEach(add);
