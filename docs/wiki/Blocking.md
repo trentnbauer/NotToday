@@ -2,6 +2,12 @@
 
 NotToday reads the bans from your CrowdSec engines every 10 seconds and works out what each server should block. A small container on each server, the **blocker**, asks for that list and enforces it with the server's own firewall (nftables).
 
+### Share decisions between CrowdSec engines
+
+A source engine can publish its active bans into one or more destination engines. Set `CONFIG_INSTANCES_n_REPLICATE_TO` on the source engine to a comma-separated list of destination engine IDs (the `CONFIG_INSTANCES_n_ID` values). NotToday creates a corresponding decision in each destination LAPI; that engine's own bouncers then enforce it. When the source ban expires or is lifted, NotToday removes its mirrored decision. Replicated decisions are marked and are not forwarded again, so engines do not form a replication loop.
+
+The destination must also be configured as an engine in NotToday, with a machine login and password. Machine credentials can create and delete decisions; bouncer API keys are read-only. Keep the login private. The destination machine login must be approved on its CrowdSec engine. This is separate from sharing bans with NotToday's custom blockers below.
+
 ## Add a server
 
 1. Add your own public address on **Never block**, under *Settings → Blocking*, first.
