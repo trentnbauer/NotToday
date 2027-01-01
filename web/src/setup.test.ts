@@ -7,7 +7,7 @@ const ok = (name: string, value: string) => new RegExp(`^(?:${Object.values(ASKS
 
 test('the app asks for exactly what each blocker’s compose file leaves to .env', () => {
   for (const [kind, asks] of Object.entries(ASKS)) {
-    const wants = [...readFileSync(new URL(`../../blockers/${kind}.yaml`, import.meta.url), 'utf8').matchAll(/\$\{(\w+):-\}/g)].map((m) => m[1]);
+    const wants = [...readFileSync(new URL(`../../blockers/${kind}.yaml`, import.meta.url), 'utf8').matchAll(/\$\{(\w+):-[^}]*\}/g)].map((m) => m[1]).filter((name) => !['APP_IMAGE', 'TZ', 'NO_NEW_PRIVILEGES'].includes(name));
     assert.deepEqual(['NOTTODAY_URL', 'NOTTODAY_KEY', ...asks.map((a) => a.name)].sort(), wants.sort(), kind);
   }
 });
