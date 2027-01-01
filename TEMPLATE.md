@@ -52,7 +52,7 @@ Everything the template repository should contain, gathered from QueueUp, Frames
 | `compose.yaml` | Ordarr + DropLink | Hardened: `read_only`, `cap_drop: [ALL]`, `no-new-privileges`, `init`, `stop_grace_period`. Binds `${BIND_ADDRESS:-127.0.0.1}:${PORT}` by default. `${__APP___IMAGE}` override. Required settings use `${VAR:?set VAR in .env}`. `env_file` with `required: false`. |
 | Compose overlays: `compose.crowdsec.yaml`, `compose.fail2ban.yaml` | Garage | |
 | `.env.example`, `.env.minimal.example`, `.env.recommended.example` | QueueUp | Opens with "copy to .env, never commit"; one comment line per variable; optional ones commented out. |
-| Health checks on every container | Ordarr/DropLink/QueueUp/Garage | Done for the app: `HEALTHCHECK` in the image and `healthcheck:` in compose, both via `node` on `/healthz` (works on any Node base image). Every sidecar gets one too (Garage's CrowdSec `cscli lapi status`, fail2ban `fail2ban-client status`). `/healthz` is never behind sign-in or blocking. The smoke test waits for *healthy*. |
+| Health checks on every container | Ordarr/DropLink/QueueUp/Garage | Done for the app: `HEALTHCHECK` in the image only, not repeated in compose, via `node` on `/healthz` (works on any Node base image). Every sidecar gets one in compose (Garage's CrowdSec `cscli lapi status`, fail2ban `fail2ban-client status`). `/healthz` is never behind sign-in or blocking. The smoke test waits for *healthy*. |
 | `BASE_URL` path prefix | Ordarr | `/healthz` stays unprefixed. |
 | On/off variables written `true` / `false`, read by `envBool` | Frames | |
 
