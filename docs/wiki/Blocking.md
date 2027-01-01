@@ -275,6 +275,12 @@ CrowdSec collects reports from everyone who runs it. With a key for its CTI (thr
 
 **This has not been tried with a real key yet.** It is written from CrowdSec's documentation and tested against a pretend one.
 
+## Share bans between CrowdSec engines
+
+On the **Servers** page, *Syncing* lets you choose which CrowdSec engines share decisions with one another, alongside the existing selectors for your blockers. Select an engine on the left, then select only the destination engines that should receive its bans. NotToday creates a local decision on each selected destination engine, so that engine's own bouncers enforce it. It keeps the remaining block time, removes the mirrored decision when the source ban is lifted or expires, and marks mirrored decisions so they are not sent back around the network.
+
+The destination engine's machine login must be able to create and delete decisions. A bouncer key is not sufficient. Engines are not linked automatically: no decisions are copied until you select a destination.
+
 ## Who comes back
 
 An engine usually bans someone for 4 hours. Many attackers just wait and return, so NotToday blocks them for longer each time they are caught again after a block ended, on every server that gets that engine's bans:
@@ -293,7 +299,7 @@ An engine usually bans someone for 4 hours. Many attackers just wait and return,
 - If you lift a ban on the engine itself, with `cscli`, NotToday lifts it too. That only works until the engine's own ban ends. After that, unblock them in NotToday.
 - Bans made by hand keep the time you chose. Networks and never-block addresses are never blocked for longer.
 - Someone who stays away for 90 days after their last block starts over, because by then the address may be someone else's.
-- The longer block exists only in NotToday and on your servers. Nothing is written to an engine.
+- The longer block is kept in NotToday. If you connect one CrowdSec engine to another on the **Servers** page, NotToday also writes the selected bans to the destination engine as local decisions. Its own bouncers then enforce them. Other engines receive nothing unless you select them.
 
 ## Unblock someone
 
