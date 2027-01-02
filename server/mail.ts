@@ -13,7 +13,7 @@ const word = (s: string) =>
     ? s
     : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`;
 const wrapBase64 = (s: string) =>
-  Buffer.from(s, 'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n') ?? '';
+  Buffer.from(s.replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n') ?? '';
 
 function encodeMimeBody(boundary: string, text: string, html?: string): string {
   if (!html) {
