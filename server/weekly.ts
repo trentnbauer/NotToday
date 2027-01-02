@@ -77,14 +77,14 @@ export function weekData(
 
   const serverRows = db.prepare('SELECT * FROM servers ORDER BY name').all() as Server[];
   const servers: ServerStopRow[] = serverRows.map((s) => {
-    if (s.test_mode) {
+    if (envBool(settings.env.BLOCKING_DISABLE) || s.mode === 'test') {
       return {
         name: s.name,
         value: tl('{server} is in test mode, so it blocks nobody', { server: s.name }),
         muted: true,
       };
     }
-    if (!s.can_count) {
+    if (!s.counts) {
       return {
         name: s.name,
         value: tl('{server} can’t count what it stops', { server: s.name }),
@@ -218,9 +218,9 @@ export function createWeekly(db: DatabaseSync, settings: Settings, mail: Mail) {
     const row = db
       .prepare('SELECT lang, locale FROM users WHERE lower(email) = lower(?)')
       .get(to) as { lang?: string; locale?: string } | undefined;
-    const lang = langOf(row?.lang);
+    const [lang, userLocale] = langOf(row);
 
-    await inLang(lang, row?.locale, async () => {
+    await inLang(lang, userLocale, async () => {
       const subject = tl('NotToday weekly summary');
       const text = weekText(db, settings, until);
       const html = weekHtml(db, settings, until, lang);
@@ -228,22 +228,39 @@ export function createWeekly(db: DatabaseSync, settings: Settings, mail: Mail) {
     });
   };
 
-  let lastSent = 0;
-  let lastTry = 0;
+  const NAME = 'state:weekly';
+  const done = new Set<string>();
+  let retry = 0;
 
   return {
     send,
     async tick(now = Date.now()): Promise<void> {
-      if (!envBool(settings.get('WEEKLY_SUMMARY')) || !mail.ready()) return;
+      if (now < retry) return;
       const monday = lastMonday(now);
-      if (lastSent >= monday) return;
-      if (now - monday > 48 * HOUR_MS) return;
-      if (now - lastTry < HOUR_MS) return;
-      lastTry = now;
-      for (const to of settings.list('ALERT_EMAILS')) {
-        await send(to, monday);
+      const last = Number(
+        (db.prepare('SELECT value FROM settings WHERE name = ?').get(NAME) as { value: string } | undefined)?.value ?? 0,
+      );
+      const recipients = settings.list('ALERT_EMAILS');
+
+      if (last >= monday) return;
+      // On first start, establish the baseline rather than sending an old summary.
+      if (last && envBool(settings.get('WEEKLY_SUMMARY')) && mail.ready() && now - monday < 48 * HOUR_MS) {
+        await Promise.all(
+          recipients.filter((to) => !done.has(to)).map((to) =>
+            send(to, monday).then(
+              () => done.add(to),
+              (e: Error) => console.log(`The weekly summary could not be emailed: ${e.message}`),
+            ),
+          ),
+        );
+        if (recipients.some((to) => !done.has(to))) {
+          retry = now + HOUR_MS;
+          return;
+        }
       }
-      lastSent = monday;
+
+      done.clear();
+      db.prepare('INSERT OR REPLACE INTO settings VALUES (?, ?)').run(NAME, String(monday));
     },
   };
 }
