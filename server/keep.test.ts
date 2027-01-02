@@ -221,7 +221,9 @@ test('email: the login only goes over encryption, and the text arrives whole', a
   await c.send('ann@example.com', 'Grüße\r\nBcc: x@example.com', text);
   const plainLines = bare.got.map((x) => x.line);
   assert.ok(!plainLines.some((line) => line.startsWith('Bcc')));
-  assert.equal(Buffer.from(plainLines.slice(plainLines.indexOf('') + 1, plainLines.lastIndexOf('.')).join(''), 'base64').toString(), text.replaceAll('\n', '\r\n'));
+  const transfer = plainLines.indexOf('Content-Transfer-Encoding: base64');
+  assert.notEqual(transfer, -1);
+  assert.equal(plainLines.slice(transfer + 2, plainLines.lastIndexOf('.')).join(''), Buffer.from(text.replaceAll('\n', '\r\n'), 'utf8').toString('base64'));
   await assert.rejects(c.send('nobody@example.com', 'x', 'x'), /no such person/);
   await assert.rejects(createMail(mailSettings('1').settings).send('ann@example.com', 'x', 'x'));
 });
