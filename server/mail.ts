@@ -187,9 +187,9 @@ export async function alertMail(
     const row = db
       .prepare('SELECT lang, locale FROM users WHERE lower(email) = lower(?)')
       .get(to) as { lang?: string; locale?: string } | undefined;
-    const lang = langOf(row?.lang);
+    const [lang, userLocale] = langOf(row);
 
-    await inLang(lang, row?.locale, async () => {
+    await inLang(lang, userLocale, async () => {
       const items = texts.map((x) => tlog(x));
       const subject =
         texts.length === 1
@@ -203,6 +203,6 @@ export async function alertMail(
         lang,
       });
       await mail.send(to, subject, text, html);
-    });
+    }).catch((e: Error) => console.log(`An alert could not be emailed: ${e.message}`));
   }
 }
