@@ -145,7 +145,7 @@ export function createMail(settings: Settings, { timeout = 20_000, verify = true
         `Message-ID: <${randomBytes(16).toString('hex')}@${domain}>`,
         'MIME-Version: 1.0',
         'Auto-Submitted: auto-generated',
-        ...(!html ? ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64'] : []),
+        ...(!html ? ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', ''] : []),
         encodeMimeBody(boundary, text, html),
       ]
         .join('\r\n')
