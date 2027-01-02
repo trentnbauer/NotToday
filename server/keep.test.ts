@@ -218,10 +218,10 @@ test('email: the login only goes over encryption, and the text arrives whole', a
   await assert.rejects(createMail(b.settings).send('ann@example.com', 'x', 'x'), /no encryption/);
   assert.ok(!bare.got.some((x) => x.line.startsWith('AUTH')));
   const c = createMail(mailSettings(bare.port).settings);
-  await c.send('ann@example.com', 'Grüße\\r\\nBcc: x@example.com', text);
+  await c.send('ann@example.com', 'Grüße\r\nBcc: x@example.com', text);
   const plainLines = bare.got.map((x) => x.line);
   assert.ok(!plainLines.some((line) => line.startsWith('Bcc')));
-  assert.equal(Buffer.from(plainLines.slice(plainLines.indexOf('') + 1, plainLines.lastIndexOf('.')).join(''), 'base64').toString(), text.replaceAll('\\n', '\\r\\n'));
+  assert.equal(Buffer.from(plainLines.slice(plainLines.indexOf('') + 1, plainLines.lastIndexOf('.')).join(''), 'base64').toString(), text.replaceAll('\n', '\r\n'));
   await assert.rejects(c.send('nobody@example.com', 'x', 'x'), /no such person/);
   await assert.rejects(createMail(mailSettings('1').settings).send('ann@example.com', 'x', 'x'), /can’t be reached/);
 });
