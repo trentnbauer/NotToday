@@ -1,81 +1,204 @@
-// Sending email: a small SMTP client. A password is only ever sent over an encrypted connection.
 import { randomBytes } from 'node:crypto';
 import { connect, type Socket } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
 import type { DatabaseSync } from 'node:sqlite';
 import { inLang, langOf, tl, tlog, tx } from '../lib/i18n.ts';
 import { UserError } from './bans.ts';
+import { renderAlertEmail } from './mail-templates.ts';
 import type { Settings } from './settings.ts';
 
-const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 const clean = (s: string) => s.replace(/[\r\n]+/g, ' ').trim();
-/** A header in any language. */
-const word = (s: string) => (/^[\x20-\x7e]*$/.test(s) ? (/[",:;<>@()[\]\\]/.test(s) ? `"${s.replace(/["\\]/g, '\\$&')}"` : s) : s.match(/.{1,11}/gsu)!.map((x) => `=?utf-8?B?${b64(x)}?=`).join('\r\n ')); // in pieces: one may be 75 characters at most
+const word = (s: string) =>
+  /^[\x20-\x7e]*$/.test(s)
+    ? s
+    : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`;
+const wrapBase64 = (s: string) =>
+  Buffer.from(s.replace(/\r?\n/g, '\r\n'), 'utf8').toString('base64').match(/.{1,76}/g)?.join('\r\n') ?? '';
+
+function encodeMimeBody(boundary: string, text: string, html?: string): string {
+  if (!html) {
+    return [
+      wrapBase64(text),
+    ].join('\r\n');
+  }
+
+  return [
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
+    'Content-Type: text/plain; charset=utf-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    wrapBase64(text),
+    '',
+    `--${boundary}`,
+    'Content-Type: text/html; charset=utf-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    wrapBase64(html),
+    '',
+    `--${boundary}--`,
+  ].join('\r\n');
+}
 
 export function createMail(settings: Settings, { timeout = 20_000, verify = true } = {}) {
-  const { get } = settings, ready = () => !!get('SMTP_HOST') && !!get('SMTP_FROM');
-  return {
-    ready,
-    /** Sends one message, or throws what went wrong in words. */
-    async send(to: string, subject: string, text: string): Promise<void> {
-      if (!ready()) throw new UserError(tx('Fill in the mail server and the From address first.'), 409);
-      const host = get('SMTP_HOST'), port = settings.num('SMTP_PORT'), from = get('SMTP_FROM'), user = get('SMTP_USER'), at = `${host}:${port}`;
-      let sock!: Socket, stop!: (e: Error) => void, safe = settings.on('SMTP_SECURE'), rest = '';
-      const broken = new Promise<never>((_, no) => { stop = no; });
-      broken.catch(() => {}); // it may break while nothing is being waited for
-      const replies: string[] = [];
-      let waiting: ((r: string) => void) | null = null;
-      const listen = (s: Socket) => {
-        sock = s; rest = ''; replies.length = 0; // whatever came before encryption started isn't from the server that was checked
-        s.setEncoding('utf8').on('data', (d: string) => {
-          rest += d;
-          for (let m; (m = /^(?:\d{3}-[^\r\n]*\r?\n)*\d{3}(?: [^\r\n]*)?\r?\n/.exec(rest));) { rest = rest.slice(m[0].length); if (waiting) { const w = waiting; waiting = null; w(m[0]); } else replies.push(m[0]); }
-          if (rest.length > 65_536) s.destroy();
-        });
-        s.on('error', (e: NodeJS.ErrnoException) => stop(new UserError(tx('The mail server {at} can’t be reached ({details}).', { at, details: e.code ?? e.message }), 502)));
-        s.on('close', () => stop(new UserError(tx('The mail server {at} hung up.', { at }), 502)));
-      };
-      const tls = (over?: Socket): Promise<void> => new Promise((ok) => { over?.removeAllListeners('data'); listen(tlsConnect({ ...(over ? { socket: over } : { host, port }), servername: /[a-z]/i.test(host) ? host : undefined, rejectUnauthorized: verify }, ok)); });
-      const say = async (line: string | null, ...good: number[]): Promise<string> => {
-        if (line !== null) sock.write(`${line}\r\n`);
-        const r = replies.shift() ?? await new Promise<string>((ok) => { waiting = ok; });
-        if (!good.includes(Number(r.slice(0, 3)))) throw new UserError(tx('The mail server said: {details}', { details: r.trim().split(/\r?\n/).at(-1)!.slice(0, 200) }), 502);
-        return r;
-      };
-      const talk = async (): Promise<void> => {
-        if (safe) await tls(); else listen(connect({ host, port }));
-        await say(null, 220);
-        let can = await say('EHLO nottoday.local', 250);
-        if (!safe && /^250[ -]STARTTLS/im.test(can)) { await say('STARTTLS', 220); await tls(sock); safe = true; can = await say('EHLO nottoday.local', 250); }
-        if (user) {
-          if (!safe) throw new UserError(tx('The mail server {at} offers no encryption, so the password was not sent.', { at }), 409);
-          if (/^250[ -]AUTH .*PLAIN/im.test(can)) await say(`AUTH PLAIN ${b64(`\0${user}\0${get('SMTP_PASSWORD')}`)}`, 235);
-          else { await say('AUTH LOGIN', 334); await say(b64(user), 334); await say(b64(get('SMTP_PASSWORD')), 235); }
+  const get = (k: string) => settings.get(k)?.trim() || '';
+  const ready = () => !!get('SMTP_HOST') && !!get('SMTP_FROM');
+
+  async function send(to: string, subject: string, text: string, html?: string): Promise<void> {
+    if (!ready()) throw new UserError(tx('Mail is not set up'));
+    const host = get('SMTP_HOST');
+    const port = Number(get('SMTP_PORT')) || (get('SMTP_SECURE') === 'true' ? 465 : 587);
+    const from = clean(get('SMTP_FROM'));
+    const fromName = get('SMTP_FROM_NAME');
+    const user = get('SMTP_USER');
+    const pass = get('SMTP_PASSWORD');
+    const implicitTls = get('SMTP_SECURE') === 'true';
+
+    let socket: Socket = implicitTls
+      ? tlsConnect({ host, port, servername: host, rejectUnauthorized: verify })
+      : connect({ host, port });
+    socket.setTimeout(timeout);
+
+    let buf = '';
+    const readReply = (): Promise<{ code: number; lines: string[] }> =>
+      new Promise((resolve, reject) => {
+        const lines: string[] = [];
+        const onError = (e: Error) => {
+          cleanup();
+          reject(e);
+        };
+        const onTimeout = () => onError(new Error('SMTP timeout'));
+        const onData = (chunk: Buffer) => {
+          buf += chunk.toString('utf8');
+          let idx: number;
+          while ((idx = buf.indexOf('\r\n')) !== -1) {
+            const line = buf.slice(0, idx);
+            buf = buf.slice(idx + 2);
+            lines.push(line);
+            if (/^\d{3} /.test(line)) {
+              cleanup();
+              resolve({ code: Number(line.slice(0, 3)), lines });
+              return;
+            }
+          }
+        };
+        const cleanup = () => {
+          socket.off('data', onData);
+          socket.off('error', onError);
+          socket.off('timeout', onTimeout);
+        };
+        socket.on('data', onData);
+        socket.on('error', onError);
+        socket.on('timeout', onTimeout);
+      });
+
+    const cmd = async (line: string, ok: number[]) => {
+      socket.write(`${line}\r\n`);
+      const res = await readReply();
+      if (!ok.includes(res.code)) {
+        throw new Error(`SMTP ${res.code}: ${res.lines.join(' ')}`);
+      }
+      return res;
+    };
+
+    try {
+      const greeting = await readReply();
+      if (greeting.code !== 220) throw new Error(`SMTP ${greeting.code}`);
+
+      let ehlo = await cmd('EHLO nottoday.local', [250]);
+      let encrypted = implicitTls;
+
+      if (!encrypted && ehlo.lines.some((l) => /STARTTLS/i.test(l))) {
+        await cmd('STARTTLS', [220]);
+        socket = tlsConnect({ socket, servername: host, rejectUnauthorized: verify });
+        socket.setTimeout(timeout);
+        encrypted = true;
+        ehlo = await cmd('EHLO nottoday.local', [250]);
+      }
+
+      if (user && pass) {
+        if (!encrypted) throw new Error('Refusing SMTP auth over unencrypted connection');
+        const caps = ehlo.lines.join(' ').toUpperCase();
+        if (caps.includes('PLAIN')) {
+          const token = Buffer.from(`\0${user}\0${pass}`, 'utf8').toString('base64');
+          await cmd(`AUTH PLAIN ${token}`, [235]);
+        } else {
+          await cmd('AUTH LOGIN', [334]);
+          await cmd(Buffer.from(user, 'utf8').toString('base64'), [334]);
+          await cmd(Buffer.from(pass, 'utf8').toString('base64'), [235]);
         }
-        await say(`MAIL FROM:<${from}>`, 250);
-        await say(`RCPT TO:<${clean(to)}>`, 250, 251);
-        await say('DATA', 354);
-        await say([`From: ${word(get('SMTP_FROM_NAME'))} <${from}>`, `To: <${clean(to)}>`, `Subject: ${word(clean(subject))}`, `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`, `Message-ID: <${randomBytes(12).toString('hex')}@${from.split('@')[1]}>`,
-          'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', 'Auto-Submitted: auto-generated', '', b64(text.replace(/\r?\n/g, '\r\n')).replace(/.{76}/g, '$&\r\n'), '.'].join('\r\n'), 250);
-        sock.write('QUIT\r\n');
-      };
-      const timer = setTimeout(() => stop(new UserError(tx('The mail server {at} didn’t answer in time.', { at }), 502)), timeout);
-      try { await Promise.race([talk(), broken]); } finally { clearTimeout(timer); sock?.end(); setTimeout(() => sock?.destroy(), 1000).unref(); }
-    },
-  };
+      }
+
+      await cmd(`MAIL FROM:<${from}>`, [250]);
+      await cmd(`RCPT TO:<${clean(to)}>`, [250, 251]);
+      await cmd('DATA', [354]);
+
+      const domain = from.includes('@') ? from.split('@')[1] : 'nottoday.local';
+      const boundary = `nt_${randomBytes(12).toString('hex')}`;
+      const fromHeader = fromName ? `${word(fromName)} <${from}>` : `<${from}>`;
+      const message = [
+        `From: ${fromHeader}`,
+        `To: <${clean(to)}>`,
+        `Subject: ${word(clean(subject))}`,
+        `Date: ${new Date().toUTCString()}`,
+        `Message-ID: <${randomBytes(16).toString('hex')}@${domain}>`,
+        'MIME-Version: 1.0',
+        'Auto-Submitted: auto-generated',
+        ...(!html ? ['Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', ''] : []),
+        encodeMimeBody(boundary, text, html),
+      ]
+        .join('\r\n')
+        .replace(/^\./gm, '..');
+
+      await cmd(`${message}\r\n.`, [250]);
+      await cmd('QUIT', [221]).catch(() => {});
+    } finally {
+      socket.destroy();
+    }
+  }
+
+  return { ready, send };
 }
+
 export type Mail = ReturnType<typeof createMail>;
 
-/** NotToday's own address, for a link in a message. Only known when it runs the tunnel. */
-export const appLink = (settings: Settings): string => { const host = settings.on('TUNNEL_ENABLED') && settings.get('APP_HOSTNAME'); return host ? `https://${host}/` : ''; };
+export const appLink = (settings: Settings): string => {
+  const enabled = settings.get('TUNNEL_ENABLED') === 'true';
+  const host = settings.get('APP_HOSTNAME')?.trim();
+  return enabled && host ? `https://${host}/` : '';
+};
 
-/** Tells everyone in ALERT_EMAILS what just went wrong, in their own language. Called from a timer: never throws. */
-export async function alertMail(db: DatabaseSync, settings: Settings, mail: Mail, texts: string[]): Promise<void> {
-  if (!mail.ready()) return;
+export async function alertMail(
+  db: DatabaseSync,
+  settings: Settings,
+  mail: Mail,
+  texts: string[],
+): Promise<void> {
+  if (!mail.ready() || texts.length === 0) return;
+  const recipients = settings.list('ALERT_EMAILS');
   const link = appLink(settings);
-  await Promise.all(settings.list('ALERT_EMAILS').map((to) => {
-    const [l, l2] = langOf(db.prepare('SELECT lang, locale FROM users WHERE email = ?').get(to) as { lang: string; locale: string } | undefined);
-    return inLang(l, l2, () => mail.send(to, texts.length === 1 ? tlog(texts[0]) : tl('NotToday: {n} things need a look', { n: texts.length }), [...texts.map((x) => tlog(x)), ...(link ? ['', link] : [])].join('\n')))
-      .catch((e: Error) => console.log(`An alert could not be emailed: ${e.message}`));
-  }));
+
+  for (const to of recipients) {
+    const row = db
+      .prepare('SELECT lang, locale FROM users WHERE lower(email) = lower(?)')
+      .get(to) as { lang?: string; locale?: string } | undefined;
+    const [lang, userLocale] = langOf(row);
+
+    await inLang(lang, userLocale, async () => {
+      const items = texts.map((x) => tlog(x));
+      const subject =
+        texts.length === 1
+          ? items[0]
+          : tl('NotToday: {n} things need a look', { n: texts.length });
+      const text = [...items, ...(link ? ['', link] : [])].join('\n');
+      const html = renderAlertEmail({
+        subject,
+        items,
+        link: link || undefined,
+        lang,
+      });
+      await mail.send(to, subject, text, html);
+    }).catch((e: Error) => console.log(`An alert could not be emailed: ${e.message}`));
+  }
 }
