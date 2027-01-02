@@ -174,22 +174,22 @@ export function weekText(db: DatabaseSync, settings: Settings, to = Date.now()):
 
   if (d.countries.length > 0) {
     lines.push('', tl('Where they came from'));
-    for (const c of d.countries) lines.push(`${c.name}: ${c.count}`);
+    for (const c of d.countries) lines.push(`  ${c.name}: ${c.count}`);
   }
   if (d.reasons.length > 0) {
     lines.push('', tl('What they tried'));
-    for (const r of d.reasons) lines.push(`${r.name}: ${r.count}`);
+    for (const r of d.reasons) lines.push(`  ${r.name}: ${r.count}`);
   }
   if (d.servers.length > 0) {
     lines.push('', tl('Connections stopped'));
     for (const s of d.servers) {
-      lines.push(s.muted ? s.value : `${s.name}: ${s.value}`);
+      lines.push(`  ${s.muted ? s.value : `${s.name}: ${s.value}`}`);
     }
   }
 
   lines.push('', tl('Unusual this week'));
   if (d.unusual.length === 0) lines.push(tl('Nothing'));
-  else for (const u of d.unusual) lines.push(u);
+  else for (const u of d.unusual) lines.push(`  ${u}`);
 
   if (d.link) lines.push('', d.link);
   return lines.join('\n');
