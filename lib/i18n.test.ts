@@ -16,7 +16,7 @@ function keys(): string[] {
   const out = new Set<string>();
   for (const f of ['lib', 'server', 'modules', 'web'].flatMap((d) => files(join(root, d))).filter((f) => !f.endsWith('i18n.ts'))) { // i18n.ts: only examples in comments
     const src = readFileSync(f, 'utf8');
-    for (const m of src.matchAll(/\bt[lx]\(\s*(?:'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)")/g)) out.add(m[1] != null ? unquote("'", m[1]) : unquote('"', m[2]));
+    for (const m of src.matchAll(/\bt[lx]\(\s*(?:'((?:[^'\\\n]|\\.)*)'|"((?:[^"\\\n]|\\.)*)")/g)) { const key = m[1] != null ? unquote("'", m[1]) : unquote('"', m[2]); if (key) out.add(key); }
     if (f.includes('/server/')) for (const m of src.matchAll(/\berror: *'((?:[^'\\\n]|\\.)*)'/g)) out.add(unquote("'", m[1]));
   }
   return [...out].sort();
