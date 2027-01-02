@@ -38,114 +38,105 @@ export function weekData(
   lang?: string,
 ): WeeklyEmailData {
   const from = to - WEEK_MS;
-  const prevFrom = from - WEEK_MS;
+  const previousFrom = from - WEEK_MS;
+  const all = <T>(sql: string, ...args: (string | number)[]) => db.prepare(sql).all(...args) as T[];
+  const attackers = (a: number, b: number) =>
+    all<{ n: number }>('SELECT count(DISTINCT value) AS n FROM catches WHERE at > ? AND at <= ?', a, b)[0].n;
+  const caught = attackers(from, to);
+  const first = all<{ at: number | null }>('SELECT min(at) AS at FROM catches')[0].at ?? to;
+  const compare = first <= previousFrom;
+  const before = attackers(previousFrom, from);
+  const top = (what: 'country' | 'reason') =>
+    all<{ name: string; n: number }>(
+      `SELECT ${what} AS name, count(DISTINCT value) AS n
+       FROM catches WHERE at > ? AND at <= ? AND ${what} <> ''
+       GROUP BY 1 ORDER BY n DESC, 1 LIMIT 5`,
+      from,
+      to,
+    );
+  const names = new Intl.DisplayNames([locale()], { type: 'region' });
+  const country = (code: string) => {
+    try { return names.of(code) ?? code; } catch { return code; }
+  };
+  const countries: NamedCount[] = top('country').map((x) => ({
+    name: country(x.name),
+    count: fmtNum(x.n),
+  }));
+  const reasons: NamedCount[] = top('reason').map((x) => ({
+    name: tlog(x.name),
+    count: fmtNum(x.n),
+  }));
 
-  const countBetween = (a: number, b: number) =>
-    (
-      db
-        .prepare('SELECT COUNT(*) AS n FROM bans WHERE created >= ? AND created < ?')
-        .get(a, b) as { n: number }
-    ).n;
-
-  const caught = countBetween(from, to);
-  const before = countBetween(prevFrom, from);
-  const blocked = activeBans(db, to).length;
-
-  const pot = db
-    .prepare(
-      'SELECT COUNT(*) AS visits, COALESCE(SUM(commands), 0) AS commands FROM honeypot_sessions WHERE started >= ? AND started < ?',
-    )
-    .get(from, to) as { visits: number; commands: number } | undefined;
-
-  const countriesRaw = db
-    .prepare(
-      `SELECT country AS name, COUNT(*) AS n
-       FROM bans WHERE created >= ? AND created < ? AND country IS NOT NULL AND country != ''
-       GROUP BY country ORDER BY n DESC LIMIT 5`,
-    )
-    .all(from, to) as { name: string; n: number }[];
-  const countries: NamedCount[] = countriesRaw.map((c) => ({ name: c.name, count: fmtNum(c.n) }));
-
-  const reasonsRaw = db
-    .prepare(
-      `SELECT reason AS name, COUNT(*) AS n
-       FROM bans WHERE created >= ? AND created < ? AND reason IS NOT NULL AND reason != ''
-       GROUP BY reason ORDER BY n DESC LIMIT 5`,
-    )
-    .all(from, to) as { name: string; n: number }[];
-  const reasons: NamedCount[] = reasonsRaw.map((r) => ({ name: r.name, count: fmtNum(r.n) }));
-
-  const serverRows = db.prepare('SELECT * FROM servers ORDER BY name').all() as Server[];
-  const servers: ServerStopRow[] = serverRows.map((s) => {
-    if (envBool(settings.env.BLOCKING_DISABLE) || s.mode === 'test') {
+  const pot = all<{ visits: number; commands: number }>(
+    "SELECT coalesce(sum(visit), 0) AS visits, count(CASE WHEN command <> '' THEN 1 END) AS commands FROM honeypot WHERE at > ? AND at <= ?",
+    from,
+    to,
+  )[0];
+  const dayOf = (at: number) => new Date(at).toLocaleDateString('sv');
+  const stopped = new Map(
+    all<{ server: number; n: number }>(
+      'SELECT server, sum(n) AS n FROM stopped WHERE day > ? AND day <= ? GROUP BY server',
+      dayOf(from),
+      dayOf(to),
+    ).map((x) => [x.server, x.n]),
+  );
+  const testing = envBool(settings.env.BLOCKING_DISABLE);
+  const servers: ServerStopRow[] = all<Server>('SELECT * FROM servers ORDER BY name').map((server) => {
+    if (testing || server.mode === 'test') {
       return {
-        name: s.name,
-        value: tl('{server} is in test mode, so it blocks nobody', { server: s.name }),
+        name: server.name,
+        value: tl('{server} is in test mode, so it blocks nobody', { server: server.name }),
         muted: true,
       };
     }
-    if (!s.counts) {
+    if (!server.counts) {
       return {
-        name: s.name,
-        value: tl('{server} can’t count what it stops', { server: s.name }),
+        name: server.name,
+        value: tl('{server} can’t count what it stops', { server: server.name }),
         muted: true,
       };
     }
-    const stopped = (
-      db
-        .prepare('SELECT COALESCE(SUM(count), 0) AS n FROM stops WHERE server_id = ? AND at >= ? AND at < ?')
-        .get(s.id, from, to) as { n: number }
-    ).n;
-    return { name: s.name, value: fmtNum(stopped) };
+    return { name: server.name, value: fmtNum(stopped.get(server.id) ?? 0) };
   });
 
   const unusual: string[] = [];
   if (attackMode(db)) unusual.push(tl('Attack mode is on, so every server blocks everyone'));
   if (pausedSince(db)) unusual.push(tl('Blocking is paused, so nobody is blocked on any server'));
-  if (before > 0 && caught >= before * 2) {
+  if (compare && caught >= 20 && caught >= before * 2) {
     unusual.push(tl('At least twice as many attackers as the week before'));
   }
-
-  const cves = db
-    .prepare(
-      'SELECT DISTINCT cve FROM cve_hits WHERE at >= ? AND at < ? ORDER BY at DESC LIMIT 5',
-    )
-    .all(from, to) as { cve: string }[];
-  for (const x of cves) {
-    unusual.push(tl('Someone tried a known security hole: {name}', { name: holeName(x.cve) }));
+  const cves = all<{ cve: string }>(
+    "SELECT cve FROM attacks WHERE cve <> '' AND at > ? AND at <= ? GROUP BY cve ORDER BY count(DISTINCT value) DESC, cve LIMIT 5",
+    from,
+    to,
+  );
+  for (const item of cves) {
+    unusual.push(tl('Someone tried a known security hole: {name}', { name: holeName(item.cve) }));
   }
-
-  const fresh = db
-    .prepare(
-      `SELECT reason AS what FROM bans WHERE created >= ? AND created < ?
-       AND reason NOT IN (SELECT reason FROM bans WHERE created < ?)
-       GROUP BY reason LIMIT 5`,
-    )
-    .all(from, to, from) as { what: string }[];
-  for (const x of fresh) {
-    unusual.push(tl('Not seen before: {what}', { what: x.what }));
+  if (compare) {
+    const fresh = all<{ reason: string }>(
+      "SELECT reason FROM catches WHERE at <= ?2 AND reason <> '' AND reason NOT LIKE 'Asked for %' AND reason NOT LIKE 'Tried a known security hole%' GROUP BY reason HAVING min(at) > ?1 ORDER BY count(*) DESC LIMIT 5",
+      from,
+      to,
+    );
+    for (const item of fresh) unusual.push(tl('Not seen before: {what}', { what: tlog(item.reason) }));
   }
-
-  const warns = db
-    .prepare('SELECT text FROM history WHERE level = ? AND at >= ? AND at < ? ORDER BY at DESC LIMIT 10')
-    .all('warn', from, to) as { text: string }[];
-  for (const w of warns) {
-    unusual.push(tl('Warning: {text}', { text: tlog(w.text) }));
-  }
+  const warnings = all<{ text: string }>(
+    "SELECT text FROM history WHERE target = '' AND who = '' AND text NOT LIKE 'Over: %' AND at > ? AND at <= ? GROUP BY text ORDER BY max(at) DESC LIMIT 10",
+    from,
+    to,
+  );
+  for (const warning of warnings) unusual.push(tl('Warning: {text}', { text: tlog(warning.text) }));
 
   const link = appLink(settings);
-
   return {
     subject: tl('NotToday weekly summary'),
-    from: fmtDate(from),
-    to: fmtDate(to),
+    from: new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }).format(new Date(from)),
+    to: new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' }).format(new Date(to)),
     attackersCaught: fmtNum(caught),
-    attackersBefore: before > 0 ? fmtNum(before) : undefined,
-    blockedNow: fmtNum(blocked),
-    honeypot:
-      pot && pot.visits > 0
-        ? { visits: fmtNum(pot.visits), commands: fmtNum(pot.commands) }
-        : undefined,
+    attackersBefore: compare ? fmtNum(before) : undefined,
+    blockedNow: fmtNum(activeBans(db).length),
+    honeypot: pot.visits > 0 ? { visits: fmtNum(pot.visits), commands: fmtNum(pot.commands) } : undefined,
     countries,
     reasons,
     servers,
