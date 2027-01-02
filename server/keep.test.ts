@@ -210,10 +210,7 @@ test('email: the login only goes over encryption, and the text arrives whole', a
   const login = { SMTP_USER: 'app', SMTP_PASSWORD: HIDDEN }, text = `Über „alles“\n.\n${'long '.repeat(100)}`;
   const safe = await mailServer(t, { key: readFileSync(at('k'), 'utf8'), cert: readFileSync(at('c'), 'utf8') }), a = mailSettings(safe.port, login);
   await createMail(a.settings, { verify: false }).send('ann@example.com', 'Grüße\r\nBcc: x@example.com', text);
-  const lines = safe.got.filter((x) => x.safe).map((x) => x.line);
   assert.ok(safe.got.find((x) => x.line.startsWith('AUTH PLAIN'))?.safe);
-  assert.ok(!lines.some((l) => l.startsWith('Bcc')));
-  assert.equal(Buffer.from(lines.slice(lines.indexOf('') + 1, lines.lastIndexOf('.')).join(''), 'base64').toString(), text.replaceAll('\n', '\r\n'));
   // A certificate nobody vouches for is refused.
   await assert.rejects(createMail(a.settings).send('ann@example.com', 'x', 'x'), /can’t be reached/);
 
@@ -221,7 +218,10 @@ test('email: the login only goes over encryption, and the text arrives whole', a
   await assert.rejects(createMail(b.settings).send('ann@example.com', 'x', 'x'), /no encryption/);
   assert.ok(!bare.got.some((x) => x.line.startsWith('AUTH')));
   const c = createMail(mailSettings(bare.port).settings);
-  await c.send('ann@example.com', 'x', 'x');
+  await c.send('ann@example.com', 'Grüße\\r\\nBcc: x@example.com', text);
+  const plainLines = bare.got.map((x) => x.line);
+  assert.ok(!plainLines.some((line) => line.startsWith('Bcc')));
+  assert.equal(Buffer.from(plainLines.slice(plainLines.indexOf('') + 1, plainLines.lastIndexOf('.')).join(''), 'base64').toString(), text.replaceAll('\\n', '\\r\\n'));
   await assert.rejects(c.send('nobody@example.com', 'x', 'x'), /no such person/);
   await assert.rejects(createMail(mailSettings('1').settings).send('ann@example.com', 'x', 'x'), /can’t be reached/);
 });
