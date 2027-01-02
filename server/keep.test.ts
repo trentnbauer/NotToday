@@ -215,7 +215,7 @@ test('email: the login only goes over encryption, and the text arrives whole', a
   await assert.rejects(createMail(a.settings).send('ann@example.com', 'x', 'x'));
 
   const bare = await mailServer(t), b = mailSettings(bare.port, login);
-  await assert.rejects(createMail(b.settings).send('ann@example.com', 'x', 'x'), /no encryption/);
+  await assert.rejects(createMail(b.settings).send('ann@example.com', 'x', 'x'), /unencrypted connection/);
   assert.ok(!bare.got.some((x) => x.line.startsWith('AUTH')));
   const c = createMail(mailSettings(bare.port).settings);
   await c.send('ann@example.com', 'Grüße\r\nBcc: x@example.com', text);
