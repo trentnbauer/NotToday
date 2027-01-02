@@ -4,7 +4,7 @@ import { connect as tlsConnect } from 'node:tls';
 import type { DatabaseSync } from 'node:sqlite';
 import { inLang, langOf, tl, tlog, tx } from '../lib/i18n.ts';
 import { UserError } from './bans.ts';
-import { renderAlertEmail, renderPlainEmail } from './mail-templates.ts';
+import { renderAlertEmail } from './mail-templates.ts';
 import type { Settings } from './settings.ts';
 
 const clean = (s: string) => s.replace(/[\r\n]+/g, ' ').trim();
@@ -140,8 +140,6 @@ export function createMail(settings: Settings, { timeout = 20_000, verify = true
       const domain = from.includes('@') ? from.split('@')[1] : 'nottoday.local';
       const boundary = `nt_${randomBytes(12).toString('hex')}`;
       const fromHeader = fromName ? `${word(fromName)} <${from}>` : `<${from}>`;
-      const renderedHtml = html ?? renderPlainEmail(clean(subject), text, appLink(settings) || undefined);
-
       const message = [
         `From: ${fromHeader}`,
         `To: <${clean(to)}>`,
@@ -150,7 +148,7 @@ export function createMail(settings: Settings, { timeout = 20_000, verify = true
         `Message-ID: <${randomBytes(16).toString('hex')}@${domain}>`,
         'MIME-Version: 1.0',
         'Auto-Submitted: auto-generated',
-        encodeMimeBody(boundary, text, renderedHtml),
+        encodeMimeBody(boundary, text, html),
       ]
         .join('\r\n')
         .replace(/^\./gm, '..');
